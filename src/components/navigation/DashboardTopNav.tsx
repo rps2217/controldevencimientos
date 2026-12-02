@@ -34,7 +34,6 @@ export const DashboardTopNav: React.FC = () => {
   const hasActiveFilters = dashboard.hasActiveFilters ?? false;
   const clearAllFilters = dashboard.clearAllFilters ?? (() => {});
   const setIsScannerOpen = modalsActions.setIsScannerOpen;
-  const setIsMobilePistoleoOpen = modalsActions.setIsMobilePistoleoOpen;
   const sheetConfig = dashboard.sheetConfig;
   const isOffline = dashboard.isOffline ?? false;
   const isSyncing = dashboard.isSyncing;
@@ -369,29 +368,9 @@ export const DashboardTopNav: React.FC = () => {
                       </div>
                     </button>
                   )}
-
-                  {(activeView === 'main' || activeView === 'events' || canExpire || canLogEvents) && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsToolsOpen(false);
-                        dashboard.setIsShiftMissionsOpen?.(!dashboard.isShiftMissionsOpen);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
-                    >
-                      <ListTodo className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold">
-                          {dashboard.isShiftMissionsOpen ? 'Ocultar Misiones del Turno' : 'Mostrar Misiones del Turno'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">Prioridades y checklist diario</div>
-                      </div>
-                    </button>
-                  )}
                 </div>
 
-                {/* Grupo 2: Tabla & Automatización */}
+                {/* Grupo 2: Vista y Automatización */}
                 <div className="h-px bg-slate-100 dark:bg-slate-800 my-1.5" />
                 <div className="px-2.5 py-1 text-[11px] font-bold text-slate-400 dark:text-slate-500 tracking-wide">
                   Vista y Automatización
@@ -414,56 +393,6 @@ export const DashboardTopNav: React.FC = () => {
                       </div>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsToolsOpen(false);
-                      dashboard.setIsInlineEditMode?.(!dashboard.isInlineEditMode);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
-                  >
-                    <Pencil className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold">
-                        {dashboard.isInlineEditMode ? 'Desactivar Edición Rápida' : 'Edición Rápida en Tabla'}
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate">Editar celdas directo en filas</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsToolsOpen(false);
-                      modalsActions.setIsFormatRulesModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
-                  >
-                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold">Reglas de Formato</div>
-                      <div className="text-[10px] text-slate-400 truncate">Resaltado condicional visual</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsToolsOpen(false);
-                      modalsActions.setIsAutomationModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
-                  >
-                    <Sliders className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold">Bots y Automatización</div>
-                      <div className="text-[10px] text-slate-400 truncate">Reglas automáticas de eventos</div>
-                    </div>
-                  </button>
 
                   <button
                     type="button"
@@ -642,17 +571,6 @@ export const DashboardTopNav: React.FC = () => {
               >
                 <FilterX className="w-3 h-3" />
                 <span>Limpiar</span>
-              </button>
-            )}
-
-            {setIsMobilePistoleoOpen && canCount && (
-              <button
-                onClick={() => setIsMobilePistoleoOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-extrabold text-white bg-gradient-to-r from-red-700 to-rose-700 rounded-lg shadow-xs mr-1 shrink-0 cursor-pointer active:scale-95"
-                title="Terminal de Pistoleo Móvil"
-              >
-                <Barcode className="w-3 h-3 text-rose-200" />
-                <span>Pistoleo</span>
               </button>
             )}
           </div>

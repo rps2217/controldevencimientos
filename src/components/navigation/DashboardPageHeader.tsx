@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  Sliders, SlidersHorizontal, Pencil, Filter, ListTodo
+  Sliders, SlidersHorizontal, Filter, ListTodo
 } from 'lucide-react';
 import { SliceIcon } from '../slices/SliceIcon';
 import { useDashboardData } from '../../context/DashboardDataProvider';
@@ -39,8 +39,6 @@ export const DashboardPageHeader: React.FC = () => {
     setAreFiltersVisible,
     isShiftMissionsOpen = false,
     setIsShiftMissionsOpen,
-    isInlineEditMode = false,
-    setIsInlineEditMode,
   } = useDashboardUI();
   const modalsActions = useModalsActions();
   const rightDrawer = useRightDrawer();
@@ -215,23 +213,6 @@ export const DashboardPageHeader: React.FC = () => {
                 {shiftAlertCount}
               </span>
             )}
-          </button>
-        )}
-
-        {activeView !== 'schema' && activeView !== 'analytics' && (
-          <button
-            type="button"
-            onClick={() => setIsInlineEditMode?.(!isInlineEditMode)}
-            aria-pressed={isInlineEditMode}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all border shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-              isInlineEditMode
-                ? 'bg-emerald-600 text-white border-emerald-700'
-                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80'
-            }`}
-            title="Alternar modo de edición rápida en tabla"
-          >
-            <Pencil className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Edición</span>
           </button>
         )}
 

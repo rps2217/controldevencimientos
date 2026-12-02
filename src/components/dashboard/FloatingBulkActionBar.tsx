@@ -81,6 +81,7 @@ export const FloatingBulkActionBar: React.FC = () => {
                       isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig);
 
   const hasSecondaryActions = canjeSelectedItems.length > 0 ||
+                              isActionEnabledForTable('bulk_edit', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('pm_report', bulkActionCtx, sheetConfig) ||
@@ -187,18 +188,6 @@ export const FloatingBulkActionBar: React.FC = () => {
           </div>
         )}
 
-        {/* Editar Lote */}
-        {isActionEnabledForTable('bulk_edit', bulkActionCtx, sheetConfig) && (
-          <button 
-            onClick={() => setIsBulkEditOpen(true)}
-            className="text-xs hover:bg-slate-800 px-2.5 py-1.5 rounded-xl font-medium transition-colors flex items-center gap-1.5 text-slate-200 hover:text-white cursor-pointer shrink-0"
-            title="Editar valores comunes en lote"
-          >
-            <Edit2 className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden sm:inline">Editar Lote</span>
-          </button>
-        )}
-
         {/* Eliminar */}
         {isActionEnabledForTable('delete', bulkActionCtx, sheetConfig) && (
           <button 
@@ -230,6 +219,20 @@ export const FloatingBulkActionBar: React.FC = () => {
             {isMoreMenuOpen && (
               <div className="absolute bottom-full mb-2 right-0 sm:left-0 sm:right-auto w-60 bg-slate-900 border border-slate-700/90 rounded-xl shadow-2xl p-1 z-50 text-xs flex flex-col gap-0.5 animate-in fade-in zoom-in-95 duration-150">
                 
+                {/* Editar Lote */}
+                {isActionEnabledForTable('bulk_edit', bulkActionCtx, sheetConfig) && (
+                  <button 
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      setIsBulkEditOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 transition-colors w-full text-left cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span>Editar Lote</span>
+                  </button>
+                )}
+
                 {/* Copiar y Editar si 1 ítem */}
                 {selectedRowIds.length === 1 && handleOpenCopyModal && isActionEnabledForTable('copy_edit', bulkActionCtx, sheetConfig) && (
                   <button
