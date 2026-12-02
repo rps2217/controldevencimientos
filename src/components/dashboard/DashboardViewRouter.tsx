@@ -1,12 +1,15 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useCallback } from 'react';
 import { AlertCircle, Package } from 'lucide-react';
 import { DashboardTableContainer } from './DashboardTableContainer';
 import { ItemDetailDrawer } from '../drawers/ItemDetailDrawer';
 import { LazyFallback } from '../common/LazyFallback';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
+import { useConfirm } from '../common/ConfirmDialog';
 import { isActionEnabledForTable } from '../../utils/bulkActionsRegistry';
 import { getStoredFormatRules } from '../../utils/formatRulesEngine';
+import { findColumnBySemantic } from '../../utils/columnAliases';
+import { getItemStatus } from '../../utils/dateCalculations';
 import { InventoryItem } from '../../types';
 
 const SchemaEditorView = lazy(() => import('../views/SchemaEditorView').then(m => ({ default: m.SchemaEditorView })));
@@ -66,17 +69,100 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
 
   const setIsScriptModalOpen = modalsActions.setIsScriptModalOpen;
   const setIsConfigOpen = modalsActions.setIsConfigOpen;
+  const confirm = useConfirm();
+  const handleInlineSave = dashboard.handleInlineSave;
+  const setSheetConfig = dashboard.setSheetConfig;
+  const showToast = dashboard.showToast;
+
+  const handleSyncTasksCloud = useCallback(
+    (
+      nextTasks: NonNullable<typeof sheetConfig>['operationalTasks'],
+      nextCompleted: NonNullable<typeof sheetConfig>['operationalTasksCompletedDates']
+    ) => {
+      if (!sheetConfig || !saveConfig) return;
+      const updated = {
+        ...sheetConfig,
+        operationalTasks: nextTasks,
+        operationalTasksCompletedDates: nextCompleted,
+        updatedAt: new Date().toISOString()
+      };
+      setSheetConfig?.(updated);
+      saveConfig(updated);
+    },
+    [sheetConfig, setSheetConfig, saveConfig]
+  );
+
+  const handleDraftCanje = useCallback(
+    (prod: InventoryItem) => {
+      const customAliases = sheetConfig?.customAliases;
+      const provCol = findColumnBySemantic(headers, 'proveedor', customAliases);
+      const provVal = provCol ? String(prod[provCol] || '').trim().toLowerCase() : '';
+      const source = items.length > 0 ? items : allMainItems;
+
+      const matchingProviderCanje = provVal
+        ? source.filter((it: InventoryItem) => {
+            const p = provCol ? String(it[provCol] || '').trim().toLowerCase() : '';
+            if (p !== provVal) return false;
+            const st = getItemStatus(it, headers);
+            return st.actionType === 'CANJE_PROVEEDOR' && (st.code === 'EXPIRED' || st.code === 'RETIRE_NOW' || st.code === 'DRAINAGE_PM' || st.code === 'UPCOMING');
+          })
+        : [];
+
+      const draftItems = matchingProviderCanje.length > 0 ? matchingProviderCanje : [prod];
+      modalsActions.openSupplierCanjeDraft(draftItems);
+    },
+    [headers, items, allMainItems, sheetConfig?.customAliases, modalsActions]
+  );
+
+  const handleRegisterMerma = useCallback(
+    async (prod: InventoryItem) => {
+      const customAliases = sheetConfig?.customAliases;
+      const skuCol = findColumnBySemantic(headers, 'sku', customAliases);
+      const descCol = findColumnBySemantic(headers, 'descripcion', customAliases);
+      const qtyCol = findColumnBySemantic(headers, 'cantidad', customAliases);
+      const estadoCol = headers.find(h => /^(estado|status|situacion)$/i.test(h.trim()));
+
+      const sku = skuCol ? String(prod[skuCol] || '').trim() : '';
+      const desc = descCol ? String(prod[descCol] || '').trim() : '';
+
+      const confirmed = await confirm({
+        title: 'Registrar Merma Directa',
+        message: `¿Confirmas dar de baja como Merma Directa${sku ? ` el SKU ${sku}` : ' este producto'}${desc ? ` (${desc})` : ''}? Se ajustará la cantidad vigente a 0 conservando la trazabilidad en Google Sheets.`,
+        confirmLabel: 'Registrar Merma',
+        variant: 'danger'
+      });
+      if (!confirmed) return;
+
+      if (handleInlineSave && qtyCol) {
+        const preparedItem = estadoCol ? { ...prod, [estadoCol]: 'MERMA REGISTRADA' } : prod;
+        await handleInlineSave(preparedItem, qtyCol, '0');
+        setSelectedProduct?.({ ...preparedItem, [qtyCol]: '0' });
+        showToast?.('Merma Directa registrada y encolada para sincronización', 'success', 'Cierre Operativo');
+      } else if (handleInlineSave && estadoCol) {
+        await handleInlineSave(prod, estadoCol, 'MERMA REGISTRADA');
+        setSelectedProduct?.({ ...prod, [estadoCol]: 'MERMA REGISTRADA' });
+        showToast?.('Estado actualizado a Merma Registrada', 'success', 'Cierre Operativo');
+      } else {
+        handleOpenModal?.(undefined, sku, 'MERMAS');
+      }
+    },
+    [headers, sheetConfig?.customAliases, confirm, handleInlineSave, setSelectedProduct, showToast, handleOpenModal]
+  );
+
+  const handleOpenDrainageReport = useCallback(() => {
+    modalsActions.setIsPmReportOpen(true);
+  }, [modalsActions]);
 
   const currentNavIndex = selectedProduct && filteredItems.length > 0
     ? filteredItems.findIndex((item: InventoryItem) => (item._entityKey && selectedProduct._entityKey && item._entityKey === selectedProduct._entityKey) || item._rowIndex === selectedProduct._rowIndex)
     : -1;
 
   const handleNavigatePrev = currentNavIndex > 0
-    ? () => setSelectedProduct(filteredItems[currentNavIndex - 1])
+    ? () => setSelectedProduct?.(filteredItems[currentNavIndex - 1])
     : undefined;
 
   const handleNavigateNext = currentNavIndex >= 0 && currentNavIndex < filteredItems.length - 1
-    ? () => setSelectedProduct(filteredItems[currentNavIndex + 1])
+    ? () => setSelectedProduct?.(filteredItems[currentNavIndex + 1])
     : undefined;
 
   return (
@@ -125,7 +211,10 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
           <OperationalCalendarView
             items={filteredItems.length > 0 ? filteredItems : items}
             headers={headers}
-            onSelectItem={(item) => setSelectedProduct(item)}
+            onSelectItem={(item) => setSelectedProduct?.(item)}
+            cloudTasks={sheetConfig?.operationalTasks}
+            cloudCompletedDates={sheetConfig?.operationalTasksCompletedDates}
+            onSyncCloud={handleSyncTasksCloud}
           />
         </Suspense>
       ) : !activeSheet && !loading ? (
@@ -148,23 +237,23 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
           </div>
           {detailDrawerPosition !== 'inline' && (
             <ItemDetailDrawer
-              product={selectedProduct}
+              product={selectedProduct ?? null}
               position={detailDrawerPosition}
               onChangePosition={setDetailDrawerPosition}
-              onClose={() => setSelectedProduct(null)}
+              onClose={() => setSelectedProduct?.(null)}
               onEdit={(prod) => {
-                setSelectedProduct(null);
-                handleOpenModal(prod);
+                setSelectedProduct?.(null);
+                handleOpenModal?.(prod);
               }}
               onCopy={(bulkActionCtx && isActionEnabledForTable('copy_edit', bulkActionCtx, sheetConfig)) ? (prod) => {
-                setSelectedProduct(null);
-                handleOpenCopyModal(prod);
+                setSelectedProduct?.(null);
+                handleOpenCopyModal?.(prod);
               } : undefined}
               onDeleteRow={(bulkActionCtx && isActionEnabledForTable('delete', bulkActionCtx, sheetConfig)) ? handleDelete : undefined}
-              onPrintBarcode={(bulkActionCtx && isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig)) ? (prod) => handlePrintTicket([prod], 'barcode') : undefined}
+              onPrintBarcode={(bulkActionCtx && isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig)) ? (prod) => handlePrintTicket?.([prod], 'barcode') : undefined}
               onPrintBluetooth={(prod) => modalsActions.openBluetoothPrinter([prod])}
               onNewEventForProduct={(sku, category) => {
-                handleOpenModal(undefined, sku, category);
+                handleOpenModal?.(undefined, sku, category);
               }}
               onNavigatePrev={handleNavigatePrev}
               onNavigateNext={handleNavigateNext}
@@ -178,7 +267,10 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
               onOpenParentChildInspector={(entityType, entityValue) => {
                 modalsActions.openRelationalMenu?.(entityType, entityValue);
               }}
-              onSelectRelatedItem={(item) => setSelectedProduct(item)}
+              onSelectRelatedItem={(item) => setSelectedProduct?.(item)}
+              onDraftCanje={handleDraftCanje}
+              onRegisterMerma={handleRegisterMerma}
+              onOpenDrainageReport={handleOpenDrainageReport}
             />
           )}
         </div>

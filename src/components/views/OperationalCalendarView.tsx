@@ -14,6 +14,9 @@ interface OperationalCalendarViewProps {
   items: InventoryItem[];
   headers?: string[];
   onSelectItem?: (item: InventoryItem) => void;
+  cloudTasks?: OperationalTask[];
+  cloudCompletedDates?: Record<string, boolean>;
+  onSyncCloud?: (tasks: OperationalTask[], completedDates: Record<string, boolean>) => void;
 }
 
 const MONTH_NAMES = [
@@ -34,7 +37,10 @@ const CATEGORY_BADGES: Record<OperationalTaskCategory, { label: string; color: s
 export const OperationalCalendarView: React.FC<OperationalCalendarViewProps> = ({
   items,
   headers = [],
-  onSelectItem
+  onSelectItem,
+  cloudTasks,
+  cloudCompletedDates,
+  onSyncCloud
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [showExpirations, setShowExpirations] = useState(true);
@@ -53,7 +59,11 @@ export const OperationalCalendarView: React.FC<OperationalCalendarViewProps> = (
     deleteTask,
     toggleTaskCompletion,
     getTasksForDate
-  } = useOperationalTasks();
+  } = useOperationalTasks({
+    cloudTasks,
+    cloudCompletedDates,
+    onSyncCloud
+  });
 
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth();

@@ -1,5 +1,5 @@
 import type { SheetConfig, SheetMetadata, InventoryCampaign, StockCountSession } from '../types';
-import { STORAGE_KEYS } from '../utils/appStorage';
+import { STORAGE_KEYS, getEffectiveScriptUrl } from '../utils/appStorage';
 
 export const SPREADSHEET_ID = '1a4jGo-7pduH4fue73F_67sQYJS0LJqI7hiXYpyWVA8o';
 
@@ -59,12 +59,7 @@ export const AUDIT_SHEET_DEFAULT_HEADERS = [
 ];
 
 export function getScriptUrl(): string | null {
-  try {
-    const url = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL);
-    return url ? url.trim() : null;
-  } catch {
-    return null;
-  }
+  return getEffectiveScriptUrl();
 }
 
 export function getSecurityToken(): string {

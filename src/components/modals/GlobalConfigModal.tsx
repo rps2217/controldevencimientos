@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings, X, Database, FileSpreadsheet, Package, FileText, CheckCircle2, Sliders, BookOpen, Plus, Server, Sparkles, ToggleRight, Compass, RotateCcw, Link2, Truck } from 'lucide-react';
 import { SheetConfig, SpreadsheetMetadata } from '../../types';
 import { SEMANTIC_FIELD_OPTIONS } from '../../utils/columnAliases';
@@ -7,7 +7,13 @@ import { TableCapabilitiesPanel } from '../settings/TableCapabilitiesPanel';
 import { BackendMirrorPanel } from '../settings/BackendMirrorPanel';
 import { AppModulesPanel } from '../settings/AppModulesPanel';
 import { useUiSettings } from '../../context/UiSettingsContext';
-import { isDemoMode, STORAGE_KEYS, setDemoEntry } from '../../utils/appStorage';
+import {
+  isDemoMode,
+  STORAGE_KEYS,
+  setDemoEntry,
+  getEffectiveScriptUrl,
+  isUsingBuiltInScriptUrl,
+} from '../../utils/appStorage';
 
 interface GlobalConfigModalProps {
   isOpen: boolean;
@@ -43,6 +49,12 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
   const [newAliasInput, setNewAliasInput] = useState<string>('');
   const { onEditBackendUrl } = useUiSettings();
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
   if (!isOpen) return null;
 
   const handleActivateDemo = () => {
@@ -72,6 +84,16 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
   const handleConnectSheets = () => {
     onClose();
     onEditBackendUrl();
+  };
+
+  const handleReconnectProduction = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+    } catch (err) {
+      console.warn('LocalStorage error:', err);
+    }
+    setDemoEntry(false);
+    window.location.reload();
   };
 
   const handleAddAlias = () => {
@@ -508,20 +530,40 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleConnectSheets}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                      >
-                        <Link2 className="w-3.5 h-3.5" />
-                        <span>{isDemoMode() ? 'Conectar Google Sheets' : 'Configurar Conexión'}</span>
-                      </button>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isDemoMode() && (
+                          <button
+                            type="button"
+                            onClick={handleReconnectProduction}
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>Reconectar a Producción</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleConnectSheets}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                          <span>{isDemoMode() ? 'Ajustes de Conexión' : 'Configurar Conexión'}</span>
+                        </button>
+                      </div>
                     </div>
 
                     {!isDemoMode() && (
-                      <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/60 rounded-xl">
+                      <div className="p-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/60 rounded-xl space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Endpoint Activo
+                          </span>
+                          <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                            {isUsingBuiltInScriptUrl() ? 'URL Integrada' : 'URL Personalizada'}
+                          </span>
+                        </div>
                         <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
-                          {localStorage.getItem(STORAGE_KEYS.SCRIPT_URL) || 'URL de Apps Script'}
+                          {getEffectiveScriptUrl() || 'URL de Apps Script'}
                         </p>
                       </div>
                     )}

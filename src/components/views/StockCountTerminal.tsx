@@ -27,6 +27,8 @@ import { ErpSnapshotUploadModal } from '../modals/ErpSnapshotUploadModal';
 import { StockCountWorkflowGuideModal } from '../modals/StockCountWorkflowGuideModal';
 import { useStockCountSessions } from '../../hooks/useStockCountSessions';
 import { StockCountHeader } from './stockCount/StockCountHeader';
+import { LiveAuditSplitPanel } from './stockCount/LiveAuditSplitPanel';
+import { buildReconciliationSummaryText as formatSummaryText, buildDiscrepanciesReportText } from './stockCount/stockCountReports';
 const CampaignConsolidationDashboard = lazy(() => import('./CampaignConsolidationDashboard').then(m => ({ default: m.CampaignConsolidationDashboard })));
 
 interface StockCountTerminalProps {
@@ -92,6 +94,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
 
   // Mobile layout detection & optional full desktop toggle
   const [forceDesktopCampaignView, setForceDesktopCampaignView] = useState(false);
+  const [showDesktopAuditSplit, setShowDesktopAuditSplit] = useState(true);
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
 
   useEffect(() => {
@@ -963,48 +966,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   };
 
   // Build executive summary text for supervisor / WhatsApp
-  const buildReconciliationSummaryText = () => {
-    if (!currentSession) return '';
-    const dateStr = new Date().toLocaleDateString('es-CL');
-    const timeStr = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-    const coveragePct = metrics.totalTeorico > 0 
-      ? Math.round((metrics.cuadrados / Math.max(1, reconciliation.length)) * 100) 
-      : 100;
-
-    let text = `📋 *RESUMEN DE CUADRATURA DE INVENTARIO*\n`;
-    text += `━━━━━━━━━━━━━━━━━━━━\n`;
-    text += `🏷️ *Sesión:* ${currentSession.nombre}\n`;
-    text += `📍 *Ubicación:* ${currentSession.ubicacion || 'General / Sala'}\n`;
-    text += `📅 *Fecha:* ${dateStr} ${timeStr}\n`;
-    text += `⚙️ *Modalidad:* ${currentSession.modo === 'BLIND' ? 'Conteo a Ciegas' : 'Contra Documento'}\n\n`;
-
-    text += `📊 *MÉTRICAS CLAVE*\n`;
-    text += `• Total Físico: ${formatLocaleNumber(metrics.totalContado)} unids\n`;
-    text += `• Total Teórico: ${formatLocaleNumber(metrics.totalTeorico)} unids\n`;
-    text += `• Dif. Neta: ${metrics.diferenciaNeta > 0 ? '+' : ''}${formatLocaleNumber(metrics.diferenciaNeta)} unids\n`;
-    text += `• Exactitud (SKUs Cuadrados): ${metrics.cuadrados} (${coveragePct}%)\n`;
-    text += `• SKUs con Faltante: ${metrics.faltantes}\n`;
-    text += `• SKUs con Sobrante: ${metrics.sobrantes}\n`;
-    if (metrics.noCatalogados > 0) {
-      text += `• SKUs No Catalogados: ${metrics.noCatalogados}\n`;
-    }
-
-    const discrepantItems = reconciliation.filter(r => r.diferencia !== 0);
-    if (discrepantItems.length > 0) {
-      text += `\n⚠️ *PRINCIPALES DIFERENCIAS (${discrepantItems.length} ítems)*\n`;
-      discrepantItems.slice(0, 15).forEach((item, idx) => {
-        const sign = item.diferencia > 0 ? '+' : '';
-        const mmYyyy = item.mm && item.yyyy ? ` [${item.mm}/${item.yyyy}]` : '';
-        text += `${idx + 1}. *SKU ${item.sku}*${mmYyyy}: ${item.descripcion.slice(0, 30)}... | Físico: ${item.contado} vs Teo: ${item.teorico} (*${sign}${item.diferencia}*)\n`;
-      });
-      if (discrepantItems.length > 15) {
-        text += `...y ${discrepantItems.length - 15} ítems más con diferencias.\n`;
-      }
-    }
-
-    text += `\n_Generado automáticamente desde Gestor de Vencimientos e Incidencias_`;
-    return text;
-  };
+  const buildReconciliationSummaryText = () =>
+    formatSummaryText(currentSession, reconciliation, metrics);
 
   const handleCopyReconciliationSummary = async () => {
     const text = buildReconciliationSummaryText();
@@ -1032,17 +995,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       return;
     }
 
-    let report = `ACTA DE DIFERENCIAS DE INVENTARIO - ${currentSession?.nombre.toUpperCase()}\n`;
-    report += `Fecha: ${new Date().toLocaleDateString('es-CL')} | Total Ítems con Diferencia: ${discrepancies.length}\n`;
-    report += `--------------------------------------------------------------------------------\n`;
-    report += `SKU\tDESCRIPCION\tMES_ANO\tTEORICO\tFISICO\tDIFERENCIA\tTIPO_INCIDENCIA\n`;
-    
-    discrepancies.forEach(d => {
-      const mesAno = d.mm && d.yyyy ? `${d.mm}/${d.yyyy}` : '';
-      const tipo = d.diferencia < 0 ? 'FALTANTE_STOCK' : 'SOBRANTE_STOCK';
-      report += `${d.sku}\t${d.descripcion}\t${mesAno}\t${d.teorico}\t${d.contado}\t${d.diferencia}\t${tipo}\n`;
-    });
-
+    const report = buildDiscrepanciesReportText(currentSession, discrepancies);
     const success = await copyTextToClipboard(report);
     if (success) {
       playBeep('success');
@@ -1087,6 +1040,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
           onClose={onClose}
           navigate={navigate}
           setForceDesktopCampaignView={setForceDesktopCampaignView}
+          showDesktopAuditSplit={showDesktopAuditSplit}
+          onToggleDesktopAuditSplit={() => setShowDesktopAuditSplit(prev => !prev)}
         />
 
         {/* ======================================================== */}
@@ -1157,43 +1112,53 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         {viewState === 'COUNTING' && (
           currentSession ? (
             <ScopedErrorBoundary moduleName="Terminal Bento de Conteo">
-              <BentoCountTerminal
-                currentSession={currentSession}
-                activeLocation={countLocation || currentSession.ubicacion || 'Mueble 1'}
-                onChangeLocation={(newLoc) => setCountLocation(newLoc)}
-                isLocationLocked={isLocationLocked}
-                onToggleLocationLock={() => {
-                  const nextLock = !isLocationLocked;
-                  setIsLocationLocked(nextLock);
-                  playBeep('skip');
-                  showToast(nextLock ? 'Ubicación fijada' : 'Ubicación libre', 'info');
-                }}
-                lastScannedItem={lastScannedItem}
-                onCommitScan={handleCommitBentoScan}
-                onIncrementSku={handleIncrementSkuQuantity}
-                onDecrementSku={handleDecrementSkuQuantity}
-                onRemoveSkuAllEntries={handleRemoveSkuAllEntries}
-                onRemoveEntry={handleRemoveEntry}
-                onUndoLastEntry={handleUndoLastEntry}
-                groupedSkuEntries={groupedSkuEntries}
-                pendingItems={pendingItems}
-                theoreticalItemsMap={theoreticalItemsMap}
-                masterCatalogIndex={masterCatalogIndex}
-                onOpenLiveCamera={() => setIsCameraScannerOpen(true)}
-                onGoToReconciliation={() => setViewState('RECONCILIATION')}
-                showToast={showToast}
-                campaignSkuStats={campaignSkuStats}
-                yearsList={yearsList}
-                expiryPromptSku={expiryPromptSku}
-                setExpiryPromptSku={setExpiryPromptSku}
-                tempMm={tempMm}
-                setTempMm={setTempMm}
-                tempYyyy={tempYyyy}
-                setTempYyyy={setTempYyyy}
-                onBackToSessions={() => setViewState('LIST')}
-                onBackToCampaign={activeCampaign ? () => setViewState('CAMPAIGN') : undefined}
-                onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
-              />
+              <div className="flex-1 flex min-h-0 overflow-hidden">
+                <BentoCountTerminal
+                  currentSession={currentSession}
+                  activeLocation={countLocation || currentSession.ubicacion || 'Mueble 1'}
+                  onChangeLocation={(newLoc) => setCountLocation(newLoc)}
+                  isLocationLocked={isLocationLocked}
+                  onToggleLocationLock={() => {
+                    const nextLock = !isLocationLocked;
+                    setIsLocationLocked(nextLock);
+                    playBeep('skip');
+                    showToast(nextLock ? 'Ubicación fijada' : 'Ubicación libre', 'info');
+                  }}
+                  lastScannedItem={lastScannedItem}
+                  onCommitScan={handleCommitBentoScan}
+                  onIncrementSku={handleIncrementSkuQuantity}
+                  onDecrementSku={handleDecrementSkuQuantity}
+                  onRemoveSkuAllEntries={handleRemoveSkuAllEntries}
+                  onRemoveEntry={handleRemoveEntry}
+                  onUndoLastEntry={handleUndoLastEntry}
+                  groupedSkuEntries={groupedSkuEntries}
+                  pendingItems={pendingItems}
+                  theoreticalItemsMap={theoreticalItemsMap}
+                  masterCatalogIndex={masterCatalogIndex}
+                  onOpenLiveCamera={() => setIsCameraScannerOpen(true)}
+                  onGoToReconciliation={() => setViewState('RECONCILIATION')}
+                  showToast={showToast}
+                  campaignSkuStats={campaignSkuStats}
+                  yearsList={yearsList}
+                  expiryPromptSku={expiryPromptSku}
+                  setExpiryPromptSku={setExpiryPromptSku}
+                  tempMm={tempMm}
+                  setTempMm={setTempMm}
+                  tempYyyy={tempYyyy}
+                  setTempYyyy={setTempYyyy}
+                  onBackToSessions={() => setViewState('LIST')}
+                  onBackToCampaign={activeCampaign ? () => setViewState('CAMPAIGN') : undefined}
+                  onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
+                />
+                {!isMobile && !isBlind && showDesktopAuditSplit && (
+                  <LiveAuditSplitPanel
+                    reconciliation={reconciliation}
+                    metrics={metrics}
+                    onSelectSkuToCount={(sku) => handleCommitBentoScan(sku, 1)}
+                    onOpenFullReconciliation={() => setViewState('RECONCILIATION')}
+                  />
+                )}
+              </div>
             </ScopedErrorBoundary>
           ) : (
             /* Friendly Empty State / Quick Starter if no session is active */

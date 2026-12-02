@@ -13,7 +13,14 @@ import { useBarcodeScanner } from './hooks/useBarcodeScanner';
 
 const RecepcionBultosView = lazy(() => import('./components/views/RecepcionBultosView'));
 
-import { STORAGE_KEYS, hasDemoEntry, setDemoEntry, isDemoMode } from './utils/appStorage';
+import {
+  STORAGE_KEYS,
+  hasDemoEntry,
+  setDemoEntry,
+  isDemoMode,
+  getDefaultScriptUrl,
+  getEffectiveScriptUrl,
+} from './utils/appStorage';
 
 export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -108,26 +115,22 @@ export default function App() {
     fps: 15,
   });
 
-  // Initialize values on mount
+  // Initialize values on mount: la URL oficial viene integrada por defecto, evitando
+  // bloquear al usuario nuevo con una pantalla de configuración inicial.
   useEffect(() => {
     try {
-      const storedUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL) || '';
+      const defaultUrl = getDefaultScriptUrl();
+      const storedUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim() || '';
       const storedToken = localStorage.getItem(STORAGE_KEYS.SECURITY_TOKEN) || '';
       const storedSheetId = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
-      
-      setSetupUrl(storedUrl);
+
+      setSetupUrl(storedUrl || defaultUrl);
       setSecurityToken(storedToken);
       setSpreadsheetId(storedSheetId);
 
-      const isMobileDevice = window.innerWidth < 768;
-      if (!storedUrl) {
-        if (isMobileDevice) {
-          // En dispositivos móviles, por defecto siempre mostramos el formulario de Google Apps Script si está vacío
-          setNeedsSetup(true);
-        } else if (!hasDemoEntry()) {
-          // En escritorio, solo lo mostramos si el usuario aún no ha elegido explorar con datos de demo
-          setNeedsSetup(true);
-        }
+      const effectiveUrl = getEffectiveScriptUrl();
+      if (!effectiveUrl && !hasDemoEntry()) {
+        setNeedsSetup(true);
       }
     } catch (err) {
       console.warn('LocalStorage initialization error:', err);
@@ -209,20 +212,35 @@ export default function App() {
 
   const handleSetupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!setupUrl.includes('script.google.com/macros/s/')) {
+    const trimmedUrl = setupUrl.trim();
+    if (!trimmedUrl.includes('script.google.com/macros/s/')) {
       setSetupError('La URL no parece ser un enlace válido de Google Apps Script (debe incluir script.google.com/macros/s/.../exec).');
       return;
     }
 
     try {
-      localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, setupUrl.trim());
-      localStorage.setItem(STORAGE_KEYS.SECURITY_TOKEN, securityToken.trim());
-      localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, spreadsheetId.trim());
+      if (trimmedUrl === getDefaultScriptUrl()) {
+        // Si coincide con la URL integrada, eliminamos la sobrescritura para heredar
+        // futuras actualizaciones del despliegue integrado sin caché residual.
+        localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+      } else {
+        localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, trimmedUrl);
+      }
+
+      if (securityToken.trim()) {
+        localStorage.setItem(STORAGE_KEYS.SECURITY_TOKEN, securityToken.trim());
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.SECURITY_TOKEN);
+      }
+
+      if (spreadsheetId.trim()) {
+        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, spreadsheetId.trim());
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.SPREADSHEET_ID);
+      }
     } catch (err) {
       console.warn('LocalStorage error setting config:', err);
     }
-    // Conectar de verdad deshace la elección de demostración: si no, la bandera
-    // sobreviviría a un borrado posterior de la URL y el onboarding no volvería a verse.
     setDemoEntry(false);
     setNeedsSetup(false);
     setIsChangingUrl(false);
@@ -244,7 +262,7 @@ export default function App() {
     } catch (err) {
       console.warn('LocalStorage error clearing config:', err);
     }
-    setSetupUrl('');
+    setSetupUrl(getDefaultScriptUrl());
     setSecurityToken('');
     setSpreadsheetId('');
     setDemoEntry(true);
@@ -358,9 +376,24 @@ export default function App() {
             
             <form onSubmit={handleSetupSubmit} className="space-y-4">
               <div>
-                <label className="block text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400 mb-1.5 flex items-center gap-1">
-                  <LinkIcon className="w-3.5 h-3.5 text-blue-600" /> URL de Google Apps Script (/exec)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[11px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <LinkIcon className="w-3.5 h-3.5 text-blue-600" /> URL de Google Apps Script (/exec)
+                  </label>
+                  {setupUrl.trim() === getDefaultScriptUrl() ? (
+                    <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-2 py-0.5 rounded-full">
+                      Integrada por defecto
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSetupUrl(getDefaultScriptUrl())}
+                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Restaurar URL integrada
+                    </button>
+                  )}
+                </div>
                 <input
                   type="url"
                   value={setupUrl}

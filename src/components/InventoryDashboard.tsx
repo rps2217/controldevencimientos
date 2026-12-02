@@ -4,6 +4,9 @@ import { InventoryItem, SheetConfig, EventCategory, VIEW_KEYS } from '../types';
 import { useItemFormManager } from '../hooks/useItemFormManager';
 import { useModalsActions } from '../context/ModalsContext';
 import { DashboardProvider, DashboardContextType } from '../context/DashboardContext';
+import type { DashboardDataContextType } from '../context/DashboardDataProvider';
+import type { DashboardFilterContextType } from '../context/DashboardFilterProvider';
+import type { DashboardUIContextType } from '../context/DashboardUIProvider';
 
 // Utilities & Hooks
 import { getEventCategory, getItemStatus, createColumnsContext } from '../utils/dateCalculations';
@@ -23,7 +26,7 @@ import { useTicketPrinting } from '../hooks/useTicketPrinting';
 import { useModuleViewState } from '../hooks/useModuleViewState';
 import { useTableVirtualization } from '../hooks/useTableVirtualization';
 import { useInventoryMutations } from '../hooks/useInventoryMutations';
-import { STORAGE_KEYS, readStorage, writeStorage, readStorageWithIndexedDbFallback, sheetConfigShapeSchema } from '../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeStorage, readStorageWithIndexedDbFallback, sheetConfigShapeSchema, getEffectiveScriptUrl } from '../utils/appStorage';
 
 // Helpers para almacenamiento persistente y configuración modular
 import { mergeCloudConfigs, ModuleViewState } from '../utils/dashboardConfigUtils';
@@ -33,6 +36,7 @@ export { mergeCloudConfigs, type ModuleViewState };
 import { Sidebar } from './navigation/Sidebar';
 import { DashboardTopNav } from './navigation/DashboardTopNav';
 import { DashboardPageHeader } from './navigation/DashboardPageHeader';
+import { ShiftMissionsBar } from './dashboard/ShiftMissionsBar';
 import { DashboardFilterPanels } from './views/DashboardFilterPanels';
 import { FloatingBulkActionBar } from './dashboard/FloatingBulkActionBar';
 import { DashboardModalsManager } from './dashboard/DashboardModalsManager';
@@ -295,7 +299,7 @@ export const InventoryDashboard: React.FC = () => {
     writeStorage(STORAGE_KEYS.SHEET_CONFIG, configWithTimestamp);
 
     // Auto-sync background push to Google Apps Script PropertiesService / Cloud Config if connected
-    const scriptUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim();
+    const scriptUrl = getEffectiveScriptUrl();
     if (scriptUrl) {
       saveScriptPropertiesConfig(configWithTimestamp).catch(err => {
         console.warn('Auto-sync ScriptProperties fallback to Cloud Sheet:', err);
@@ -375,6 +379,8 @@ export const InventoryDashboard: React.FC = () => {
     setIsSidebarCollapsed,
     areFiltersVisible,
     setAreFiltersVisible,
+    isShiftMissionsOpen,
+    setIsShiftMissionsOpen,
     isSchemaLoading,
     setIsSchemaLoading,
     isSummaryView,
@@ -598,10 +604,11 @@ export const InventoryDashboard: React.FC = () => {
 
     // La capacidad manda: los chips describen el dominio de la hoja, no su nombre.
     if (tableCapabilities.has('vencimiento')) {
-      const batchCol = headers.find(h => /lote|batch/i.test(h));
-      if (batchCol) {
-        const topBatches = Array.from(new Set(items.map(i => i[batchCol]))).filter(Boolean).slice(0, 3);
-        topBatches.forEach(b => chips.push(`Lote: ${b}`));
+      const providerCol = findColumnBySemantic(headers, 'proveedor', sheetConfig.customAliases)
+        || headers.find(h => /proveedor|marca|laboratorio|fabricante/i.test(h));
+      if (providerCol) {
+        const topProviders = Array.from(new Set(items.map(i => i[providerCol]))).filter(Boolean).slice(0, 4);
+        topProviders.forEach(p => chips.push(String(p)));
       }
       return chips;
     }
@@ -639,7 +646,7 @@ export const InventoryDashboard: React.FC = () => {
     }
 
     return chips;
-  }, [items, headers, tableCapabilities]);
+  }, [items, headers, tableCapabilities, sheetConfig.customAliases]);
 
   const {
     handleSaveQuickTraspaso,
@@ -789,19 +796,23 @@ export const InventoryDashboard: React.FC = () => {
     dynamicMonthRange
   ]);
 
-  const dashboardContextValue: DashboardContextType = useMemo(() => ({
+  const setGroupByColNormalized = useCallback((col: string | null) => {
+    setGroupByColumn(col ?? 'none');
+  }, [setGroupByColumn]);
+
+  const dataContextValue: DashboardDataContextType = useMemo(() => ({
     sheetConfig,
     setSheetConfig,
     saveConfig,
     metadata,
     activeSheet,
     setActiveSheet: _setActiveSheet,
-    activeView,
-    setActiveView: handleSetActiveView,
     headers,
     allTableHeaders,
     setHeaders: _setHeaders,
     visibleHeaders,
+    effectiveVisibleHeaders,
+    visibleColumnMeta,
     products,
     setProducts,
     policies,
@@ -811,81 +822,214 @@ export const InventoryDashboard: React.FC = () => {
     items,
     setItems,
     filteredItems,
+    drainageReportItems,
+    pmMetrics,
+    eventMetrics,
+    eventResolutionMetrics,
+    domainItemsCount,
+    tableCapabilities,
+    columnLabelsMap,
+    columnsContext,
+    bulkActionCtx,
+    phoneCol,
+    emailCol,
+    frcBodCol,
+    globalTicketConfig,
     fetchData,
-    showToast,
-
-    selectedProduct,
-    setSelectedProduct,
     handleDelete,
+    handleInlineSave,
+    handleBulkDelete,
+    handleReconcileWithCatalog,
+    handleApplyBulkEdit,
     handlePrintTicket,
-
-    isModalOpen,
-    setIsModalOpen,
-    editingItem,
-    setEditingItem,
-    formData,
-    setFormData,
-    formErrors,
-    setFormErrors,
-    selectedEventCategory,
-    setSelectedEventCategory,
     handleOpenModal,
     handleOpenCopyModal,
-    handleCloseModal,
-    handleSelectEventCategory,
-    handleFormChange,
-    handleBatchFormUpdate,
-    handleSave,
-    handleInlineSave,
-    isSaving,
-
+    handleSavePistoleoItem,
+    handleSaveQuickTraspaso,
+    handleSaveTicketConfig,
+    handleUniversalImportConfirmed,
+    handleSyncRowsToVencimientos,
+  }), [
+    sheetConfig,
+    setSheetConfig,
+    saveConfig,
+    metadata,
+    activeSheet,
+    _setActiveSheet,
+    headers,
+    allTableHeaders,
+    _setHeaders,
+    visibleHeaders,
+    effectiveVisibleHeaders,
+    visibleColumnMeta,
+    products,
+    setProducts,
+    policies,
+    setPolicies,
+    allMainItems,
+    setAllMainItems,
+    items,
+    setItems,
+    filteredItems,
     drainageReportItems,
+    pmMetrics,
+    eventMetrics,
+    eventResolutionMetrics,
+    domainItemsCount,
+    tableCapabilities,
+    columnLabelsMap,
+    columnsContext,
+    bulkActionCtx,
+    phoneCol,
+    emailCol,
+    frcBodCol,
+    globalTicketConfig,
+    fetchData,
+    handleDelete,
+    handleInlineSave,
+    handleBulkDelete,
+    handleReconcileWithCatalog,
+    handleApplyBulkEdit,
+    handlePrintTicket,
+    handleOpenModal,
+    handleOpenCopyModal,
+    handleSavePistoleoItem,
+    handleSaveQuickTraspaso,
+    handleSaveTicketConfig,
+    handleUniversalImportConfirmed,
+    handleSyncRowsToVencimientos,
+  ]);
 
+  const filterContextValue: DashboardFilterContextType = useMemo(() => ({
     searchTerm,
     setSearchTerm,
-
-    handleSavePistoleoItem,
-
-    selectedRowIds,
-    handleApplyBulkEdit,
-
-    allManageableColumns,
-    toggleVisibility,
-    moveColumn,
-    showAllColumns,
-    resetColumnOrder,
-    handleColumnDrop,
-    handleSaveQuickTraspaso,
-
-    globalTicketConfig,
-    handleSaveTicketConfig,
-
-    handleUniversalImportConfirmed,
-
-    currentTableSlices,
-    sliceCounts,
+    searchableHeaders,
     activeSliceId,
     setActiveSliceId,
+    activeSlice,
+    currentTableSlices,
+    visibleTableSlices,
+    customSlices,
     hiddenSliceIds,
+    deletedSliceIds,
+    deletedTableSlices,
+    sliceCounts,
     handleSelectSlice,
     handleDeleteSlice,
+    handleRestoreSlice,
+    handleResetDefaultSlices,
     handleToggleSliceVisibility,
     handleSetBulkVisibility,
+    handleSaveSlice,
     currentFilters: currentFiltersObj,
+    columnFilters,
+    setColumnFilters,
+    columnOptionsMap,
     sortConfig,
     setSortConfig,
+    handleToggleSort,
     groupByColumn,
-    setGroupByColumn: (col: string | null) => setGroupByColumn(col ?? 'none'),
+    setGroupByColumn: setGroupByColNormalized,
     groupByDirection,
     setGroupByDirection,
     handleSetGroupByColumn,
     handleSetGroupByDirection,
+    toggleGroupByDirection,
+    quickChips,
+    activeQuickChip,
+    setActiveQuickChip,
+    eventFilter,
+    setEventFilter,
+    onEventFilterClick: handleEventFilterClick,
+    pmRadarFilter,
+    setPmRadarFilter,
+    onPmRadarFilterClick: handlePmRadarFilterClick,
+    eventResolutionFilter,
+    setEventResolutionFilter,
+    onEventResolutionFilterClick: handleEventResolutionFilterClick,
+    frcBodValues,
+    frcBodCounts,
+    frcBodFilter,
+    setFrcBodFilter,
+    onFrcBodFilterClick: handleFrcBodFilterClick,
+    dynamicMonthFilter,
+    setDynamicMonthFilter,
+    dynamicMonthRange,
+    setDynamicMonthRange,
+    handleFilterToggle,
+    hasActiveFilters,
+    clearAllFilters,
+  }), [
+    searchTerm,
+    setSearchTerm,
+    searchableHeaders,
+    activeSliceId,
+    setActiveSliceId,
+    activeSlice,
+    currentTableSlices,
+    visibleTableSlices,
+    customSlices,
+    hiddenSliceIds,
+    deletedSliceIds,
+    deletedTableSlices,
+    sliceCounts,
+    handleSelectSlice,
+    handleDeleteSlice,
+    handleRestoreSlice,
+    handleResetDefaultSlices,
+    handleToggleSliceVisibility,
+    handleSetBulkVisibility,
     handleSaveSlice,
+    currentFiltersObj,
+    columnFilters,
+    setColumnFilters,
+    columnOptionsMap,
+    sortConfig,
+    setSortConfig,
+    handleToggleSort,
+    groupByColumn,
+    setGroupByColNormalized,
+    groupByDirection,
+    setGroupByDirection,
+    handleSetGroupByColumn,
+    handleSetGroupByDirection,
+    toggleGroupByDirection,
+    quickChips,
+    activeQuickChip,
+    setActiveQuickChip,
+    eventFilter,
+    setEventFilter,
+    handleEventFilterClick,
+    pmRadarFilter,
+    setPmRadarFilter,
+    handlePmRadarFilterClick,
+    eventResolutionFilter,
+    setEventResolutionFilter,
+    handleEventResolutionFilterClick,
+    frcBodValues,
+    frcBodCounts,
+    frcBodFilter,
+    setFrcBodFilter,
+    handleFrcBodFilterClick,
+    dynamicMonthFilter,
+    setDynamicMonthFilter,
+    dynamicMonthRange,
+    setDynamicMonthRange,
+    hasActiveFilters,
+    clearAllFilters,
+  ]);
 
-    handleSyncRowsToVencimientos,
-
-    offlineQueue,
-    auditLog,
+  const uiContextValue: DashboardUIContextType = useMemo(() => ({
+    activeView,
+    setActiveView: handleSetActiveView,
+    otherSheets,
+    isSidebarCollapsed,
+    setIsSidebarCollapsed,
+    isModalOpen,
+    setIsModalOpen,
+    isSaving,
+    loading,
+    error,
     isOffline,
     isSyncing: isBackgroundSyncing || isSyncingCloud,
     latencyMs,
@@ -893,6 +1037,11 @@ export const InventoryDashboard: React.FC = () => {
     lastHealthCheck,
     healthErrorMessage,
     scriptSupportsAtomicSave,
+    offlineQueue,
+    auditLog,
+    failedMutations,
+    failedCount,
+    lastCachedAt,
     testConnectionHealth,
     syncQueue,
     removeMutation,
@@ -901,20 +1050,17 @@ export const InventoryDashboard: React.FC = () => {
     retryMutation,
     retryAllFailedMutations,
     forkMutationAsAppend,
-    failedMutations,
-    failedCount,
     clearQueue,
     clearAuditLog,
-
-    // Bulk Operations & Selection
+    handleSyncOfflineQueue,
+    showToast,
+    selectedProduct,
+    setSelectedProduct,
+    selectedRowIds,
     setSelectedRowIds,
-    handleBulkDelete,
-    handleReconcileWithCatalog,
-    bulkActionCtx,
-    tableCapabilities,
-    columnLabelsMap,
-
-    // View & Presentation Controls
+    onSelectRow: handleSelectRow,
+    onSelectGroupRows: handleSelectGroupRows,
+    onClickItem: handleRowClick,
     isZenMode,
     setIsZenMode,
     isInlineEditMode,
@@ -927,123 +1073,39 @@ export const InventoryDashboard: React.FC = () => {
     handleToggleSummaryView,
     areFiltersVisible,
     setAreFiltersVisible,
+    isShiftMissionsOpen,
+    setIsShiftMissionsOpen,
+    isWorkerProcessing,
+    isRelationalActive,
+    hiddenColumns,
+    allManageableColumns,
+    toggleVisibility,
+    moveColumn,
+    showAllColumns,
+    resetColumnOrder,
+    handleColumnDrop,
     hasCustomColWidths,
     handleResetColWidths,
     handleToggleStickyColumns,
-    hiddenColumns,
-    activeSlice,
-    visibleTableSlices,
-    customSlices,
-    deletedSliceIds,
-    deletedTableSlices,
-    handleRestoreSlice,
-    handleResetDefaultSlices,
-    isRelationalActive,
-    searchableHeaders,
-    hasActiveFilters,
-    clearAllFilters,
-    isWorkerProcessing,
-    lastCachedAt,
-    handleSyncOfflineQueue,
-    loading,
-    error,
-
-    // Sidebar & Navigation
-    isSidebarCollapsed,
-    setIsSidebarCollapsed,
-    otherSheets,
-
-    // Filter Panels & Metrics
-    quickChips,
-    activeQuickChip,
-    setActiveQuickChip,
-    eventResolutionFilter,
-    setEventResolutionFilter,
-    handleFilterToggle,
-    eventResolutionMetrics,
-    eventFilter,
-    setEventFilter,
-    eventMetrics,
-    domainItemsCount,
-    frcBodValues,
-    frcBodCounts,
-    frcBodFilter,
-    setFrcBodFilter,
-    pmRadarFilter,
-    setPmRadarFilter,
-    pmMetrics,
-
-    // Table Container & Virtualization
-    effectiveVisibleHeaders,
-    visibleColumnMeta,
-    phoneCol,
-    emailCol,
-    columnsContext,
     tableContainerRef,
     getColWidth,
     handleStartResize,
     handleAutoFitColumn,
     resizingCol,
-    onSelectRow: handleSelectRow,
-    onClickItem: handleRowClick,
-    onDeleteRow: handleDelete,
-    onPmRadarFilterClick: handlePmRadarFilterClick,
-    onEventResolutionFilterClick: handleEventResolutionFilterClick,
-    onEventFilterClick: handleEventFilterClick,
-    onFrcBodFilterClick: handleFrcBodFilterClick,
-    onOpenQuickTraspaso: handleOpenQuickTraspaso,
-    onOpenWhatsApp: handleOpenWhatsApp,
-    onOpenEmail: handleOpenEmail,
-    isWhatsAppEnabled: isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig),
-    isEmailEnabled: isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig),
-    isCopyEnabled: isActionEnabledForTable('copy_edit', bulkActionCtx, sheetConfig),
     draggedCol,
     setDraggedCol,
     dragOverCol,
     setDragOverCol,
-    columnFilters,
-    setColumnFilters,
-    columnOptionsMap,
-    frcBodCol,
     virtualRows,
     paginatedDisplayRows,
     paddingTop,
     paddingBottom,
-    onSelectGroupRows: handleSelectGroupRows,
     toggleGroupCollapse,
     measureElementRef: measureElement,
-    handleToggleSort,
     expandAllGroups,
     collapseAllGroups,
     collapsedGroups,
     groupedItems,
-    toggleGroupByDirection
-  }), [
-    sheetConfig,
-    setSheetConfig,
-    saveConfig,
-    metadata,
-    activeSheet,
-    _setActiveSheet,
-    activeView,
-    handleSetActiveView,
-    headers,
-    allTableHeaders,
-    _setHeaders,
-    visibleHeaders,
-    products,
-    policies,
-    allMainItems,
-    items,
-    filteredItems,
-    fetchData,
-    showToast,
-    selectedProduct,
-    setSelectedProduct,
-    handleDelete,
-    handlePrintTicket,
-    isModalOpen,
-    setIsModalOpen,
     editingItem,
     setEditingItem,
     formData,
@@ -1052,48 +1114,28 @@ export const InventoryDashboard: React.FC = () => {
     setFormErrors,
     selectedEventCategory,
     setSelectedEventCategory,
-    handleOpenModal,
-    handleOpenCopyModal,
     handleCloseModal,
     handleSelectEventCategory,
     handleFormChange,
     handleBatchFormUpdate,
     handleSave,
+    isWhatsAppEnabled: isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig),
+    isEmailEnabled: isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig),
+    isCopyEnabled: isActionEnabledForTable('copy_edit', bulkActionCtx, sheetConfig),
+    onOpenQuickTraspaso: handleOpenQuickTraspaso,
+    onOpenWhatsApp: handleOpenWhatsApp,
+    onOpenEmail: handleOpenEmail,
+  }), [
+    activeView,
+    handleSetActiveView,
+    otherSheets,
+    isSidebarCollapsed,
+    setIsSidebarCollapsed,
+    isModalOpen,
+    setIsModalOpen,
     isSaving,
-    drainageReportItems,
-    searchTerm,
-    setSearchTerm,
-    handleSavePistoleoItem,
-    selectedRowIds,
-    handleApplyBulkEdit,
-    allManageableColumns,
-    toggleVisibility,
-    moveColumn,
-    showAllColumns,
-    resetColumnOrder,
-    handleColumnDrop,
-    handleSaveQuickTraspaso,
-    globalTicketConfig,
-    handleSaveTicketConfig,
-    handleUniversalImportConfirmed,
-    currentTableSlices,
-    sliceCounts,
-    activeSliceId,
-    hiddenSliceIds,
-    handleSelectSlice,
-    handleDeleteSlice,
-    handleToggleSliceVisibility,
-    handleSetBulkVisibility,
-    currentFiltersObj,
-    sortConfig,
-    groupByColumn,
-    groupByDirection,
-    handleSetGroupByColumn,
-    handleSetGroupByDirection,
-    handleSaveSlice,
-    handleSyncRowsToVencimientos,
-    offlineQueue,
-    auditLog,
+    loading,
+    error,
     isOffline,
     isBackgroundSyncing,
     isSyncingCloud,
@@ -1102,6 +1144,11 @@ export const InventoryDashboard: React.FC = () => {
     lastHealthCheck,
     healthErrorMessage,
     scriptSupportsAtomicSave,
+    offlineQueue,
+    auditLog,
+    failedMutations,
+    failedCount,
+    lastCachedAt,
     testConnectionHealth,
     syncQueue,
     removeMutation,
@@ -1110,16 +1157,17 @@ export const InventoryDashboard: React.FC = () => {
     retryMutation,
     retryAllFailedMutations,
     forkMutationAsAppend,
-    failedMutations,
-    failedCount,
     clearQueue,
     clearAuditLog,
+    handleSyncOfflineQueue,
+    showToast,
+    selectedProduct,
+    setSelectedProduct,
+    selectedRowIds,
     setSelectedRowIds,
-    handleBulkDelete,
-    handleReconcileWithCatalog,
-    bulkActionCtx,
-    tableCapabilities,
-    columnLabelsMap,
+    handleSelectRow,
+    handleSelectGroupRows,
+    handleRowClick,
     isZenMode,
     setIsZenMode,
     isInlineEditMode,
@@ -1132,90 +1180,71 @@ export const InventoryDashboard: React.FC = () => {
     handleToggleSummaryView,
     areFiltersVisible,
     setAreFiltersVisible,
+    isShiftMissionsOpen,
+    setIsShiftMissionsOpen,
+    isWorkerProcessing,
+    isRelationalActive,
+    hiddenColumns,
+    allManageableColumns,
+    toggleVisibility,
+    moveColumn,
+    showAllColumns,
+    resetColumnOrder,
+    handleColumnDrop,
     hasCustomColWidths,
     handleResetColWidths,
     handleToggleStickyColumns,
-    hiddenColumns,
-    activeSlice,
-    visibleTableSlices,
-    customSlices,
-    deletedSliceIds,
-    deletedTableSlices,
-    handleRestoreSlice,
-    handleResetDefaultSlices,
-    isRelationalActive,
-    searchableHeaders,
-    hasActiveFilters,
-    clearAllFilters,
-    isWorkerProcessing,
-    lastCachedAt,
-    handleSyncOfflineQueue,
-    loading,
-    error,
-    isSidebarCollapsed,
-    setIsSidebarCollapsed,
-    otherSheets,
-    quickChips,
-    activeQuickChip,
-    setActiveQuickChip,
-    eventResolutionFilter,
-    setEventResolutionFilter,
-    handleFilterToggle,
-    eventResolutionMetrics,
-    eventFilter,
-    setEventFilter,
-    eventMetrics,
-    domainItemsCount,
-    frcBodValues,
-    frcBodCounts,
-    frcBodFilter,
-    setFrcBodFilter,
-    pmRadarFilter,
-    setPmRadarFilter,
-    pmMetrics,
-    effectiveVisibleHeaders,
-    visibleColumnMeta,
     tableContainerRef,
     getColWidth,
     handleStartResize,
     handleAutoFitColumn,
     resizingCol,
-    handleSelectRow,
-    handleRowClick,
-    handlePmRadarFilterClick,
-    handleEventResolutionFilterClick,
-    handleEventFilterClick,
-    handleFrcBodFilterClick,
-    handleOpenQuickTraspaso,
-    handleOpenWhatsApp,
-    handleOpenEmail,
     draggedCol,
     setDraggedCol,
     dragOverCol,
     setDragOverCol,
-    columnFilters,
-    setColumnFilters,
-    columnOptionsMap,
-    frcBodCol,
     virtualRows,
     paginatedDisplayRows,
     paddingTop,
     paddingBottom,
-    handleSelectGroupRows,
     toggleGroupCollapse,
     measureElement,
-    handleToggleSort,
     expandAllGroups,
     collapseAllGroups,
     collapsedGroups,
     groupedItems,
-    toggleGroupByDirection,
-    isInlineEditMode,
-    setIsInlineEditMode
+    editingItem,
+    setEditingItem,
+    formData,
+    setFormData,
+    formErrors,
+    setFormErrors,
+    selectedEventCategory,
+    setSelectedEventCategory,
+    handleCloseModal,
+    handleSelectEventCategory,
+    handleFormChange,
+    handleBatchFormUpdate,
+    handleSave,
+    bulkActionCtx,
+    sheetConfig,
+    handleOpenQuickTraspaso,
+    handleOpenWhatsApp,
+    handleOpenEmail,
   ]);
 
+  const dashboardContextValue: DashboardContextType = useMemo(
+    () => ({ ...dataContextValue, ...filterContextValue, ...uiContextValue }),
+    [dataContextValue, filterContextValue, uiContextValue]
+  );
+
   return (
-    <DashboardProvider value={dashboardContextValue}>
+    <DashboardProvider
+      value={dashboardContextValue}
+      dataValue={dataContextValue}
+      filterValue={filterContextValue}
+      uiValue={uiContextValue}
+    >
     <div className="flex h-full overflow-hidden bg-[#F8FAFC] dark:bg-slate-950 print:hidden">
       
       {/* DESKTOP SIDEBAR NAVIGATION */}
@@ -1239,18 +1268,24 @@ export const InventoryDashboard: React.FC = () => {
           <DashboardTopNav />
         )}
 
-        {/* DESKTOP ONLY CONTEXTUAL TOOLS */}
-        <div className="hidden md:flex flex-col">
-          {/* CONTEXTUAL PAGE HEADER (Unified Command & Slices Toolbar) */}
-          {!isZenMode && (
+        {/* CONTEXTUAL PAGE HEADER (Unified Command & Slices Toolbar — Desktop + Mobile Parity) */}
+        {!isZenMode && (
+          <div className="flex flex-col shrink-0">
             <DashboardPageHeader />
-          )}
+          </div>
+        )}
 
-          {/* FILTERS & RADAR PANELS (Collapsible) */}
-          {!isZenMode && (
+        {/* SHIFT MISSIONS PANEL (Collapsible on demand via PageHeader / Tools) */}
+        {!isZenMode && isShiftMissionsOpen && (activeView === 'main' || activeView === 'events' || tableCapabilities.has('vencimiento') || tableCapabilities.has('incidencia')) && (
+          <ShiftMissionsBar />
+        )}
+
+        {/* ORTHOGONAL FILTERS PANEL (Collapsible — Desktop + Mobile Parity) */}
+        {!isZenMode && (
+          <div className="flex flex-col shrink-0">
             <DashboardFilterPanels />
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Content Body & Active View Routing (Modularized - Ponytail Protocol) */}
         {loading && !metadata ? (

@@ -1,3 +1,5 @@
+import type { OperationalTask } from './types/calendar';
+
 export interface SheetProperties {
   sheetId: number;
   title: string;
@@ -79,6 +81,8 @@ export interface SheetConfig {
   enableStickyColumns?: boolean;
   enabledModules?: Record<string, boolean>;
   formatRules?: FormatRule[];
+  operationalTasks?: OperationalTask[];
+  operationalTasksCompletedDates?: Record<string, boolean>;
   updatedAt?: string;
 }
 

@@ -21,6 +21,8 @@ interface StockCountHeaderProps {
   onClose?: () => void;
   navigate: (path: string) => void;
   setForceDesktopCampaignView: (val: boolean) => void;
+  showDesktopAuditSplit?: boolean;
+  onToggleDesktopAuditSplit?: () => void;
 }
 
 export const StockCountHeader: React.FC<StockCountHeaderProps> = ({
@@ -40,7 +42,9 @@ export const StockCountHeader: React.FC<StockCountHeaderProps> = ({
   showToast,
   onClose,
   navigate,
-  setForceDesktopCampaignView
+  setForceDesktopCampaignView,
+  showDesktopAuditSplit,
+  onToggleDesktopAuditSplit
 }) => {
   return (
     <div className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 shrink-0">
@@ -200,6 +204,23 @@ export const StockCountHeader: React.FC<StockCountHeaderProps> = ({
             >
               <Store className="w-3.5 h-3.5" />
               <span>4. Tienda Completa</span>
+            </button>
+          )}
+
+          {/* Desktop Live Audit Split Toggle (non-blind counting only) */}
+          {!isBlind && viewState === 'COUNTING' && currentSession && onToggleDesktopAuditSplit && (
+            <button
+              type="button"
+              onClick={onToggleDesktopAuditSplit}
+              className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                showDesktopAuditSplit
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+              title="Mostrar u ocultar panel lateral de cuadratura en vivo mientras cuentas"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{showDesktopAuditSplit ? 'Cuadratura Lateral: ON' : 'Cuadratura Lateral'}</span>
             </button>
           )}
 

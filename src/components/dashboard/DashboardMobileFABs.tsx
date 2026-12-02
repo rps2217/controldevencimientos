@@ -1,18 +1,17 @@
 import React from 'react';
 import { Barcode, Plus, Truck } from 'lucide-react';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 
 export const DashboardMobileFABs: React.FC = () => {
-  const dashboard = useDashboard();
+  const { activeSheet, tableCapabilities, handleOpenModal } = useDashboardData();
+  const { isZenMode = false, activeView } = useDashboardUI();
   const modalsActions = useModalsActions();
 
-  const isZenMode = dashboard.isZenMode ?? false;
-  const activeView = dashboard.activeView;
-  const activeSheet = dashboard.activeSheet;
   const onOpenPistoleo = () => modalsActions.setIsMobilePistoleoOpen?.(true);
-  const onOpenNewItem = () => dashboard.handleOpenModal();
-  const canCount = dashboard.tableCapabilities?.has('conteo') ?? false;
+  const onOpenNewItem = () => handleOpenModal();
+  const canCount = tableCapabilities?.has('conteo') ?? false;
 
   if (isZenMode || activeView === 'schema' || activeView === 'analytics' || !activeSheet) {
     return null;

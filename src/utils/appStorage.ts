@@ -37,6 +37,12 @@ export const STORAGE_KEYS = {
   DETAIL_DRAWER_WIDTH: 'app_detail_drawer_width',
   DETAIL_DRAWER_HEIGHT: 'app_detail_drawer_height',
   SLICES_COLLAPSED: 'appsheet_slices_collapsed',
+  FILTERS_VISIBLE: 'app_filters_visible',
+  SHIFT_MISSIONS_EXPANDED: 'app_shift_missions_expanded',
+
+  // Tareas operativas de turno y calendario
+  OPERATIONAL_TASKS: 'appsheet_operational_tasks',
+  OPERATIONAL_TASKS_COMPLETED: 'appsheet_operational_tasks_completed_dates',
 
   // Sesiones de conteo e inventario cíclico
   STOCK_COUNT_SESSIONS: 'app_stock_count_sessions_v1',
@@ -65,24 +71,74 @@ export const sheetCacheKey = (sheetTitle: string): string =>
 export const demoItemsKey = (view: string): string => `app_demo_items_${view}`;
 
 /**
- * Sin `SCRIPT_URL` no hay backend: la app opera contra los datos de demostración.
- * Estaba escrito igual en cinco sitios; vive aquí junto al resto de accesos a
- * almacenamiento para que la definición de "modo demo" sea una sola.
+ * URL oficial del Web App de Google Apps Script integrada por defecto en la aplicación.
+ * Puede sobrescribirse en tiempo de compilación (`VITE_APPS_SCRIPT_URL`) o en runtime
+ * desde Configuración -> Entorno (`STORAGE_KEYS.SCRIPT_URL`).
  */
-export const isDemoMode = (): boolean =>
-  !localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim();
+export const BUILTIN_APPS_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbwg4ajjgx-fU2pjqY9HPqGMKI08LGtlZRabSfe0ONT1EX64yirG44FM4Oi6NTUTkeAD/exec';
+
+export function getDefaultScriptUrl(): string {
+  try {
+    const envUrl =
+      typeof import.meta !== 'undefined' &&
+      (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_APPS_SCRIPT_URL;
+    if (envUrl && envUrl.trim()) return envUrl.trim();
+  } catch {
+    // Entornos Node/tsx sin import.meta.env
+  }
+  return BUILTIN_APPS_SCRIPT_URL;
+}
 
 /**
- * El usuario eligió explícitamente "explorar la demostración" desde el onboarding.
- *
- * No se reutiliza `SCRIPT_URL` para esto: apuntarla a un valor falso haría que la app
- * creyera tener backend y encolara mutaciones contra un endpoint inexistente. El modo
- * demo sigue definiéndose por la ausencia de `SCRIPT_URL` (`isDemoMode`); esta bandera
- * sólo recuerda que el usuario ya decidió entrar, para no volver a pedirle una URL en
- * cada recarga.
+ * Resuelve la URL efectiva de Google Apps Script en una única fuente de verdad:
+ *  1. Si el usuario activó explícitamente el Modo Demostración (`DEMO_ENTRY`),
+ *     devuelve `null` para aislar lecturas/escrituras de producción.
+ *  2. Si hay una sobrescritura manual en `STORAGE_KEYS.SCRIPT_URL`, la prioriza.
+ *  3. En cualquier otro caso, retorna la URL integrada (`getDefaultScriptUrl()`).
  */
-export const hasDemoEntry = (): boolean =>
-  localStorage.getItem(STORAGE_KEYS.DEMO_ENTRY) === '1';
+export function getEffectiveScriptUrl(): string | null {
+  if (hasDemoEntry()) return null;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim();
+    if (stored) return stored;
+  } catch {
+    // Storage no disponible o bloqueado: usar la URL integrada
+  }
+  const builtIn = getDefaultScriptUrl().trim();
+  return builtIn || null;
+}
+
+/** Indica si la conexión activa utiliza la URL integrada por defecto sin sobrescritura local. */
+export function isUsingBuiltInScriptUrl(): boolean {
+  if (hasDemoEntry()) return false;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim();
+    return !stored || stored === getDefaultScriptUrl();
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Sin URL efectiva (por ejemplo cuando el usuario activó el modo demostración),
+ * la app opera localmente contra los datos de ejemplo.
+ */
+export const isDemoMode = (): boolean => !getEffectiveScriptUrl();
+
+/**
+ * El usuario eligió explícitamente "Activar Modo Demostración".
+ *
+ * Aísla la sesión local sin depender de borrar una URL que ya viene integrada por
+ * defecto en la aplicación, permitiendo volver a producción en un clic.
+ */
+export const hasDemoEntry = (): boolean => {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.DEMO_ENTRY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export function setDemoEntry(on: boolean): void {
   try {
@@ -297,6 +353,22 @@ export const tableDensitySchema = z.enum(['comfortable', 'compact', 'ultra']);
  */
 export const detailDrawerPositionSchema = z.enum(['right', 'bottom', 'floating', 'inline']);
 export type DetailDrawerPosition = z.infer<typeof detailDrawerPositionSchema>;
+
+export const operationalTaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().optional(),
+  date: z.string(),
+  category: z.enum(['AUDITORIA', 'ROTATIVO', 'PROVEEDOR', 'REVISION', 'OTRO']),
+  isRecurring: z.boolean(),
+  recurrenceRule: z.enum(['WEEKLY', 'MONTHLY_DATE', 'NONE']).default('NONE'),
+  recurrenceDay: z.number().optional(),
+  completed: z.boolean(),
+  completedAt: z.string().optional(),
+  assignedTo: z.string().optional(),
+  createdAt: z.string(),
+});
+export const operationalTasksArraySchema = z.array(operationalTaskSchema);
 
 /**
  * Migración de claves heredadas ejecutada una sola vez al arranque.

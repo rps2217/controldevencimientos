@@ -2,27 +2,52 @@ import React, { createContext, useContext, useMemo } from 'react';
 import { DashboardDataProvider, DashboardDataContextType } from './DashboardDataProvider';
 import { DashboardFilterProvider, DashboardFilterContextType } from './DashboardFilterProvider';
 import { DashboardUIProvider, DashboardUIContextType } from './DashboardUIProvider';
-// Redefining the unified type here as a projection of the individual context types
+
 export type UnifiedDashboardContextType = DashboardDataContextType & DashboardFilterContextType & DashboardUIContextType & {
-  // Add other shared context types not covered by specific providers if necessary (e.g. methods)
-  [key: string]: any; 
+  [key: string]: any;
 };
 
 export type DashboardContextType = UnifiedDashboardContextType;
 
-// Internal unified context for components that need everything
 const DashboardContext = createContext<UnifiedDashboardContextType | undefined>(undefined);
 
-export const DashboardProvider: React.FC<{ children: React.ReactNode, value: UnifiedDashboardContextType }> = ({ children, value }) => {
-  const dataValue = useMemo(() => value as DashboardDataContextType, [value]);
-  const filterValue = useMemo(() => value as DashboardFilterContextType, [value]);
-  const uiValue = useMemo(() => value as DashboardUIContextType, [value]);
+interface DashboardProviderProps {
+  children: React.ReactNode;
+  value?: UnifiedDashboardContextType;
+  dataValue?: DashboardDataContextType;
+  filterValue?: DashboardFilterContextType;
+  uiValue?: DashboardUIContextType;
+}
+
+export const DashboardProvider: React.FC<DashboardProviderProps> = ({
+  children,
+  value,
+  dataValue,
+  filterValue,
+  uiValue
+}) => {
+  const resolvedData = useMemo(
+    () => dataValue ?? (value as DashboardDataContextType),
+    [dataValue, value]
+  );
+  const resolvedFilter = useMemo(
+    () => filterValue ?? (value as DashboardFilterContextType),
+    [filterValue, value]
+  );
+  const resolvedUI = useMemo(
+    () => uiValue ?? (value as DashboardUIContextType),
+    [uiValue, value]
+  );
+  const resolvedUnified = useMemo(
+    () => value ?? ({ ...resolvedData, ...resolvedFilter, ...resolvedUI } as UnifiedDashboardContextType),
+    [value, resolvedData, resolvedFilter, resolvedUI]
+  );
 
   return (
-    <DashboardDataProvider value={dataValue}>
-      <DashboardFilterProvider value={filterValue}>
-        <DashboardUIProvider value={uiValue}>
-          <DashboardContext.Provider value={value}>
+    <DashboardDataProvider value={resolvedData}>
+      <DashboardFilterProvider value={resolvedFilter}>
+        <DashboardUIProvider value={resolvedUI}>
+          <DashboardContext.Provider value={resolvedUnified}>
             {children}
           </DashboardContext.Provider>
         </DashboardUIProvider>

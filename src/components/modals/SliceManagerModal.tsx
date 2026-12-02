@@ -5,7 +5,7 @@ import {
   Eye, EyeOff, Shield, User, RotateCcw, Cloud, RefreshCw 
 } from 'lucide-react';
 import { TableSlice } from '../../types';
-import { SliceIcon } from '../slices/SliceSelectorBar';
+import { SliceIcon } from '../slices/SliceIcon';
 import { SLICE_COLOR_CLASSES } from '../../utils/sliceRegistry';
 
 interface SliceManagerModalProps {

@@ -77,6 +77,23 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     ...(primary.tableBulkActions || {})
   };
 
+  // Non-destructive Merge for Operational Shift Tasks & Daily Completion Map
+  const taskMap = new Map<string, NonNullable<SheetConfig['operationalTasks']>[number]>();
+  (secondary.operationalTasks || []).forEach(t => {
+    if (t && t.id) taskMap.set(t.id, t);
+  });
+  (primary.operationalTasks || []).forEach(t => {
+    if (t && t.id) taskMap.set(t.id, t);
+  });
+  const mergedTasks = taskMap.size > 0 ? Array.from(taskMap.values()) : undefined;
+
+  const mergedCompletedDates = (secondary.operationalTasksCompletedDates || primary.operationalTasksCompletedDates)
+    ? {
+        ...(secondary.operationalTasksCompletedDates || {}),
+        ...(primary.operationalTasksCompletedDates || {})
+      }
+    : undefined;
+
   const merged: SheetConfig = {
     ...secondary,
     ...primary,
@@ -85,6 +102,8 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     deletedSliceIds: mergedDeletedIds,
     schema: mergedSchema,
     tableBulkActions: mergedBulk,
+    ...(mergedTasks ? { operationalTasks: mergedTasks } : {}),
+    ...(mergedCompletedDates ? { operationalTasksCompletedDates: mergedCompletedDates } : {}),
     updatedAt: new Date(Math.max(localTime, remoteTime, Date.now())).toISOString()
   };
 

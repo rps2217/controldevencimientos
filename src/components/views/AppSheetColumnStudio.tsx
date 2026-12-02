@@ -1,14 +1,12 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Database, Key, Tag, Edit3, Search, Sparkles, RefreshCw, 
-  CheckSquare, Square, X, ChevronRight, Hash, Type, FileText, 
-  Eye, EyeOff, Link2, Code2, Info, Lock, ExternalLink, Calendar,
-  Clock, Check, SlidersHorizontal, Layers, CheckCircle, AlertTriangle,
-  Play, Copy, HelpCircle, Plus, QrCode, ScanLine, Zap, Trash2
+  CheckSquare, Square, X, ChevronRight, 
+  Eye, EyeOff, Lock, Layers, Zap, Plus, Trash2
 } from 'lucide-react';
 import { 
   SheetConfig, SpreadsheetMetadata, SheetProperties, 
-  ColumnSchema, ColumnType, ColumnBehavior, SheetRecord
+  ColumnSchema, ColumnType, SheetRecord
 } from '../../types';
 import { getSheetData } from '../../lib/sheets';
 import { 
@@ -18,13 +16,10 @@ import {
   SAMPLE_POLICIES 
 } from '../../data/sampleInventory';
 import { 
-  evaluateAppSheetFormula, 
-  validateFormulaSyntax, 
-  evaluateBooleanCondition,
-  FormulaEvaluationContext 
+  validateFormulaSyntax
 } from '../../utils/appSheetFormulaEngine';
-import { EnumValuesEditor } from './schema/EnumValuesEditor';
 import { ExpressionAssistantModal } from './schema/ExpressionAssistantModal';
+import { ColumnInspectorModal } from './schema/ColumnInspectorModal';
 
 interface AppSheetColumnStudioProps {
   metadata: SpreadsheetMetadata | null;
@@ -61,7 +56,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
   const [columnSearchQuery, setColumnSearchQuery] = useState('');
   const [editingColumnHeader, setEditingColumnHeader] = useState<string | null>(null);
   const [formulaAssistantCol, setFormulaAssistantCol] = useState<string | null>(null);
-  const [testFormulaInput, setTestFormulaInput] = useState('');
   const [newColumnNameInput, setNewColumnNameInput] = useState('');
   const [isAddingColumn, setIsAddingColumn] = useState(false);
   const [isAddingVirtualColumn, setIsAddingVirtualColumn] = useState(false);
@@ -212,16 +206,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     });
     return mock;
   }, [selectedSheet.title, sheetConfig, products, policies, sampleItems, tableHeaders]);
-
-  // Context for formula evaluation
-  const formulaEvalContext: FormulaEvaluationContext = useMemo(() => ({
-    row: sampleRow,
-    headers: tableHeaders,
-    tableName: selectedSheet.title,
-    products,
-    policies,
-    customAliases: sheetConfig.customAliases
-  }), [sampleRow, tableHeaders, selectedSheet.title, products, policies, sheetConfig.customAliases]);
 
   // Filtered sheets based on search
   const filteredSheets = useMemo(() => {
@@ -399,101 +383,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
       saveConfig({ ...sheetConfig, schema: newSchema });
     }
   };
-
-  // Helper formula suggestions contextual to tableHeaders
-  const formulaPresets = useMemo(() => {
-    const list: Array<{ label: string; formula: string; desc: string; category: string }> = [];
-    
-    const skuCol = tableHeaders.find(h => /sku|c[oó]digo/i.test(h)) || 'SKU';
-    const mmCol = tableHeaders.find(h => /^mm$/i.test(h.trim()) || /^mes$/i.test(h.trim())) || 'MM';
-    const yyyyCol = tableHeaders.find(h => /^yyyy$/i.test(h.trim()) || /^a[nñ]o$/i.test(h.trim())) || 'YYYY';
-    const provCol = tableHeaders.find(h => /proveedor|rut/i.test(h)) || 'RUT_PROVEEDOR';
-    const vcCol = tableHeaders.find(h => /fecha_vc|vencimiento/i.test(h)) || 'FECHA_VC';
-    const diasCol = tableHeaders.find(h => /dias_retiro|dias/i.test(h)) || 'DIAS_RETIRO';
-
-    // 1. Unique code (CU_VC)
-    list.push({
-      category: 'Identificadores',
-      label: 'Código Único Concatenado (CU_VC)',
-      formula: `=[${skuCol}] & [${yyyyCol}] & [${mmCol}]`,
-      desc: 'Genera la clave única de lote/vencimiento a partir de SKU, año y mes.'
-    });
-
-    // 2. Dereferencing from Policies
-    list.push({
-      category: 'Políticas de Canje',
-      label: 'Política desde Proveedor / RUT',
-      formula: `=[${provCol}].[POLITICA]`,
-      desc: 'Trae automáticamente la política de canje acordada con el proveedor.'
-    });
-
-    list.push({
-      category: 'Políticas de Canje',
-      label: 'Días de Retiro desde Proveedor / RUT',
-      formula: `=[${provCol}].[DIAS_RETIRO]`,
-      desc: 'Trae automáticamente los días de retiro preventivo comercial.'
-    });
-
-    // 3. Lookup from Catalog
-    list.push({
-      category: 'Catálogo Maestro',
-      label: 'Descripción desde Catálogo Maestro',
-      formula: `=LOOKUP([_THISROW].[${skuCol}], "CATALOGO", "SKU", "DESCRIPCION")`,
-      desc: 'Busca el nombre o descripción del producto por su código SKU.'
-    });
-
-    list.push({
-      category: 'Catálogo Maestro',
-      label: 'Proveedor desde Catálogo Maestro',
-      formula: `=LOOKUP([_THISROW].[${skuCol}], "CATALOGO", "SKU", "PROVEEDOR")`,
-      desc: 'Asocia el proveedor o laboratorio del producto por su SKU.'
-    });
-
-    // 4. Date calculations
-    list.push({
-      category: 'Fechas & Vencimientos',
-      label: 'Fin de Mes de Vencimiento (EOMONTH)',
-      formula: `=EOMONTH(DATE([${yyyyCol}], [${mmCol}], 1), 0)`,
-      desc: 'Fija automáticamente la fecha de caducidad en el último día del mes.'
-    });
-
-    list.push({
-      category: 'Fechas & Vencimientos',
-      label: 'Fecha de Retiro Preventivo (EOMONTH)',
-      formula: `=EOMONTH([${vcCol}], -([${diasCol}]/30))`,
-      desc: 'Calcula el fin de mes de retiro según los días de política comercial: EOMONTH([FECHA_VC], -([DIAS_RETIRO]/30)).'
-    });
-
-    // 5. System stamps
-    list.push({
-      category: 'Sistema',
-      label: 'Marca Temporal Actual (NOW)',
-      formula: `=NOW()`,
-      desc: 'Fecha y hora exacta del registro.'
-    });
-
-    list.push({
-      category: 'Sistema',
-      label: 'Fecha Actual (TODAY)',
-      formula: `=TODAY()`,
-      desc: 'Fecha del día sin hora.'
-    });
-
-    return list;
-  }, [tableHeaders]);
-
-  // Live test result for formula assistant
-  const liveAssistantTestResult = useMemo(() => {
-    if (!testFormulaInput || !testFormulaInput.trim()) {
-      return null;
-    }
-    const syntax = validateFormulaSyntax(testFormulaInput, tableHeaders);
-    const evalResult = evaluateAppSheetFormula(testFormulaInput, formulaEvalContext);
-    return {
-      syntax,
-      evalResult
-    };
-  }, [testFormulaInput, tableHeaders, formulaEvalContext]);
 
   const currentlyInspectedSchema = editingColumnHeader ? getColSchema(editingColumnHeader) : null;
 
@@ -920,7 +809,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
                             type="button"
                             onClick={() => {
                               setFormulaAssistantCol(header);
-                              setTestFormulaInput(schema.formula || '');
                             }}
                             className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-colors shrink-0 cursor-pointer"
                             title="Abrir asistente de fórmulas y probador interactivo"
@@ -1054,352 +942,14 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
       {/* ✏️ MODAL: DETALLE AVANZADO DE COLUMNA (AppSheet Column Inspector)         */}
       {/* ========================================================================= */}
       {editingColumnHeader && currentlyInspectedSchema && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95">
-            
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center">
-                  <Edit3 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                    Configuración de Columna: <span className="font-mono text-blue-600">{editingColumnHeader}</span>
-                  </h4>
-                  <span className="text-[11px] text-slate-400">
-                    Tabla: {selectedSheet.title}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingColumnHeader(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Form Body */}
-            <div className="space-y-4 overflow-y-auto flex-1 py-4 pr-1">
-              
-              {/* Display Name / Label */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Etiqueta Visible (Display Name)
-                </label>
-                <input
-                  type="text"
-                  value={currentlyInspectedSchema.label || ''}
-                  onChange={(e) => updateColumnProperty(editingColumnHeader, 'label', e.target.value)}
-                  placeholder={`Ej: ${editingColumnHeader}`}
-                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Type Details */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-                <span className="text-xs font-black uppercase text-slate-400 tracking-wider">
-                  Detalles del Tipo de Dato
-                </span>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">Tipo Base</label>
-                    <select
-                      value={currentlyInspectedSchema.type || 'text'}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'type', e.target.value as ColumnType)}
-                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                    >
-                      <option value="text">Text (Texto simple)</option>
-                      <option value="number">Number (Número entero o decimal)</option>
-                      <option value="date">Date (Fecha YYYY-MM-DD)</option>
-                      <option value="datetime">DateTime (Fecha y hora)</option>
-                      <option value="enum">Enum (Lista de valores desplegable)</option>
-                      <option value="enumlist">EnumList (Selección múltiple)</option>
-                      <option value="ref">Ref (Relación con otra tabla)</option>
-                      <option value="longtext">LongText (Texto multilínea)</option>
-                      <option value="calculated">Calculated (Solo cálculo)</option>
-                    </select>
-                  </div>
-
-                  {/* Ref Options */}
-                  {currentlyInspectedSchema.type === 'ref' && (
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">Tabla Relacionada (Ref)</label>
-                      <select
-                        value={currentlyInspectedSchema.refTable || ''}
-                        onChange={(e) => {
-                          updateColumnProperty(editingColumnHeader, 'refTable', e.target.value);
-                          updateColumnProperty(editingColumnHeader, 'refTargetTable', e.target.value);
-                        }}
-                        className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                      >
-                        <option value="">-- Seleccionar Tabla --</option>
-                        {availableSheets.map(s => (
-                          <option key={s.properties.sheetId || s.properties.title} value={s.properties.title}>
-                            {s.properties.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {/* Enum & EnumList Options Editor */}
-                  {(currentlyInspectedSchema.type === 'enum' || currentlyInspectedSchema.type === 'enumlist') && (
-                    <div className="sm:col-span-2 pt-1">
-                      <EnumValuesEditor
-                        options={currentlyInspectedSchema.options || ''}
-                        onChange={(newVal) => updateColumnProperty(editingColumnHeader, 'options', newVal)}
-                        isEnumList={currentlyInspectedSchema.type === 'enumlist'}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Formula & Calculation */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-                <span className="text-xs font-black uppercase text-slate-400 tracking-wider">
-                  Fórmula y Valor Inicial (App Formula)
-                </span>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    App Formula (Cálculo Automático)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono font-bold text-slate-400">=</span>
-                    <input
-                      type="text"
-                      value={currentlyInspectedSchema.formula || ''}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'formula', e.target.value)}
-                      placeholder="Ej: [RUT_PROVEEDOR].[POLITICA] o [SKU] & [YYYY] & [MM]"
-                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-blue-700 dark:text-blue-300 outline-none focus:border-blue-500"
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Si defines una fórmula, el valor se calcula automáticamente y se deshabilita la edición manual en formularios.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Initial Value (Valor Inicial al Crear Registro)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={currentlyInspectedSchema.initialValue || ''}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'initialValue', e.target.value)}
-                      placeholder="Ej: TODAY() o PENDIENTE"
-                      className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-700 dark:text-slate-300 outline-none focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Behavior & Validity */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-                <span className="text-xs font-black uppercase text-slate-400 tracking-wider">
-                  Comportamiento y Reglas Lógicas
-                </span>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {/* Key? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.isKey || false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'isKey', e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Key className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Key? (Clave Primaria)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Identificador unívoco del registro en la tabla</p>
-                    </div>
-                  </label>
-
-                  {/* Label? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.isLabel || false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'isLabel', e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Tag className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Label? (Etiqueta Display)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Texto representativo en búsquedas y referencias</p>
-                    </div>
-                  </label>
-
-                  {/* Required? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.required || false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'required', e.target.checked)}
-                      className="mt-0.5 rounded text-rose-600 focus:ring-rose-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-                        <span>Require? (Obligatorio)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">No se puede guardar el registro si el campo está vacío</p>
-                    </div>
-                  </label>
-
-                  {/* Editable? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.editable !== false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'editable', e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Edit3 className="w-3.5 h-3.5 text-blue-500" />
-                        <span>Editable?</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Permite modificación manual (desactivar para sólo lectura)</p>
-                    </div>
-                  </label>
-
-                  {/* Show? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.visible !== false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'visible', e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Eye className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Show? (Visible)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Muestra la columna en formularios y vistas</p>
-                    </div>
-                  </label>
-
-                  {/* Searchable */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.searchable !== false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'searchable', e.target.checked)}
-                      className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Search className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Searchable (Buscador)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Indexa y busca coincidencias en la barra de búsqueda general</p>
-                    </div>
-                  </label>
-
-                  {/* Virtual Column? */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/20 cursor-pointer hover:border-purple-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.isVirtual || false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'isVirtual', e.target.checked)}
-                      className="mt-0.5 rounded text-purple-600 focus:ring-purple-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <Zap className="w-3.5 h-3.5 text-purple-600" />
-                        <span>Virtual? (Columna Virtual)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Calculada en memoria mediante App Formula, no requiere columna en Sheets</p>
-                    </div>
-                  </label>
-
-                  {/* Scannable */}
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 cursor-pointer hover:border-blue-400 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={currentlyInspectedSchema.scannable || false}
-                      onChange={(e) => updateColumnProperty(editingColumnHeader, 'scannable', e.target.checked)}
-                      className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                        <ScanLine className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Scan? (Código de Barras)</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Habilita lectura rápida por cámara o lector óptico</p>
-                    </div>
-                  </label>
-                </div>
-
-                {/* Show_If Rule */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Regla de Visibilidad (Show_If)
-                  </label>
-                  <input
-                    type="text"
-                    value={currentlyInspectedSchema.showIfRule || ''}
-                    onChange={(e) => updateColumnProperty(editingColumnHeader, 'showIfRule', e.target.value)}
-                    placeholder="Ej: [TIPO_EVENTO] = 'TRANSPORTE'"
-                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                {/* Valid_If Rule */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Regla de Validación (Valid_If)
-                  </label>
-                  <input
-                    type="text"
-                    value={currentlyInspectedSchema.validIfRule || ''}
-                    onChange={(e) => updateColumnProperty(editingColumnHeader, 'validIfRule', e.target.value)}
-                    placeholder="Ej: [CANTIDAD] > 0"
-                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                {/* Valid_If Message */}
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Mensaje de Error si Falla la Validación
-                  </label>
-                  <input
-                    type="text"
-                    value={currentlyInspectedSchema.validIfMessage || ''}
-                    onChange={(e) => updateColumnProperty(editingColumnHeader, 'validIfMessage', e.target.value)}
-                    placeholder="Ej: La cantidad debe ser estrictamente mayor a 0."
-                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setEditingColumnHeader(null)}
-                className="px-5 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl cursor-pointer shadow-xs transition-colors"
-              >
-                Listo
-              </button>
-            </div>
-          </div>
-        </div>
+        <ColumnInspectorModal
+          columnHeader={editingColumnHeader}
+          schema={currentlyInspectedSchema}
+          tableTitle={selectedSheet.title}
+          availableSheets={availableSheets}
+          onClose={() => setEditingColumnHeader(null)}
+          onUpdateProperty={updateColumnProperty}
+        />
       )}
 
     </div>

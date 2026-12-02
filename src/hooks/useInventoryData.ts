@@ -2,7 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { getSpreadsheetMetadata, getAllSheetsData, getScriptPropertiesConfig, loadCloudConfig } from '../lib/sheets';
 import type { SheetRow } from '../lib/sheets';
 import { InventoryItem, SpreadsheetMetadata, SheetProperties, SheetConfig, SheetRecord } from '../types';
-import { rowToObject } from '../utils/pureCalculations';
+import { rowToObject, getErrorMessage } from '../utils/pureCalculations';
 import { resolveItemIdentity } from '../utils/entityIdentityResolver';
 import { indexedDbService } from '../db/indexedDbService';
 import {
@@ -13,7 +13,7 @@ import {
   SAMPLE_PRODUCTS,
   SAMPLE_POLICIES
 } from '../data/sampleInventory';
-import { STORAGE_KEYS, writeStorage } from '../utils/appStorage';
+import { STORAGE_KEYS, writeStorage, getEffectiveScriptUrl, isDemoMode } from '../utils/appStorage';
 import { getStoredDemoItems, mergeCloudConfigs } from '../utils/dashboardConfigUtils';
 import type { ConfigStorageMode } from './useCloudConfigSync';
 import type { ToastType } from '../components/common/ToastContainer';
@@ -95,9 +95,9 @@ export function useInventoryData({
       currentView === 'recepBultos' ? (currentConfig.recepBultos || 'RECEP_BULTOS') :
       currentView;
     try {
-      const scriptUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL);
-      if (!scriptUrl || !scriptUrl.trim()) {
-        throw new Error('No script URL configured, loading demo mode');
+      const scriptUrl = getEffectiveScriptUrl();
+      if (!scriptUrl) {
+        throw new Error('Demo mode active, loading local sample dataset');
       }
 
       setError(null);
@@ -391,7 +391,11 @@ export function useInventoryData({
       const defaultPols = SAMPLE_POLICIES.map((p, i) => ({ _rowIndex: i + 2, ...p }));
       setPolicies(getStoredDemoItems('policies', defaultPols));
       setIsRelationalActive(true);
-      setError('Modo Demostración / Sin conexión: Mostrando datos de ejemplo de logística y vencimientos. Puede configurar su URL de Google Apps Script en Ajustes.');
+      setError(
+        isDemoMode()
+          ? 'Modo Demostración activo: Estás usando datos locales de ejemplo. Puedes volver a producción desde Ajustes → Entorno.'
+          : `Sin conexión con Google Sheets (${getErrorMessage(err) || 'error de red'}): Mostrando datos de ejemplo temporales.`
+      );
     } finally {
       setLoading(false);
       setIsBackgroundSyncing(false);

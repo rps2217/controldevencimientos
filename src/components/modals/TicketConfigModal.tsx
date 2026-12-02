@@ -11,17 +11,9 @@ import {
   Receipt,
   FileText,
   Sliders,
-  Barcode,
-  Scissors,
   Bluetooth,
   CheckCircle2,
-  AlertCircle,
-  Battery,
-  RefreshCw,
-  Play,
-  Check,
-  Tag,
-  Info
+  Barcode
 } from 'lucide-react';
 import { 
   ViewTicketConfig, 
@@ -36,17 +28,16 @@ import {
   executeThermalPrint 
 } from '../../utils/ticketUtils';
 import { findColumnBySemantic } from '../../utils/columnAliases';
-import { formatDisplayDate } from '../../utils/pureCalculations';
-import { generateBarcodeSvgString } from '../../utils/barcodeGenerator';
 import {
   ROLLOS,
   findRoll,
   evaluateFit,
-  fitQuality,
-  FIT_QUALITY_LABEL
+  fitQuality
 } from '../../utils/labelMediaProfile';
 import { useBluetoothPrinter } from '../../hooks/useBluetoothPrinter';
 import { bluetoothPrinterService, MarklifeLabelOptions } from '../../services/bluetoothPrinterService';
+import { MarklifeConfigTab } from './ticketConfig/MarklifeConfigTab';
+import { TicketPreviewPanel } from './ticketConfig/TicketPreviewPanel';
 
 interface TicketConfigModalProps {
   isOpen: boolean;
@@ -786,623 +777,69 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
 
             {/* PESTAÑA 3: IMPRESORA PORTÁTIL MARKLIFE P15 (BLUETOOTH BLE) */}
             {activeTab === 'marklife' && (
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 no-scrollbar">
-                
-                {/* AVISO DE SOPORTE WEB BLUETOOTH */}
-                {!isBleSupported && (
-                  <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-3">
-                    <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                      <p className="font-bold">Web Bluetooth no detectado en este navegador</p>
-                      <p className="leading-relaxed">
-                        Para conectar directamente con la Marklife P15 por Bluetooth sin instalar controladores, abra esta aplicación en <strong>Google Chrome</strong> (o Microsoft Edge) en su celular Android o PC. En iPhone (iOS) se requiere el navegador gratuito <strong>Bluefy</strong>.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* TARJETA DE ESTADO Y CONEXIÓN BLUETOOTH */}
-                <div className="p-4 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 space-y-3 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-xl bg-indigo-600 text-white shadow-xs">
-                        <Bluetooth className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                          Impresora Térmica Marklife P15
-                        </span>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Protocolo L11/Quin 203 DPI · BLE GATT 0xFF00
-                        </p>
-                      </div>
-                    </div>
-
-                    {isBleConnected ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/70 px-3 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Conectada
-                      </span>
-                    ) : isBleConnecting ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-950/70 px-3 py-1 rounded-full animate-pulse border border-blue-200 dark:border-blue-800">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" /> Buscando...
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700 px-2.5 py-1 rounded-full">
-                        No vinculada
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-indigo-100 dark:border-indigo-900/40 gap-3">
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                          {bleDeviceName || 'Dispositivo no seleccionado'}
-                        </p>
-                        <p className="text-[10px] text-slate-400">
-                          {isBleConnected ? 'Listo para recibir comandos de impresión' : 'Encienda el botón físico de la impresora antes de vincular'}
-                        </p>
-                      </div>
-                      {bleBatteryLevel !== null && (
-                        <div className="flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-                          <Battery className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>{bleBatteryLevel}%</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isBleConnected ? (
-                        <button
-                          type="button"
-                          onClick={disconnectBle}
-                          className="px-3.5 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/50 transition-colors cursor-pointer"
-                        >
-                          Desconectar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!isBleSupported || isBleConnecting}
-                          onClick={connectBle}
-                          className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/25 flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
-                        >
-                          <Bluetooth className="w-3.5 h-3.5" />
-                          <span>{isBleConnecting ? 'Buscando...' : 'Conectar Marklife P15'}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {bleError && (
-                    <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 p-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60">
-                      {bleError}
-                    </p>
-                  )}
-                </div>
-
-                {/* SELECTOR DE ROLLO TROQUELADO DE ETIQUETAS */}
-                <div className="space-y-1.5 p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-indigo-500" />
-                      Rollo de Etiquetas Instalado
-                    </label>
-                    {calidadRollo && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        calidadRollo === 'optimo' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                          : calidadRollo === 'ok' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300'
-                            : calidadRollo === 'justo' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
-                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
-                      }`}>
-                        Ajuste: {FIT_QUALITY_LABEL[calidadRollo]}
-                      </span>
-                    )}
-                  </div>
-
-                  <select
-                    value={currentRollId}
-                    onChange={(e) => {
-                      const newRollId = e.target.value;
-                      setBleRollId(newRollId);
-                      setLocalGeneral(prev => ({ ...prev, labelRollId: newRollId }));
-                    }}
-                    className="w-full px-3 py-2 text-xs font-bold border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                  >
-                    {ROLLOS.map((r) => {
-                      const calidad = fitQuality(evaluateFit(skuDeMuestra, r));
-                      return (
-                        <option key={r.id} value={r.id}>
-                          {r.nombre} ({r.widthMm} × {r.heightMm} mm) · {FIT_QUALITY_LABEL[calidad]}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
-                    La Marklife P15 cuenta con cabezal de 203 DPI (8 puntos/mm). El código de barras <strong>Code128 se gira 90° automáticamente</strong> para maximizar la longitud de las barras y garantizar lectura instantánea con pistola láser.
-                  </p>
-                </div>
-
-                {/* MODO DE CONTENIDO DE LA ETIQUETA MARKLIFE (SOLO CÓDIGO DE BARRAS VS RESPONSIVO) */}
-                <div className="space-y-2.5 p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                      <Barcode className="w-3.5 h-3.5 text-indigo-500" />
-                      Contenido de la Etiqueta Marklife
-                    </label>
-                    <span className="text-[10px] text-slate-500 font-medium">
-                      {localGeneral.marklifeBarcodeOnly !== false ? 'Modo Puro Barras' : 'Modo Responsivo'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {/* Opción 1: Solo Código de Barras (Recomendado) */}
-                    <button
-                      type="button"
-                      onClick={() => setLocalGeneral(prev => ({ ...prev, marklifeBarcodeOnly: true }))}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                        localGeneral.marklifeBarcodeOnly !== false
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/50 border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-900 dark:text-indigo-200'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <div className="flex items-center gap-1.5 font-bold text-xs">
-                          <Barcode className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Solo Código de Barras</span>
-                        </div>
-                        {localGeneral.marklifeBarcodeOnly !== false && (
-                          <span className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded-full">
-                            Activo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                        Maximiza altura de barras (Code128). Sin textos extra para lectura instantánea con pistola láser.
-                      </p>
-                    </button>
-
-                    {/* Opción 2: Responsivo a Selección de Columnas */}
-                    <button
-                      type="button"
-                      onClick={() => setLocalGeneral(prev => ({ ...prev, marklifeBarcodeOnly: false }))}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                        localGeneral.marklifeBarcodeOnly === false
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/50 border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-900 dark:text-indigo-200'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <div className="flex items-center gap-1.5 font-bold text-xs">
-                          <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Responsivo a Columnas</span>
-                        </div>
-                        {localGeneral.marklifeBarcodeOnly === false && (
-                          <span className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded-full">
-                            Activo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                        Respeta las {visibleCount} columnas activadas en "Columnas del Ticket" (descripción, lote, etc.).
-                      </p>
-                    </button>
-                  </div>
-
-                  {/* Checkbox condicional para SKU legible al pie */}
-                  {localGeneral.marklifeBarcodeOnly !== false && (
-                    <label className="flex items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={localGeneral.marklifeShowSkuText !== false}
-                        onChange={(e) => setLocalGeneral(prev => ({ ...prev, marklifeShowSkuText: e.target.checked }))}
-                        className="rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                      />
-                      <span>Incluir número legible del SKU al pie de las barras</span>
-                    </label>
-                  )}
-                </div>
-
-                {/* MENSAJES DE ÉXITO O PROGRESO DE IMPRESIÓN */}
-                {bleSuccessMsg && (
-                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200 text-xs font-medium flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span>{bleSuccessMsg}</span>
-                  </div>
-                )}
-
-                {bleProgress && (
-                  <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900/60 text-indigo-900 dark:text-indigo-200 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span className="flex items-center gap-1.5">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-600" />
-                        Imprimiendo en Marklife P15...
-                      </span>
-                      <span>{bleProgress.current} de {bleProgress.total}</span>
-                    </div>
-                    <div className="w-full bg-indigo-200 dark:bg-indigo-900 rounded-full h-2 overflow-hidden">
-                      <div 
-                        className="bg-indigo-600 h-full transition-all duration-300"
-                        style={{ width: `${Math.round((bleProgress.current / bleProgress.total) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* ACCIONES DIRECTAS DE IMPRESIÓN MARKLIFE */}
-                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Acciones de Impresión Física
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      {sampleItems.length > 0 ? `${sampleItems.length} ítems en lote` : '1 ítem de muestra'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={isBlePrinting || !isBleConnected}
-                      onClick={handleTestPrintMarklife}
-                      className="py-2.5 px-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>{isBlePrinting ? 'Imprimiendo...' : 'Imprimir Etiqueta de Prueba'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isBlePrinting || !isBleConnected}
-                      onClick={handleBatchPrintMarklife}
-                      className="py-2.5 px-3 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>
-                        {isBlePrinting 
-                          ? 'Imprimiendo lote...' 
-                          : `Imprimir Lote (${sampleItems.length > 0 ? sampleItems.length : 1})`}
-                      </span>
-                    </button>
-                  </div>
-
-                  {!isBleConnected && (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                      Conecte la impresora Marklife P15 para habilitar los botones de impresión física.
-                    </p>
-                  )}
-                </div>
-
-                {/* GUÍA RÁPIDA DE USO */}
-                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 space-y-2 text-xs">
-                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
-                    <Info className="w-4 h-4 text-indigo-500" />
-                    <span>Instrucciones de Uso Rápido en Bodega</span>
-                  </div>
-                  <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-500 dark:text-slate-400 pl-1 leading-relaxed">
-                    <li>Encienda su impresora <strong>Marklife P15</strong> manteniendo presionado el botón 2 segundos.</li>
-                    <li>Verifique que el Bluetooth de su dispositivo esté encendido.</li>
-                    <li>Presione <strong>"Conectar Marklife P15"</strong> y elija el dispositivo en la ventana emergente de Chrome.</li>
-                    <li>Presione <strong>"Imprimir Etiqueta de Prueba"</strong> para verificar que el troquel corte al ras.</li>
-                  </ol>
-                </div>
-
-              </div>
+              <MarklifeConfigTab
+                isBleSupported={isBleSupported}
+                isBleConnected={isBleConnected}
+                isBleConnecting={isBleConnecting}
+                isBlePrinting={isBlePrinting}
+                bleDeviceName={bleDeviceName}
+                bleBatteryLevel={bleBatteryLevel}
+                bleError={bleError}
+                bleSuccessMsg={bleSuccessMsg}
+                bleProgress={bleProgress}
+                connectBle={connectBle}
+                disconnectBle={disconnectBle}
+                handleTestPrintMarklife={handleTestPrintMarklife}
+                handleBatchPrintMarklife={handleBatchPrintMarklife}
+                currentRollId={currentRollId}
+                onSelectRoll={(newRollId) => {
+                  setBleRollId(newRollId);
+                  setLocalGeneral(prev => ({ ...prev, labelRollId: newRollId }));
+                }}
+                calidadRollo={calidadRollo}
+                skuDeMuestra={skuDeMuestra}
+                localGeneral={localGeneral}
+                setLocalGeneral={setLocalGeneral}
+                visibleCount={visibleCount}
+                sampleCount={sampleItems.length}
+              />
             )}
 
           </div>
 
           {/* PANEL DERECHO: PREVISUALIZACIÓN EN VIVO (Ticket Continuo o Etiqueta Marklife) */}
-          <div className={`lg:col-span-5 flex flex-col overflow-hidden bg-slate-100 dark:bg-slate-950 p-3.5 sm:p-5 ${
-            activeTab === 'columns' || activeTab === 'general' || activeTab === 'marklife' ? 'hidden lg:flex' : 'flex'
-          }`}>
-            
-            {/* CONMUTADOR DE MODO DE PREVISUALIZACIÓN */}
-            <div className="flex items-center justify-between mb-3 shrink-0">
-              <div className="flex rounded-xl bg-slate-200 dark:bg-slate-800 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('ticket')}
-                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                    previewMode === 'ticket'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <Receipt className="w-3 h-3 text-slate-500" />
-                  <span>Ticket Continuo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('marklife')}
-                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                    previewMode === 'marklife'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-indigo-600 dark:text-indigo-400 hover:text-indigo-700'
-                  }`}
-                >
-                  <Tag className="w-3 h-3" />
-                  <span>Etiqueta Marklife</span>
-                </button>
-              </div>
-
-              <span className="text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold px-2 py-0.5 rounded-full">
-                {previewMode === 'ticket' ? (localGeneral.paperWidth || '80mm') : `${activeRoll.widthMm}×${activeRoll.heightMm}mm`}
-              </span>
-            </div>
-
-            {/* CONTENIDO DE PREVISUALIZACIÓN */}
-            <div className="flex-1 overflow-y-auto flex items-center justify-center p-2 no-scrollbar">
-              
-              {/* VISTA PREVIA A: TICKET CONTINUO POS */}
-              {previewMode === 'ticket' && (
-                <div 
-                  className={`bg-white text-black font-mono leading-tight shadow-xl p-4 border border-slate-300 rounded-sm transition-all duration-200 select-none ${
-                    localGeneral.paperWidth === '58mm' ? 'w-[56mm] max-w-[240px]' : 'w-[76mm] max-w-[320px]'
-                  }`}
-                  style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.12))' }}
-                >
-                  {/* Encabezado */}
-                  <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-                    <h3 className="text-[13px] font-bold tracking-wider uppercase m-0 leading-tight">
-                      {localGeneral.title || 'REPORTE VENCIMIENTOS'}
-                    </h3>
-                    {localGeneral.showDateTime !== false && (
-                      <p className="text-[10px] m-0 mt-1">Fecha: {new Date().toLocaleString()}</p>
-                    )}
-                    {localGeneral.showTotalCount !== false && (
-                      <p className="text-[10px] m-0">Total ítems: {sampleItems.length || 1}</p>
-                    )}
-                  </div>
-
-                  {/* Ítems simulados */}
-                  <div className="space-y-2">
-                    {[previewItem].map((item, idx) => {
-                      const skuVal = skuHeader ? String(item[skuHeader] || '780123456789').trim() : '';
-                      const descVal = descHeader ? String(item[descHeader] || 'PRODUCTO DE MUESTRA 500G').trim() : '';
-                      const rawDateVal = dateHeader ? item[dateHeader] : '2026-10-31';
-                      const dateVal = rawDateVal ? formatDisplayDate(rawDateVal) : '';
-                      const loteVal = loteHeader ? String(item[loteHeader] || 'L-98421').trim() : '';
-                      const cantVal = cantHeader ? String(item[cantHeader] || '24').trim() : '';
-
-                      const skuConf = skuHeader ? localColumns[skuHeader] : undefined;
-                      const descConf = descHeader ? localColumns[descHeader] : undefined;
-                      const dateConf = dateHeader ? localColumns[dateHeader] : undefined;
-                      const loteConf = loteHeader ? localColumns[loteHeader] : undefined;
-                      const cantConf = cantHeader ? localColumns[cantHeader] : undefined;
-
-                      return (
-                        <div key={idx} className="border-b border-dotted border-black pb-2">
-                          {/* SKU + Descripción */}
-                          {((showSku && skuVal) || (showDesc && descVal)) && (
-                            <div className="leading-snug">
-                              {showSku && skuVal && (
-                                <span 
-                                  style={{ fontSize: `${skuConf?.size || 12}px` }}
-                                  className={`font-mono ${skuConf?.bold ? 'font-bold' : 'font-normal'}`}
-                                >
-                                  [{skuVal}]{descVal && descVal !== skuVal ? ' ' : ''}
-                                </span>
-                              )}
-                              {showDesc && descVal && descVal !== skuVal && (
-                                <span 
-                                  style={{ fontSize: `${descConf?.size || 12}px` }}
-                                  className={descConf?.bold ? 'font-bold' : 'font-normal'}
-                                >
-                                  {descVal}
-                                </span>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Lote & Cantidad */}
-                          {((showLote && loteVal) || (showCant && cantVal)) && (
-                            <div className="text-[10px] flex gap-3 text-black mt-1">
-                              {showLote && loteVal && (
-                                <span 
-                                  style={{ fontSize: `${loteConf?.size || 10}px` }}
-                                  className={loteConf?.bold ? 'font-bold' : 'font-normal'}
-                                >
-                                  Lote: {loteVal}
-                                </span>
-                              )}
-                              {showCant && cantVal && (
-                                <span 
-                                  style={{ fontSize: `${cantConf?.size || 10}px` }}
-                                  className={cantConf?.bold ? 'font-bold' : 'font-normal'}
-                                >
-                                  Cant: {cantVal}
-                                </span>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Otras columnas */}
-                          {otherConfiguredHeaders.map(h => {
-                            const rawVal = item[h] || 'Valor';
-                            const isDateColumn = findColumnBySemantic([h], 'fecha_vc') !== undefined 
-                              || findColumnBySemantic([h], 'fecha_retiro') !== undefined 
-                              || (/fecha/i.test(h) && !/evento|incidencia|tipo/i.test(h));
-                            const displayVal = isDateColumn && rawVal !== 'Valor' ? formatDisplayDate(rawVal) : String(rawVal);
-                            const hConf = localColumns[h];
-                            return (
-                              <div 
-                                key={h}
-                                style={{ fontSize: `${hConf?.size || 10}px` }}
-                                className={`mt-0.5 text-black ${hConf?.bold ? 'font-bold' : 'font-normal'}`}
-                              >
-                                <span className="opacity-80">{h}: </span>
-                                <span>{displayVal}</span>
-                              </div>
-                            );
-                          })}
-
-                          {/* Fecha Vencimiento */}
-                          {showDate && dateVal && (
-                            <div 
-                              style={{ fontSize: `${dateConf?.size || 11}px` }}
-                              className={`mt-1 ${dateConf?.bold ? 'font-bold' : 'font-medium'}`}
-                            >
-                              <span>F.Venc: </span>
-                              <span>{dateVal}</span>
-                            </div>
-                          )}
-
-                          {/* Código de barras 1D */}
-                          {localGeneral.includeSkuBarcode && skuVal && (
-                            <div className="mt-1.5 mb-0.5 w-full flex flex-col items-center justify-center overflow-hidden">
-                              <div 
-                                className="w-full flex justify-center items-center"
-                                style={{ 
-                                  height: `${localGeneral.barcodeHeightMm || 8}mm`, 
-                                  maxHeight: `${localGeneral.barcodeHeightMm || 8}mm` 
-                                }}
-                                dangerouslySetInnerHTML={{
-                                  __html: generateBarcodeSvgString(skuVal, {
-                                    width: localGeneral.paperWidth === '58mm' ? 1.4 : 1.7,
-                                    height: Math.round((localGeneral.barcodeHeightMm || 8) * 3.78),
-                                    showText: localGeneral.showBarcodeTextInReport ?? false,
-                                    fontSize: 9,
-                                    quietZone: 4,
-                                    color: '#000000',
-                                    background: 'transparent'
-                                  })
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Pie de página */}
-                  <div 
-                    className="text-center border-t border-dashed border-black mt-2 pt-1 text-[10px] font-bold"
-                    style={{ paddingBottom: `${localGeneral.cutMarginMm ?? 2}mm` }}
-                  >
-                    {localGeneral.footerText || '--- FIN DEL REPORTE ---'}
-                  </div>
-
-                  {/* Indicador de corte */}
-                  <div className="mt-2 pt-1 border-t-2 border-dotted border-rose-500/60 flex items-center justify-center gap-1.5 text-[9px] font-bold text-rose-600">
-                    <Scissors className="w-3 h-3 rotate-90" />
-                    <span>CORTE TÉRMICO {(localGeneral.cutMarginMm ?? 2) > 0 ? `(+${localGeneral.cutMarginMm ?? 2}mm)` : '(AL RAS)'}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* VISTA PREVIA B: ETIQUETA ADHESIVA MARKLIFE P15 */}
-              {previewMode === 'marklife' && (
-                <div className="flex flex-col items-center justify-center space-y-3 w-full max-w-xs">
-                  {/* Selector rápido de modo directo en la previsualización */}
-                  <div className="flex items-center gap-1 p-1 bg-slate-200 dark:bg-slate-800 rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => setLocalGeneral(prev => ({ ...prev, marklifeBarcodeOnly: true }))}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                        localGeneral.marklifeBarcodeOnly !== false
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-800'
-                      }`}
-                    >
-                      <Barcode className="w-3 h-3" />
-                      <span>Solo Barras</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLocalGeneral(prev => ({ ...prev, marklifeBarcodeOnly: false }))}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
-                        localGeneral.marklifeBarcodeOnly === false
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-800'
-                      }`}
-                    >
-                      <Sliders className="w-3 h-3" />
-                      <span>Con Columnas ({visibleCount})</span>
-                    </button>
-                  </div>
-
-                  {/* Etiqueta adhesiva troquelada simulada */}
-                  <div className="p-3 bg-white dark:bg-slate-900 rounded-3xl shadow-xl border-2 border-dashed border-indigo-200 dark:border-indigo-900/80 flex flex-col items-center justify-center space-y-2 relative">
-                    <div className="flex items-center justify-between w-full px-1">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-600 dark:text-indigo-400">
-                        Troquel {activeRoll.widthMm} × {activeRoll.heightMm} mm
-                      </span>
-                      <span className="text-[9px] font-semibold text-slate-500">
-                        {localGeneral.marklifeBarcodeOnly !== false 
-                          ? (localGeneral.marklifeShowSkuText !== false ? 'Barras + SKU' : 'Puras Barras')
-                          : `${visibleCount} cols`}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-xl shadow-xs border border-slate-300 inline-block overflow-hidden max-w-full">
-                      <canvas
-                        ref={previewCanvasRef}
-                        className="max-h-44 object-contain"
-                        style={{ imageRendering: 'pixelated' }}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between w-full text-[10px] text-slate-500 dark:text-slate-400 px-1 pt-1 border-t border-slate-100 dark:border-slate-800">
-                      <span>203 DPI Monocromo</span>
-                      <span>Rotación Code128 90°</span>
-                    </div>
-                  </div>
-
-                  {/* Resumen del ítem mostrado */}
-                  <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="font-bold text-slate-700 dark:text-slate-200">SKU: {skuDeMuestra}</span>
-                    {sampleItems.length > 1 && (
-                      <span className="block text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">
-                        +{sampleItems.length - 1} etiquetas adicionales en este lote
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-            </div>
-
-            {/* BOTONES DE DISPARO RÁPIDO DENTRO DE PREVISUALIZACIÓN */}
-            <div className="mt-3 shrink-0">
-              {previewMode === 'ticket' ? (
-                <button
-                  type="button"
-                  onClick={handleTestPrintTicket}
-                  className="w-full py-2.5 px-3 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Imprimir Ticket Continuo (POS)</span>
-                </button>
-              ) : (
-                <div className="space-y-1.5">
-                  {isBleConnected ? (
-                    <button
-                      type="button"
-                      disabled={isBlePrinting}
-                      onClick={handleTestPrintMarklife}
-                      className="w-full py-2.5 px-3 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-xl transition-all shadow-md shadow-indigo-600/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span>{isBlePrinting ? 'Imprimiendo en Marklife...' : 'Imprimir en Marklife P15'}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!isBleSupported || isBleConnecting}
-                      onClick={connectBle}
-                      className="w-full py-2.5 px-3 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-xl transition-all shadow-md shadow-indigo-600/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <Bluetooth className="w-3.5 h-3.5" />
-                      <span>Conectar Marklife P15 para Imprimir</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-          </div>
+          <TicketPreviewPanel
+            activeTab={activeTab}
+            previewMode={previewMode}
+            setPreviewMode={setPreviewMode}
+            localGeneral={localGeneral}
+            setLocalGeneral={setLocalGeneral}
+            localColumns={localColumns}
+            previewItem={previewItem}
+            sampleItems={sampleItems}
+            activeRoll={activeRoll}
+            previewCanvasRef={previewCanvasRef}
+            skuHeader={skuHeader}
+            descHeader={descHeader}
+            dateHeader={dateHeader}
+            loteHeader={loteHeader}
+            cantHeader={cantHeader}
+            showSku={showSku}
+            showDesc={showDesc}
+            showDate={showDate}
+            showLote={showLote}
+            showCant={showCant}
+            otherConfiguredHeaders={otherConfiguredHeaders}
+            visibleCount={visibleCount}
+            skuDeMuestra={skuDeMuestra}
+            isBleConnected={isBleConnected}
+            isBleConnecting={isBleConnecting}
+            isBlePrinting={isBlePrinting}
+            isBleSupported={isBleSupported}
+            connectBle={connectBle}
+            handleTestPrintTicket={handleTestPrintTicket}
+            handleTestPrintMarklife={handleTestPrintMarklife}
+          />
 
         </div>
 

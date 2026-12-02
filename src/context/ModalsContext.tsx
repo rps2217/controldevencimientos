@@ -20,15 +20,20 @@ import { InventoryItem, TableSlice } from '../types';
  *   (el dashboard, el top nav, la barra flotante…) lo consumen sin suscribirse
  *   al estado, así que abrir un modal ya no los re-renderiza.
  */
+export type GlobalConfigTab = 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment';
+export type GmailDraftPreset = 'GENERAL' | 'CANJE_PROVEEDOR' | 'DRENAJE_PM';
+
 interface ModalsState {
   isPmReportOpen: boolean;
   isScriptModalOpen: boolean;
   isConfigOpen: boolean;
+  configInitialTab: GlobalConfigTab;
   isScannerOpen: boolean;
   isMobilePistoleoOpen: boolean;
   isBulkEditOpen: boolean;
   isGmailModalOpen: boolean;
   gmailModalItems: InventoryItem[];
+  gmailDraftPreset: GmailDraftPreset;
   isWhatsAppModalOpen: boolean;
   whatsAppModalItems: InventoryItem[];
   isColumnManagerOpen: boolean;
@@ -56,6 +61,7 @@ interface ModalsActions {
   setIsPmReportOpen: (open: boolean) => void;
   setIsScriptModalOpen: (open: boolean) => void;
   setIsConfigOpen: (open: boolean) => void;
+  openConfigModal: (tab?: GlobalConfigTab) => void;
   setIsScannerOpen: (open: boolean) => void;
   setIsMobilePistoleoOpen: (open: boolean) => void;
   setIsBulkEditOpen: (open: boolean) => void;
@@ -88,7 +94,8 @@ interface ModalsActions {
   /** Abre traspaso con el item ya cargado. Identidad estable: se pasa a cada fila. */
   openQuickTraspaso: (item: InventoryItem) => void;
   openWhatsApp: (item: InventoryItem) => void;
-  openEmail: (item: InventoryItem) => void;
+  openEmail: (item: InventoryItem, preset?: GmailDraftPreset) => void;
+  openSupplierCanjeDraft: (items: InventoryItem[]) => void;
   openRelationalMenu: (type: 'proveedor' | 'bodega' | 'sku' | 'categoria', value: string) => void;
   closeRelationalMenu: () => void;
 }
@@ -98,8 +105,9 @@ const ModalsActionsContext = createContext<ModalsActions | null>(null);
 
 const NOOP_STATE: ModalsState = {
   isPmReportOpen: false, isScriptModalOpen: false, isConfigOpen: false,
+  configInitialTab: 'sheets',
   isScannerOpen: false, isMobilePistoleoOpen: false, isBulkEditOpen: false,
-  isGmailModalOpen: false, gmailModalItems: [], isWhatsAppModalOpen: false,
+  isGmailModalOpen: false, gmailModalItems: [], gmailDraftPreset: 'GENERAL', isWhatsAppModalOpen: false,
   whatsAppModalItems: [], isColumnManagerOpen: false, isQuickTraspasoOpen: false,
   quickTraspasoItem: null, isTicketConfigOpen: false, isBulkImportOpen: false,
   isBulkActionsConfigOpen: false, isStockCountOpen: false, isSyncAuditOpen: false,
@@ -113,12 +121,20 @@ const NOOP_STATE: ModalsState = {
 export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isPmReportOpen, setIsPmReportOpen] = useState(false);
   const [isScriptModalOpen, setIsScriptModalOpen] = useState(false);
-  const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const [isConfigOpenState, setIsConfigOpenState] = useState(false);
+  const [configInitialTab, setConfigInitialTab] = useState<GlobalConfigTab>('sheets');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isMobilePistoleoOpen, setIsMobilePistoleoOpen] = useState(false);
   const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
-  const [isGmailModalOpen, setIsGmailModalOpen] = useState(false);
+  const [isGmailModalOpenState, setIsGmailModalOpenState] = useState(false);
   const [gmailModalItems, setGmailModalItems] = useState<InventoryItem[]>([]);
+  const [gmailDraftPreset, setGmailDraftPreset] = useState<GmailDraftPreset>('GENERAL');
+
+  const setIsGmailModalOpen = useCallback((open: boolean) => {
+    if (!open) setGmailDraftPreset('GENERAL');
+    setIsGmailModalOpenState(open);
+  }, []);
+  const isGmailModalOpen = isGmailModalOpenState;
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const [whatsAppModalItems, setWhatsAppModalItems] = useState<InventoryItem[]>([]);
   const [isColumnManagerOpen, setIsColumnManagerOpen] = useState(false);
@@ -126,7 +142,28 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [quickTraspasoItem, setQuickTraspasoItem] = useState<InventoryItem | null>(null);
   const [isTicketConfigOpen, setIsTicketConfigOpen] = useState(false);
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
-  const [isBulkActionsConfigOpen, setIsBulkActionsConfigOpen] = useState(false);
+
+  const openConfigModal = useCallback((tab: GlobalConfigTab = 'sheets') => {
+    setConfigInitialTab(tab);
+    setIsConfigOpenState(true);
+  }, []);
+
+  const setIsConfigOpen = useCallback((open: boolean) => {
+    if (open) setConfigInitialTab('sheets');
+    setIsConfigOpenState(open);
+  }, []);
+
+  const setIsBulkActionsConfigOpen = useCallback((open: boolean) => {
+    if (open) {
+      setConfigInitialTab('bulkActions');
+      setIsConfigOpenState(true);
+    } else {
+      setIsConfigOpenState(false);
+    }
+  }, []);
+
+  const isConfigOpen = isConfigOpenState;
+  const isBulkActionsConfigOpen = isConfigOpenState && configInitialTab === 'bulkActions';
   const [isStockCountOpen, setIsStockCountOpen] = useState(false);
   const [isSyncAuditOpen, setIsSyncAuditOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -159,8 +196,8 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const state = useMemo<ModalsState>(() => ({
-    isPmReportOpen, isScriptModalOpen, isConfigOpen, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems,
+    isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
+    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
     isBulkActionsConfigOpen, isStockCountOpen, isSyncAuditOpen, isMobileMenuOpen,
@@ -169,8 +206,8 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isBluetoothPrinterOpen, bluetoothPrinterItems,
     isFormatRulesModalOpen, isCommandPaletteOpen, isAutomationModalOpen,
   }), [
-    isPmReportOpen, isScriptModalOpen, isConfigOpen, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems,
+    isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
+    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
     isBulkActionsConfigOpen, isStockCountOpen, isSyncAuditOpen, isMobileMenuOpen,
@@ -195,15 +232,22 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsWhatsAppModalOpen(true);
   }, []);
 
-  const openEmail = useCallback((item: InventoryItem) => {
+  const openEmail = useCallback((item: InventoryItem, preset: GmailDraftPreset = 'GENERAL') => {
+    setGmailDraftPreset(preset);
     setGmailModalItems([item]);
-    setIsGmailModalOpen(true);
+    setIsGmailModalOpenState(true);
+  }, []);
+
+  const openSupplierCanjeDraft = useCallback((items: InventoryItem[]) => {
+    setGmailDraftPreset('CANJE_PROVEEDOR');
+    setGmailModalItems(items);
+    setIsGmailModalOpenState(true);
   }, []);
 
   // Los setters de useState son estables; listarlos como dependencias mantiene
   // el value inmutable entre renders sin engañar a exhaustive-deps.
   const actions = useMemo<ModalsActions>(() => ({
-    setIsPmReportOpen, setIsScriptModalOpen, setIsConfigOpen, setIsScannerOpen,
+    setIsPmReportOpen, setIsScriptModalOpen, setIsConfigOpen, openConfigModal, setIsScannerOpen,
     setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
@@ -212,9 +256,9 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsSliceManagerOpen, setIsSliceModalOpen, setEditingSliceModalItem,
     setIsBluetoothPrinterOpen, setBluetoothPrinterItems, openBluetoothPrinter,
     setIsFormatRulesModalOpen, setIsCommandPaletteOpen, setIsAutomationModalOpen,
-    openSliceEditor, openQuickTraspaso, openWhatsApp, openEmail,
+    openSliceEditor, openQuickTraspaso, openWhatsApp, openEmail, openSupplierCanjeDraft,
     openRelationalMenu, closeRelationalMenu,
-  }), [openSliceEditor, openQuickTraspaso, openWhatsApp, openEmail, openRelationalMenu, closeRelationalMenu, openBluetoothPrinter]);
+  }), [setIsConfigOpen, openConfigModal, setIsGmailModalOpen, setIsBulkActionsConfigOpen, openSliceEditor, openQuickTraspaso, openWhatsApp, openEmail, openSupplierCanjeDraft, openRelationalMenu, closeRelationalMenu, openBluetoothPrinter]);
 
   return (
     <ModalsActionsContext.Provider value={actions}>
@@ -236,7 +280,7 @@ export function useModalsActions(): ModalsActions {
 
 const noop = () => {};
 const NOOP_ACTIONS: ModalsActions = {
-  setIsPmReportOpen: noop, setIsScriptModalOpen: noop, setIsConfigOpen: noop,
+  setIsPmReportOpen: noop, setIsScriptModalOpen: noop, setIsConfigOpen: noop, openConfigModal: noop,
   setIsScannerOpen: noop, setIsMobilePistoleoOpen: noop, setIsBulkEditOpen: noop,
   setIsGmailModalOpen: noop, setGmailModalItems: noop, setIsWhatsAppModalOpen: noop,
   setWhatsAppModalItems: noop, setIsColumnManagerOpen: noop, setIsQuickTraspasoOpen: noop,
@@ -248,6 +292,6 @@ const NOOP_ACTIONS: ModalsActions = {
   setIsFormatRulesModalOpen: noop,
   setIsCommandPaletteOpen: noop,
   setIsAutomationModalOpen: noop,
-  openQuickTraspaso: noop, openWhatsApp: noop, openEmail: noop,
+  openQuickTraspaso: noop, openWhatsApp: noop, openEmail: noop, openSupplierCanjeDraft: noop,
   openRelationalMenu: noop, closeRelationalMenu: noop,
 };

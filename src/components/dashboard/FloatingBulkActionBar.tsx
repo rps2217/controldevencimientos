@@ -1,32 +1,42 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Printer, Settings, Barcode, Mail, MessageSquare, Download, Flame, Edit2, Trash2, 
-  Sliders, X, Copy, RefreshCw, Bluetooth, ChevronDown, ChevronUp, MoreHorizontal 
+  Sliders, X, Copy, RefreshCw, Bluetooth, ChevronDown, MoreHorizontal, Handshake
 } from 'lucide-react';
 import { isActionEnabledForTable, buildBulkActionContext } from '../../utils/bulkActionsRegistry';
+import { getItemStatus } from '../../utils/dateCalculations';
 import { exportToExcel } from '../../utils/exportUtils';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { InventoryItem } from '../../types';
 
 export const FloatingBulkActionBar: React.FC = () => {
-  const dashboard = useDashboard();
+  const {
+    filteredItems = [],
+    sheetConfig,
+    headers = [],
+    visibleHeaders = [],
+    columnLabelsMap = {},
+    products = [],
+    policies = [],
+    handlePrintTicket,
+    handleBulkDelete,
+    handleReconcileWithCatalog,
+    handleOpenCopyModal,
+    bulkActionCtx: dataBulkCtx,
+  } = useDashboardData();
+  const {
+    selectedRowIds = [],
+    setSelectedRowIds = () => {},
+    activeView,
+  } = useDashboardUI();
   const modalsActions = useModalsActions();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
 
-  const selectedRowIds = dashboard.selectedRowIds ?? [];
-  const filteredItems = dashboard.filteredItems ?? [];
-  const activeView = dashboard.activeView;
-  const sheetConfig = dashboard.sheetConfig;
-  const headers = dashboard.headers ?? [];
-  const visibleHeaders = dashboard.visibleHeaders ?? [];
-  const columnLabelsMap = dashboard.columnLabelsMap ?? {};
-  const products = dashboard.products ?? [];
-  const policies = dashboard.policies ?? [];
-  const handlePrintTicket = dashboard.handlePrintTicket;
   const setIsTicketConfigOpen = modalsActions.setIsTicketConfigOpen;
   const openBluetoothPrinter = modalsActions.openBluetoothPrinter;
   const setIsGmailModalOpen = modalsActions.setIsGmailModalOpen;
@@ -35,12 +45,8 @@ export const FloatingBulkActionBar: React.FC = () => {
   const setIsWhatsAppModalOpen = modalsActions.setIsWhatsAppModalOpen;
   const setIsPmReportOpen = modalsActions.setIsPmReportOpen;
   const setIsBulkEditOpen = modalsActions.setIsBulkEditOpen;
-  const handleBulkDelete = dashboard.handleBulkDelete;
-  const handleReconcileWithCatalog = dashboard.handleReconcileWithCatalog;
-  const handleOpenCopyModal = dashboard.handleOpenCopyModal;
   const setIsBulkActionsConfigOpen = modalsActions.setIsBulkActionsConfigOpen;
-  const setSelectedRowIds = dashboard.setSelectedRowIds ?? (() => {});
-  const bulkActionCtx = dashboard.bulkActionCtx ?? buildBulkActionContext(headers, activeView, activeView);
+  const bulkActionCtx = dataBulkCtx ?? buildBulkActionContext(headers, activeView, activeView);
 
   // Close menus on outside click
   useEffect(() => {
@@ -60,6 +66,10 @@ export const FloatingBulkActionBar: React.FC = () => {
 
   const selectedSet = new Set(selectedRowIds.map(Number));
   const selectedItems = filteredItems.filter((i: InventoryItem) => selectedSet.has(Number(i._rowIndex)));
+  const canjeSelectedItems = selectedItems.filter((i: InventoryItem) => {
+    const st = getItemStatus(i, headers);
+    return st.actionType === 'CANJE_PROVEEDOR' && (st.code === 'EXPIRED' || st.code === 'RETIRE_NOW' || st.code === 'DRAINAGE_PM' || st.code === 'UPCOMING');
+  });
 
   const handleExportSelectedExcel = () => {
     const allData = { products, policies, events: [] };
@@ -70,7 +80,8 @@ export const FloatingBulkActionBar: React.FC = () => {
   const hasAnyPrint = isActionEnabledForTable('ticket', bulkActionCtx, sheetConfig) || 
                       isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig);
 
-  const hasSecondaryActions = isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig) ||
+  const hasSecondaryActions = canjeSelectedItems.length > 0 ||
+                              isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('pm_report', bulkActionCtx, sheetConfig) ||
                               isActionEnabledForTable('reconcile_catalog', bulkActionCtx, sheetConfig) ||
@@ -273,6 +284,20 @@ export const FloatingBulkActionBar: React.FC = () => {
                   >
                     <MessageSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>Enviar WhatsApp ({selectedRowIds.length})</span>
+                  </button>
+                )}
+
+                {/* Solicitud Agrupada Canje Proveedor */}
+                {canjeSelectedItems.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      modalsActions.openSupplierCanjeDraft(canjeSelectedItems);
+                    }}
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-indigo-300 hover:text-white hover:bg-indigo-900/60 transition-colors w-full text-left cursor-pointer"
+                  >
+                    <Handshake className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span>Borrador Canje Proveedor ({canjeSelectedItems.length})</span>
                   </button>
                 )}
 

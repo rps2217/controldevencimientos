@@ -40,7 +40,7 @@ import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
 import { useRightDrawer } from '../../context/RightDrawerContext';
 
-import { STORAGE_KEYS } from '../../utils/appStorage';
+import { getEffectiveScriptUrl, isUsingBuiltInScriptUrl } from '../../utils/appStorage';
 
 const DENSITY_OPTIONS = [
   { id: 'comfortable', label: 'Cómoda', desc: 'Espaciosa' },
@@ -1041,7 +1041,12 @@ export const ViewConfigControlDrawer: React.FC = () => {
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 space-y-1">
                   <div className="font-semibold text-slate-700 dark:text-slate-300">Hoja Activa: {activeTableKey}</div>
-                  <div>URL de sincronización configurada: {localStorage.getItem(STORAGE_KEYS.SCRIPT_URL) ? 'Conectado' : 'No conectada (Modo Local)'}</div>
+                  <div>
+                    URL de sincronización configurada:{' '}
+                    {getEffectiveScriptUrl()
+                      ? (isUsingBuiltInScriptUrl() ? 'Conectado (URL Integrada)' : 'Conectado (URL Personalizada)')
+                      : 'Modo Demostración (Local)'}
+                  </div>
                 </div>
               </div>
             )}

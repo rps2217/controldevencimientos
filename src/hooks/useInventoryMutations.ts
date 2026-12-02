@@ -459,11 +459,119 @@ export function useInventoryMutations({
     handleSave,
     handleSavePistoleoItem,
     handleDelete,
-    handleInlineSave: useCallback(async (item: InventoryItem) => {
-        showToast('Guardando cambios...', 'info', 'Sincronización');
-        setIsSaving(true);
-        // Placeholder para evitar el error.
+    handleInlineSave: useCallback(async (
+      targetItem: InventoryItem,
+      columnHeader?: string,
+      newValue?: string
+    ) => {
+      if (!targetItem) return;
+
+      const physicalHeaders = headers.filter(h => !h.startsWith('_'));
+      const isDemo = isDemoMode();
+      const sheetTitle = activeSheet?.title || activeView;
+
+      // Construct the updated item
+      const updatedItem: InventoryItem = {
+        ...targetItem,
+        ...(columnHeader !== undefined && newValue !== undefined ? { [columnHeader]: newValue } : {})
+      };
+
+      // Resolve entity identity
+      const identityInfo = resolveItemIdentity(updatedItem, physicalHeaders, sheetTitle);
+      updatedItem._entityKey = identityInfo.keyValue;
+      updatedItem._entityKeyCol = identityInfo.keyColumn || undefined;
+      updatedItem._isSyntheticKey = identityInfo.isSynthetic;
+
+      const targetRowIndex = updatedItem._rowIndex;
+      const originalItems = [...items];
+      const originalMainItems = [...allMainItems];
+
+      // Optimistic update in memory
+      const nextItems = items.map(it => {
+        if (targetRowIndex && it._rowIndex === targetRowIndex) return updatedItem;
+        if (it._entityKey && updatedItem._entityKey && it._entityKey === updatedItem._entityKey) return updatedItem;
+        return it;
+      });
+
+      setItems(nextItems);
+      if (activeView === 'main') setAllMainItems(nextItems);
+      if (activeView === 'products') setProducts(nextItems);
+      if (activeView === 'policies') setPolicies(nextItems);
+      saveStoredDemoItems(activeView, nextItems);
+
+      // Save to IndexedDB cached sheet
+      try {
+        const cachedRows = [
+          physicalHeaders,
+          ...nextItems.map(it => physicalHeaders.map(h => (it[h] !== undefined && it[h] !== null ? String(it[h]) : '')))
+        ];
+        await indexedDbService.saveCachedSheet(sheetTitle, cachedRows);
+      } catch (cacheErr) {
+        console.warn('Error saving inline edit to IndexedDB:', cacheErr);
+      }
+
+      if (isDemo) {
+        showToast('Cambio guardado localmente', 'success', 'Edición Rápida');
+        return;
+      }
+
+      const rowValues = physicalHeaders.map(h => 
+        updatedItem[h] !== undefined && updatedItem[h] !== null ? String(updatedItem[h]) : ''
+      );
+
+      setIsSaving(true);
+      try {
+        if (targetRowIndex && targetRowIndex > 1) {
+          await updateRow(sheetTitle, targetRowIndex, rowValues, {
+            entityKey: identityInfo.keyValue,
+            keyValue: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined
+          });
+          clearSheetsCache(sheetTitle);
+          showToast('Dato sincronizado en Google Sheets', 'success', 'Edición Rápida');
+        } else {
+          await enqueueMutation({
+            type: 'update',
+            sheetTitle,
+            rowIndex: targetRowIndex,
+            entityKey: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined,
+            keyValue: identityInfo.keyValue,
+            keyColumn: identityInfo.keyColumn || undefined,
+            headers: physicalHeaders,
+            values: rowValues
+          });
+          showToast('Cambio encolado para sincronización', 'info', 'Edición Rápida');
+        }
+      } catch (saveErr) {
+        console.warn('Network error during inline save, adding to offline queue:', saveErr);
+        await enqueueMutation({
+          type: 'update',
+          sheetTitle,
+          rowIndex: targetRowIndex,
+          entityKey: identityInfo.keyValue,
+          entityKeyCol: identityInfo.keyColumn || undefined,
+          keyValue: identityInfo.keyValue,
+          keyColumn: identityInfo.keyColumn || undefined,
+          headers: physicalHeaders,
+          values: rowValues
+        });
+        showToast('Guardado en cola offline (sin conexión)', 'info', 'Modo Offline');
+      } finally {
         setIsSaving(false);
-    }, [showToast])
+      }
+    }, [
+      activeSheet,
+      activeView,
+      headers,
+      items,
+      allMainItems,
+      setItems,
+      setAllMainItems,
+      setProducts,
+      setPolicies,
+      enqueueMutation,
+      showToast
+    ])
   };
 }

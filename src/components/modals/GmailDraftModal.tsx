@@ -42,6 +42,7 @@ interface GmailDraftModalProps {
   allMainItems?: SheetRecord[];
   products?: SheetRecord[];
   policies?: SheetRecord[];
+  draftPreset?: 'GENERAL' | 'CANJE_PROVEEDOR' | 'DRENAJE_PM';
 }
 
 export const GmailDraftModal: React.FC<GmailDraftModalProps> = ({
@@ -53,7 +54,8 @@ export const GmailDraftModal: React.FC<GmailDraftModalProps> = ({
   activeViewTitle = 'Vencimientos e Incidencias',
   allMainItems,
   products,
-  policies
+  policies,
+  draftPreset = 'GENERAL'
 }) => {
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
@@ -89,9 +91,23 @@ export const GmailDraftModal: React.FC<GmailDraftModalProps> = ({
       const count = selectedItems.length;
       const todayStr = new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
       
-      setSubject(`[Notificación Logística] Detalle de ${count} producto(s) - ${todayStr}`);
-      setIntroText(`Estimad@(s). Solicito su ayuda con precios de descuento para drenar productos detallados en la tabla adjunta ya que corresponden a productos sin canje y pronto vencimiento`);
-      setFooterText(`Gracias por la ayuda, Saludos cordiales`);
+      if (draftPreset === 'CANJE_PROVEEDOR') {
+        const providers = Array.from(
+          new Set(
+            selectedItems
+              .map(it => String(it['PROVEEDOR'] || it['LABORATORIO'] || it['MARCA'] || '').trim())
+              .filter(Boolean)
+          )
+        );
+        const provLabel = providers.length === 1 ? ` - ${providers[0]}` : providers.length > 1 ? ` (${providers.length} proveedores)` : '';
+        setSubject(`[Solicitud Canje Proveedor]${provLabel} - ${count} producto(s) (${todayStr})`);
+        setIntroText(`Estimad@(s). Junto con saludar, adjuntamos el detalle de ${count} producto(s) con política de Canje Proveedor próximos a retiro / vencimiento para coordinar su devolución o nota de crédito según acuerdo vigente.`);
+        setFooterText(`Quedamos atentos a su confirmación de retiro y folio asociado.\nSaludos cordiales.`);
+      } else {
+        setSubject(`[Notificación Logística] Detalle de ${count} producto(s) - ${todayStr}`);
+        setIntroText(`Estimad@(s). Solicito su ayuda con precios de descuento para drenar productos detallados en la tabla adjunta ya que corresponden a productos sin canje y pronto vencimiento`);
+        setFooterText(`Gracias por la ayuda, Saludos cordiales`);
+      }
       
       // Auto detect email if present in any selected item field
       let detectedEmail = '';
@@ -106,7 +122,7 @@ export const GmailDraftModal: React.FC<GmailDraftModalProps> = ({
       }
       setToEmail(detectedEmail);
     }
-  }, [isOpen, availableColumns, selectedItems, activeViewTitle]);
+  }, [isOpen, availableColumns, selectedItems, activeViewTitle, draftPreset]);
 
   if (!isOpen) return null;
 

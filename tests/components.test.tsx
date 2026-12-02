@@ -12,7 +12,12 @@ import React from 'react';
 import { mount, makeContext, teardownDom } from './harness';
 import { DashboardProvider } from '../src/context/DashboardContext';
 import { RightDrawerProvider } from '../src/context/RightDrawerContext';
+import { ModalsProvider, useModalsState } from '../src/context/ModalsContext';
+import { UiSettingsProvider } from '../src/context/UiSettingsContext';
 import { ViewConfigControlDrawer } from '../src/components/drawers/ViewConfigControlDrawer';
+import { DashboardTopNav } from '../src/components/navigation/DashboardTopNav';
+import { DashboardPageHeader } from '../src/components/navigation/DashboardPageHeader';
+import { ShiftMissionsBar } from '../src/components/dashboard/ShiftMissionsBar';
 import { CampaignMatrixTable } from '../src/components/campaign/CampaignMatrixTable';
 import { CampaignProviderProgress } from '../src/components/campaign/CampaignProviderProgress';
 import { CampaignLocationProgress } from '../src/components/campaign/CampaignLocationProgress';
@@ -21,10 +26,23 @@ import { computeProviderProgress, getProviderPendingSkus } from '../src/utils/ca
 import { useTableGrouping } from '../src/hooks/useTableGrouping';
 import { TicketConfigModal } from '../src/components/modals/TicketConfigModal';
 import { useTicketPrinting } from '../src/hooks/useTicketPrinting';
-import { STORAGE_KEYS } from '../src/utils/appStorage';
+import {
+  STORAGE_KEYS,
+  BUILTIN_APPS_SCRIPT_URL,
+  getEffectiveScriptUrl,
+  isUsingBuiltInScriptUrl,
+  isDemoMode,
+  setDemoEntry,
+} from '../src/utils/appStorage';
 import { ROLLOS } from '../src/utils/labelMediaProfile';
 import { useHardwareBarcodeScanner } from '../src/hooks/useHardwareBarcodeScanner';
 import { ScopedErrorBoundary } from '../src/components/common/ScopedErrorBoundary';
+import { DashboardFilterPanels } from '../src/components/views/DashboardFilterPanels';
+import { GlobalConfigModal } from '../src/components/modals/GlobalConfigModal';
+import { ItemDetailStatusBanner } from '../src/components/drawers/itemDetail/ItemDetailStatusBanner';
+import { useDashboardData } from '../src/context/DashboardDataProvider';
+import { useDashboardUI } from '../src/context/DashboardUIProvider';
+import { mergeCloudConfigs } from '../src/utils/dashboardConfigUtils';
 import type { SheetConfig, CampaignAuditRow, CampaignConsolidationMatrix, ViewTicketSettings, InventoryItem, InventoryCampaign, StockCountSession } from '../src/types';
 
 let passed = 0;
@@ -663,6 +681,413 @@ async function testScopedErrorBoundary() {
   }
 }
 
+async function testTopNavGroupedToolsMenu() {
+  console.log('\n--- 15. Menú agrupado Herramientas en barra superior ---');
+
+  let activeModalProbe = '';
+  function ModalsSpy() {
+    const state = useModalsState();
+    activeModalProbe = [
+      state.isBulkImportOpen ? 'import' : '',
+      state.isScriptModalOpen ? 'script' : '',
+      state.isConfigOpen ? 'config' : ''
+    ].filter(Boolean).join(',');
+    return <div data-testid="modals-spy" />;
+  }
+
+  const ctx = makeContext({
+    activeView: 'main',
+    activeSheet: { title: 'VENCIMIENTOS', sheetId: 1 },
+    headers: HEADERS,
+    filteredItems: [{ _rowIndex: 1, SKU: '100', DESCRIPCION: 'Test', PROVEEDOR: 'Lab', CANTIDAD: '5' }],
+    searchableHeaders: HEADERS,
+    tableCapabilities: new Set(['vencimiento', 'conteo']),
+    drainageReportItems: [],
+  });
+
+  const view = await mount(
+    <UiSettingsProvider value={{ themeMode: 'light', setThemeMode: () => {}, onEditBackendUrl: () => {} }}>
+      <RightDrawerProvider>
+        <ModalsProvider>
+          <DashboardProvider value={ctx}>
+            <DashboardTopNav />
+            <ModalsSpy />
+          </DashboardProvider>
+        </ModalsProvider>
+      </RightDrawerProvider>
+    </UiSettingsProvider>
+  );
+
+  const toolsBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').includes('Herramientas'));
+  assert(!!toolsBtn, 'el botón Herramientas aparece en la barra superior');
+
+  if (toolsBtn) {
+    await view.run(() => { toolsBtn.click(); });
+  }
+  const menuText = view.text();
+  assert(
+    menuText.includes('Operación y Reportes') &&
+    menuText.includes('Vista y Automatización') &&
+    menuText.includes('Sistema y Conexión'),
+    'el menú Herramientas agrupa las utilidades en 3 secciones claras'
+  );
+
+  const importBtn = Array.from(view.container.querySelectorAll('[role="menuitem"]'))
+    .find(b => (b.textContent || '').includes('Importar Excel'));
+  assert(!!importBtn, 'ofrece Importar Excel / CSV dentro de Herramientas');
+  if (importBtn) {
+    await view.run(() => { (importBtn as HTMLButtonElement).click(); });
+  }
+  assert(activeModalProbe === 'import',
+    'pulsar Importar Excel / CSV abre el modal de importación', activeModalProbe);
+
+  await view.unmount();
+}
+
+async function testPageHeaderProgressiveFiltersAndShift() {
+  console.log('\n--- 16. Cabecera unificada: Filtros progresivos y botón Turno ---');
+
+  let filtersToggled: boolean | undefined;
+  let shiftToggled: boolean | undefined;
+
+  const ctx = makeContext({
+    activeView: 'main',
+    headers: HEADERS,
+    tableCapabilities: new Set(['vencimiento']),
+    pmRadarFilter: ['retire_now', 'drainage'],
+    pmMetrics: { total: 10, retireNow: 2, drainage: 3, upcoming: 1, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
+    areFiltersVisible: false,
+    setAreFiltersVisible: (next: React.SetStateAction<boolean>) => { filtersToggled = typeof next === 'function' ? next(false) : next; },
+    isShiftMissionsOpen: false,
+    setIsShiftMissionsOpen: (next: React.SetStateAction<boolean>) => { shiftToggled = typeof next === 'function' ? next(false) : next; },
+  });
+
+  const view = await mount(
+    <RightDrawerProvider>
+      <ModalsProvider>
+        <DashboardProvider value={ctx}>
+          <DashboardPageHeader />
+        </DashboardProvider>
+      </ModalsProvider>
+    </RightDrawerProvider>
+  );
+
+  const buttons = Array.from(view.container.querySelectorAll('button'));
+  const filtrosBtn = buttons.find(b => (b.textContent || '').includes('Filtros'));
+  const turnoBtn = buttons.find(b => (b.textContent || '').includes('Turno'));
+
+  assert(!!filtrosBtn && (filtrosBtn.textContent || '').includes('2'),
+    'el botón Filtros muestra el contador de filtros activos (2)', filtrosBtn?.textContent);
+  assert(!!turnoBtn && (turnoBtn.textContent || '').includes('5'),
+    'el botón Turno suma críticos (retireNow 2 + drainage 3 = 5)', turnoBtn?.textContent);
+
+  if (filtrosBtn) await view.run(() => { filtrosBtn.click(); });
+  if (turnoBtn) await view.run(() => { turnoBtn.click(); });
+
+  assert(filtersToggled === true, 'pulsar Filtros invoca setAreFiltersVisible(true)', filtersToggled);
+  assert(shiftToggled === true, 'pulsar Turno invoca setIsShiftMissionsOpen(true)', shiftToggled);
+
+  await view.unmount();
+}
+
+async function testShiftMissionsBarMetricsAndDomain() {
+  console.log('\n--- 17. ShiftMissionsBar: suma pmMetrics.drainage y filtra en minúsculas ---');
+
+  let appliedRadarFilter: string[] = [];
+  const ctx = makeContext({
+    activeView: 'main',
+    isShiftMissionsOpen: true,
+    tableCapabilities: new Set(['vencimiento']),
+    pmMetrics: { total: 12, retireNow: 2, drainage: 4, upcoming: 2, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
+    visibleTableSlices: [],
+    setPmRadarFilter: (updater: React.SetStateAction<string[]>) => {
+      appliedRadarFilter = typeof updater === 'function' ? updater(appliedRadarFilter) : updater;
+    },
+  });
+
+  const view = await mount(
+    <ModalsProvider>
+      <DashboardProvider value={ctx}>
+        <ShiftMissionsBar />
+      </DashboardProvider>
+    </ModalsProvider>
+  );
+
+  const text = view.text();
+  assert(text.includes('6 críticos'),
+    'suma retireNow (2) + drainage (4) = 6 críticos (fix del bug drainagePm)', text);
+  assert(!text.includes('Traspasos FRC'),
+    'en vista solo de vencimientos no muestra la tarjeta ajena de Traspasos FRC');
+
+  const filterBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').trim() === 'Filtrar');
+  if (filterBtn) {
+    await view.run(() => { filterBtn.click(); });
+  }
+  assert(
+    appliedRadarFilter.includes('retire_now') && appliedRadarFilter.includes('drainage'),
+    'el filtro de respaldo usa claves minúsculas compatibles con matchesPmRadarFilter',
+    appliedRadarFilter
+  );
+
+  await view.unmount();
+}
+
+async function testDashboardFilterPanelsOrthogonal() {
+  console.log('\n--- 18. DashboardFilterPanels: filtros ortogonales y Limpiar todo ---');
+
+  let cleared = 0;
+  const ctxHidden = makeContext({
+    activeView: 'main',
+    activeSheet: { title: 'VENCIMIENTOS', sheetId: 1 },
+    tableCapabilities: new Set(['vencimiento']),
+    areFiltersVisible: false,
+    quickChips: ['Lab A', 'Lab B'],
+  });
+  const hiddenView = await mount(
+    <ModalsProvider>
+      <DashboardProvider value={ctxHidden}>
+        <DashboardFilterPanels />
+      </DashboardProvider>
+    </ModalsProvider>
+  );
+  assert(hiddenView.text().trim() === '', 'oculto cuando areFiltersVisible es false');
+  await hiddenView.unmount();
+
+  const ctxVisible = makeContext({
+    activeView: 'main',
+    activeSheet: { title: 'VENCIMIENTOS', sheetId: 1 },
+    tableCapabilities: new Set(['vencimiento']),
+    areFiltersVisible: true,
+    quickChips: ['Lab A', 'Lab B'],
+    dynamicMonthFilter: [1],
+    setDynamicMonthFilter: () => {},
+    clearAllFilters: () => { cleared++; },
+  });
+  const view = await mount(
+    <ModalsProvider>
+      <DashboardProvider value={ctxVisible}>
+        <DashboardFilterPanels />
+      </DashboardProvider>
+    </ModalsProvider>
+  );
+  const text = view.text();
+  assert(text.includes('Este mes') && text.includes('+1 mes') && text.includes('Lab A'),
+    'muestra el horizonte mensual y los chips rápidos contextuales', text);
+
+  const clearBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').includes('Limpiar todo'));
+  assert(!!clearBtn, 'muestra el botón Limpiar todo cuando hay filtros ortogonales activos');
+  if (clearBtn) await view.run(() => { clearBtn.click(); });
+  assert(cleared === 1, 'pulsar Limpiar todo invoca clearAllFilters', cleared);
+
+  await view.unmount();
+}
+
+async function testGlobalConfigModalInitialTab() {
+  console.log('\n--- 19. GlobalConfigModal respeta initialTab="bulkActions" ---');
+
+  const view = await mount(
+    <UiSettingsProvider value={{ themeMode: 'light', setThemeMode: () => {}, onEditBackendUrl: () => {} }}>
+      <GlobalConfigModal
+        isOpen
+        onClose={() => {}}
+        sheetConfig={{ main: 'VENCIMIENTOS' } as SheetConfig}
+        setSheetConfig={() => {}}
+        saveConfig={() => {}}
+        metadata={null}
+        fetchData={async () => {}}
+        activeView="main"
+        activeSheetTitle="VENCIMIENTOS"
+        headers={HEADERS}
+        initialTab="bulkActions"
+      />
+    </UiSettingsProvider>
+  );
+
+  const text = view.text();
+  assert(
+    text.includes('Acciones Masivas') && (text.includes('WhatsApp') || text.includes('Gmail')),
+    'abre directamente la configuración de Acciones Masivas al recibir initialTab="bulkActions"',
+    text.slice(0, 160)
+  );
+  await view.unmount();
+}
+
+async function testMergeCloudConfigsOperationalTasks() {
+  console.log('\n--- 20. mergeCloudConfigs fusiona tareas del Turno y cierres diarios ---');
+
+  const local: SheetConfig = {
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    operationalTasks: [{ id: 't1', title: 'Revisar pasillo 1', date: '2026-10-01', category: 'ROTATIVO', isRecurring: false, recurrenceRule: 'NONE', completed: false, createdAt: '2026-10-01' }],
+    operationalTasksCompletedDates: { '2026-10-01': true }
+  };
+  const remote: SheetConfig = {
+    updatedAt: '2026-10-02T10:00:00.000Z',
+    operationalTasks: [{ id: 't2', title: 'Canje Lab Sur', date: '2026-10-02', category: 'PROVEEDOR', isRecurring: false, recurrenceRule: 'NONE', completed: false, createdAt: '2026-10-02' }],
+    operationalTasksCompletedDates: { '2026-10-02': true }
+  };
+
+  const merged = mergeCloudConfigs(local, remote);
+  assert(
+    merged.operationalTasks?.length === 2 &&
+    merged.operationalTasks.some(t => t.id === 't1') &&
+    merged.operationalTasks.some(t => t.id === 't2'),
+    'fusiona tareas creadas en ambos dispositivos sin perder ninguna',
+    merged.operationalTasks
+  );
+  assert(
+    merged.operationalTasksCompletedDates?.['2026-10-01'] === true &&
+    merged.operationalTasksCompletedDates?.['2026-10-02'] === true,
+    'conserva el mapa de fechas completadas de ambos dispositivos',
+    merged.operationalTasksCompletedDates
+  );
+}
+
+async function testDashboardContextSplitIsolation() {
+  console.log('\n--- 21. DashboardProvider aisla renders entre Data y UI ---');
+
+  let dataRenders = 0;
+  let uiRenders = 0;
+
+  const DataSpy = React.memo(() => {
+    useDashboardData();
+    dataRenders++;
+    return <div data-testid="data-spy">{dataRenders}</div>;
+  });
+
+  const UiSpy = React.memo(() => {
+    const { isShiftMissionsOpen } = useDashboardUI();
+    uiRenders++;
+    return <div data-testid="ui-spy">{isShiftMissionsOpen ? 'open' : 'closed'}</div>;
+  });
+
+  const dataSlice = makeContext({ headers: HEADERS });
+  const filterSlice = makeContext({ searchTerm: '' });
+  const uiSlice1 = makeContext({ isShiftMissionsOpen: false });
+  const uiSlice2 = makeContext({ isShiftMissionsOpen: true });
+
+  const view = await mount(
+    <DashboardProvider dataValue={dataSlice} filterValue={filterSlice} uiValue={uiSlice1}>
+      <DataSpy />
+      <UiSpy />
+    </DashboardProvider>
+  );
+
+  assert(dataRenders === 1 && uiRenders === 1, 'ambos consumidores renderizan 1 vez en montaje inicial', { dataRenders, uiRenders });
+
+  await view.update(
+    <DashboardProvider dataValue={dataSlice} filterValue={filterSlice} uiValue={uiSlice2}>
+      <DataSpy />
+      <UiSpy />
+    </DashboardProvider>
+  );
+
+  assert(uiRenders === 2, 'el consumidor UI sí se actualiza cuando cambia uiValue', uiRenders);
+  assert(dataRenders === 1, 'el consumidor Data NO se re-renderiza cuando sólo cambia uiValue', dataRenders);
+
+  await view.unmount();
+}
+
+async function testItemDetailStatusBannerCanjeAndMermaActions() {
+  console.log('\n--- 22. ItemDetailStatusBanner expone acciones de cierre Canje / Merma ---');
+
+  let canjeClicked = 0;
+  let mermaClicked = 0;
+
+  const canjeView = await mount(
+    <ItemDetailStatusBanner
+      detailMode="vencimiento"
+      status={{
+        code: 'RETIRE_NOW',
+        label: 'Retiro Inmediato',
+        color: 'bg-rose-50 text-rose-800 border-rose-200',
+        icon: null,
+        daysToExpiry: 15,
+        daysToRetire: 0,
+        actionType: 'CANJE_PROVEEDOR',
+        actionLabel: 'Canje Proveedor',
+        actionIcon: null,
+        actionColor: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+      }}
+      onDraftCanje={() => { canjeClicked++; }}
+      onRegisterMerma={() => { mermaClicked++; }}
+    />
+  );
+
+  const canjeBtn = Array.from(canjeView.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').includes('Generar Borrador Canje'));
+  assert(!!canjeBtn && !canjeView.text().includes('Registrar Merma Directa'),
+    'para CANJE_PROVEEDOR muestra CTA de Borrador Canje y oculta Merma Directa');
+  if (canjeBtn) await canjeView.run(() => { canjeBtn.click(); });
+  assert(canjeClicked === 1, 'clic en Generar Borrador Canje dispara onDraftCanje', canjeClicked);
+  await canjeView.unmount();
+
+  const mermaView = await mount(
+    <ItemDetailStatusBanner
+      detailMode="vencimiento"
+      status={{
+        code: 'EXPIRED',
+        label: 'Vencido',
+        color: 'bg-rose-50 text-rose-800 border-rose-200',
+        icon: null,
+        daysToExpiry: -5,
+        daysToRetire: -5,
+        actionType: 'MERMA_DIRECTA',
+        actionLabel: 'Merma Directa',
+        actionIcon: null,
+        actionColor: 'bg-rose-100 text-rose-800 border-rose-200'
+      }}
+      onDraftCanje={() => { canjeClicked++; }}
+      onRegisterMerma={() => { mermaClicked++; }}
+    />
+  );
+
+  const mermaBtn = Array.from(mermaView.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').includes('Registrar Merma Directa'));
+  assert(!!mermaBtn && !mermaView.text().includes('Generar Borrador Canje'),
+    'para MERMA_DIRECTA vencido muestra CTA de Registrar Merma Directa');
+  if (mermaBtn) await mermaView.run(() => { mermaBtn.click(); });
+  assert(mermaClicked === 1, 'clic en Registrar Merma Directa dispara onRegisterMerma', mermaClicked);
+  await mermaView.unmount();
+}
+
+async function testBuiltInScriptUrlResolution() {
+  console.log('\n--- 23. URL integrada de Apps Script, sobrescritura y aislamiento Demo ---');
+
+  const prevUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL);
+  const prevDemo = localStorage.getItem(STORAGE_KEYS.DEMO_ENTRY);
+
+  try {
+    localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+    setDemoEntry(false);
+
+    assert(
+      getEffectiveScriptUrl() === BUILTIN_APPS_SCRIPT_URL,
+      'sin configuración previa resuelve la URL integrada oficial',
+      getEffectiveScriptUrl()
+    );
+    assert(isUsingBuiltInScriptUrl() === true, 'reporta isUsingBuiltInScriptUrl() === true por defecto');
+    assert(isDemoMode() === false, 'no cae en modo demo cuando la URL integrada está activa');
+
+    setDemoEntry(true);
+    assert(getEffectiveScriptUrl() === null, 'activar DEMO_ENTRY aísla las llamadas al script devolviendo null');
+    assert(isDemoMode() === true, 'isDemoMode() === true al activar DEMO_ENTRY');
+
+    setDemoEntry(false);
+    const customUrl = 'https://script.google.com/macros/s/CUSTOM_TEST_DEPLOY/exec';
+    localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, customUrl);
+    assert(getEffectiveScriptUrl() === customUrl, 'respeta una sobrescritura manual válida en localStorage');
+    assert(isUsingBuiltInScriptUrl() === false, 'detecta que se usa una URL personalizada');
+  } finally {
+    if (prevUrl !== null) localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, prevUrl);
+    else localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+    if (prevDemo !== null) localStorage.setItem(STORAGE_KEYS.DEMO_ENTRY, prevDemo);
+    else localStorage.removeItem(STORAGE_KEYS.DEMO_ENTRY);
+  }
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -682,6 +1107,15 @@ async function main() {
   await testFullFlowContarCycle();
   await testHardwareBarcodeScanner();
   await testScopedErrorBoundary();
+  await testTopNavGroupedToolsMenu();
+  await testPageHeaderProgressiveFiltersAndShift();
+  await testShiftMissionsBarMetricsAndDomain();
+  await testDashboardFilterPanelsOrthogonal();
+  await testGlobalConfigModalInitialTab();
+  await testMergeCloudConfigsOperationalTasks();
+  await testDashboardContextSplitIsolation();
+  await testItemDetailStatusBannerCanjeAndMermaActions();
+  await testBuiltInScriptUrlResolution();
 
   teardownDom();
 

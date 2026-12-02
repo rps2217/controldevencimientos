@@ -1,7 +1,7 @@
 import React from 'react';
 import { SliceColor } from '../../../types';
 import { Sparkles } from 'lucide-react';
-import { SliceIcon } from '../../slices/SliceSelectorBar';
+import { SliceIcon } from '../../slices/SliceIcon';
 
 interface SliceGeneralTabProps {
   name: string;

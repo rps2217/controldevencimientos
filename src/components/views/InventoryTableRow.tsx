@@ -818,12 +818,31 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
                   })}
                 </div>
               ) : (
-                colSchema?.isEditable && onInlineSave && isInlineEditMode ? (
-                  <InlineEditCell 
-                    value={String(val ?? '')} 
-                    onSave={(newVal) => onInlineSave(item, header, newVal)}
-                  />
-                ) : (
+                (() => {
+                  const isCalculatedOrVirtual = Boolean(colSchema?.isVirtual || colSchema?.formula || header.startsWith('_'));
+                  const isDefaultEditable = !isCalculatedOrVirtual && (
+                    colSchema?.isEditable === true ||
+                    (isInlineEditMode && colSchema?.isEditable !== false && (
+                      isDateCol ||
+                      /cant|stock|unid|observac|nota|coment|lote|batch|fecha|venc|folio|bod|ubicac|precio|costo/i.test(header)
+                    ))
+                  );
+
+                  if (isDefaultEditable && onInlineSave && isInlineEditMode) {
+                    const inputType = (colSchema?.type === 'number' || colSchema?.type === 'price' || /cant|stock|unid|precio|costo/i.test(header)) 
+                      ? 'number' 
+                      : 'text';
+                    return (
+                      <InlineEditCell 
+                        value={val !== undefined && val !== null ? String(val) : ''} 
+                        onSave={(newVal) => onInlineSave(item, header, newVal)}
+                        type={inputType}
+                      />
+                    );
+                  }
+
+                  return null;
+                })() || (
                   <span 
                     style={colFormatStyle ? {
                       color: colFormatStyle.textColor,

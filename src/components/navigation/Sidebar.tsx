@@ -2,7 +2,8 @@ import React from 'react';
 import {
   Database, FileSpreadsheet, Package, FileText, TableProperties, List, Settings, PanelLeftClose, PanelLeftOpen, PieChart, Barcode, Calendar, Truck, Network
 } from 'lucide-react';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { isModuleEnabled } from '../../utils/modulesRegistry';
 
@@ -51,24 +52,27 @@ export interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ forceExpanded = false, onNavigate }) => {
-  const dashboard = useDashboard();
+  const { sheetConfig, tableCapabilities } = useDashboardData();
+  const {
+    isSidebarCollapsed: rawCollapsed = false,
+    setIsSidebarCollapsed = () => {},
+    activeView,
+    setActiveView,
+    setSelectedProduct,
+    otherSheets = [],
+  } = useDashboardUI();
   const modalsActions = useModalsActions();
 
-  // Los datos vienen siempre del contexto (fuente única). Las props describen
-  // sólo comportamiento, para no reintroducir el patrón doble-camino (Fase 2).
-  const isSidebarCollapsed = forceExpanded ? false : (dashboard.isSidebarCollapsed ?? false);
-  const setIsSidebarCollapsed = dashboard.setIsSidebarCollapsed ?? (() => {});
-  const { activeView, setActiveView, setSelectedProduct } = dashboard;
-  const enabledModules = dashboard.sheetConfig?.enabledModules ?? {};
-  const otherSheets = dashboard.otherSheets ?? [];
+  const isSidebarCollapsed = forceExpanded ? false : rawCollapsed;
+  const enabledModules = sheetConfig?.enabledModules ?? {};
   const onOpenConfig = () => { modalsActions.setIsConfigOpen(true); onNavigate?.(); };
   const onOpenStockCount = () => { modalsActions.setIsStockCountOpen?.(true); onNavigate?.(); };
   // Solo se ofrece el conteo físico si la hoja puede contar (SKU + cantidad).
-  const canCount = dashboard.tableCapabilities?.has('conteo') ?? false;
+  const canCount = tableCapabilities?.has('conteo') ?? false;
 
   const navigate = (view: string) => {
     setActiveView(view);
-    setSelectedProduct(null);
+    setSelectedProduct?.(null);
     onNavigate?.();
   };
   return (

@@ -48,7 +48,10 @@ export const InventoryTable: React.FC = () => {
   const setPmRadarFilter = dashboard.setPmRadarFilter ?? (() => {});
   const handleFilterToggle = dashboard.handleFilterToggle ?? ((prev: string[], _val: string, _isMulti?: boolean) => prev);
   const onSelectRow = dashboard.onSelectRow ?? (() => {});
-  const onClickItem = dashboard.onClickItem ?? dashboard.setSelectedProduct;
+  const onClickItem = useMemo(
+    () => dashboard.onClickItem ?? ((item: InventoryItem) => dashboard.setSelectedProduct?.(item)),
+    [dashboard]
+  );
   const activeDetailRowIndex = dashboard.selectedProduct?._rowIndex ?? null;
   const onDeleteRow = dashboard.onDeleteRow ?? dashboard.handleDelete;
   const handleOpenCopyModal = dashboard.handleOpenCopyModal;
@@ -141,7 +144,7 @@ export const InventoryTable: React.FC = () => {
 
   React.useEffect(() => {
     if (focusedRowIndex !== null && filteredItems[focusedRowIndex]) {
-      onClickItem(filteredItems[focusedRowIndex]);
+      onClickItem?.(filteredItems[focusedRowIndex]);
     }
   }, [focusedRowIndex, filteredItems, onClickItem]);
 
@@ -386,7 +389,7 @@ export const InventoryTable: React.FC = () => {
                             badgeClass: EVENT_CATEGORIES[cat].badgeText
                           }))}
                           selectedValues={eventFilter}
-                          onToggle={(val, isMulti) => setEventFilter((prev: string[]) => handleFilterToggle(prev, val, isMulti))}
+                          onToggle={(val, isMulti) => setEventFilter(prev => handleFilterToggle(prev, val, isMulti))}
                           onClear={() => setEventFilter([])}
                           alignRight={alignRight}
                         />
@@ -399,7 +402,7 @@ export const InventoryTable: React.FC = () => {
                             badgeClass: 'text-sky-600 dark:text-sky-400 font-bold'
                           }))}
                           selectedValues={frcBodFilter}
-                          onToggle={(val, isMulti) => setFrcBodFilter((prev: string[]) => handleFilterToggle(prev, val, isMulti))}
+                          onToggle={(val, isMulti) => setFrcBodFilter(prev => handleFilterToggle(prev, val, isMulti))}
                           onClear={() => setFrcBodFilter([])}
                           alignRight={alignRight}
                         />
@@ -414,7 +417,7 @@ export const InventoryTable: React.FC = () => {
                             ...(columnOptionsMap[header] || [])
                           ]}
                           selectedValues={eventResolutionFilter}
-                          onToggle={(val, isMulti) => setEventResolutionFilter((prev: string[]) => handleFilterToggle(prev, val, isMulti))}
+                          onToggle={(val, isMulti) => setEventResolutionFilter(prev => handleFilterToggle(prev, val, isMulti))}
                           onClear={() => setEventResolutionFilter([])}
                           alignRight={alignRight}
                         />
@@ -612,24 +615,24 @@ export const InventoryTable: React.FC = () => {
                       const currentNavIdx = filteredItems.findIndex(
                         (fi: InventoryItem) => (fi._entityKey && item._entityKey && fi._entityKey === item._entityKey) || fi._rowIndex === item._rowIndex
                       );
-                      const handleNavPrev = currentNavIdx > 0 ? () => dashboard.setSelectedProduct(filteredItems[currentNavIdx - 1]) : undefined;
-                      const handleNavNext = currentNavIdx >= 0 && currentNavIdx < filteredItems.length - 1 ? () => dashboard.setSelectedProduct(filteredItems[currentNavIdx + 1]) : undefined;
+                      const handleNavPrev = currentNavIdx > 0 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx - 1]) : undefined;
+                      const handleNavNext = currentNavIdx >= 0 && currentNavIdx < filteredItems.length - 1 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx + 1]) : undefined;
 
                       return (
                         <InlineItemDetailRow
                           product={item}
                           colSpan={visibleHeaders.length + extraCols}
-                          onClose={() => dashboard.setSelectedProduct(null)}
+                          onClose={() => dashboard.setSelectedProduct?.(null)}
                           onNavigatePrev={handleNavPrev}
                           onNavigateNext={handleNavNext}
                           currentIndex={currentNavIdx >= 0 ? currentNavIdx + 1 : undefined}
                           totalCount={filteredItems.length}
                           onEdit={(prod) => {
-                            dashboard.setSelectedProduct(null);
-                            dashboard.handleOpenModal(prod);
+                            dashboard.setSelectedProduct?.(null);
+                            dashboard.handleOpenModal?.(prod);
                           }}
                           onCopy={isCopyEnabled ? (prod) => {
-                            dashboard.setSelectedProduct(null);
+                            dashboard.setSelectedProduct?.(null);
                             handleOpenCopyModal?.(prod);
                           } : undefined}
                           onDeleteRow={onDeleteRow}
@@ -645,7 +648,7 @@ export const InventoryTable: React.FC = () => {
                           onOpenParentChildInspector={(entityType, entityValue) => {
                             modalsActions.openRelationalMenu?.(entityType, entityValue);
                           }}
-                          onSelectRelatedItem={(relatedItem) => dashboard.setSelectedProduct(relatedItem)}
+                          onSelectRelatedItem={(relatedItem) => dashboard.setSelectedProduct?.(relatedItem)}
                         />
                       );
                     })()}

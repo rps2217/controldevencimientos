@@ -40,6 +40,9 @@ interface ItemDetailDrawerProps {
   onSelectRelatedItem?: (item: InventoryItem) => void;
   position?: DetailDrawerPosition;
   onChangePosition?: (pos: DetailDrawerPosition) => void;
+  onDraftCanje?: (product: InventoryItem) => void;
+  onRegisterMerma?: (product: InventoryItem) => void;
+  onOpenDrainageReport?: () => void;
 }
 
 const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
@@ -63,7 +66,10 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
   onOpenParentChildInspector,
   onSelectRelatedItem,
   position = 'right',
-  onChangePosition
+  onChangePosition,
+  onDraftCanje,
+  onRegisterMerma,
+  onOpenDrainageReport
 }) => {
   const [hiddenFields, setHiddenFields] = useState<Record<string, boolean>>(() =>
     readStorage<Record<string, boolean>>(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS, booleanMapSchema, {})
@@ -354,7 +360,13 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
               />
               <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
                 <div className="space-y-4">
-                  <ItemDetailStatusBanner status={status} detailMode={detailMode} />
+                  <ItemDetailStatusBanner
+                    status={status}
+                    detailMode={detailMode}
+                    onDraftCanje={onDraftCanje ? () => onDraftCanje(product) : undefined}
+                    onRegisterMerma={onRegisterMerma ? () => onRegisterMerma(product) : undefined}
+                    onOpenDrainageReport={onOpenDrainageReport}
+                  />
                   {masterSummary && <ItemDetailMasterRefCard masterSummary={masterSummary} />}
                 </div>
                 <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-4 bg-white dark:bg-slate-900 shadow-xs">
@@ -470,6 +482,9 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
               <ItemDetailStatusBanner
                 status={status}
                 detailMode={detailMode}
+                onDraftCanje={onDraftCanje ? () => onDraftCanje(product) : undefined}
+                onRegisterMerma={onRegisterMerma ? () => onRegisterMerma(product) : undefined}
+                onOpenDrainageReport={onOpenDrainageReport}
               />
 
               {masterSummary && (
@@ -650,6 +665,9 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
               <ItemDetailStatusBanner
                 status={status}
                 detailMode={detailMode}
+                onDraftCanje={onDraftCanje ? () => onDraftCanje(product) : undefined}
+                onRegisterMerma={onRegisterMerma ? () => onRegisterMerma(product) : undefined}
+                onOpenDrainageReport={onOpenDrainageReport}
               />
 
               {masterSummary && (
@@ -744,6 +762,9 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
             <ItemDetailStatusBanner
               status={status}
               detailMode={detailMode}
+              onDraftCanje={onDraftCanje ? () => onDraftCanje(product) : undefined}
+              onRegisterMerma={onRegisterMerma ? () => onRegisterMerma(product) : undefined}
+              onOpenDrainageReport={onOpenDrainageReport}
             />
 
             {/* Master Catalog Reference Card */}

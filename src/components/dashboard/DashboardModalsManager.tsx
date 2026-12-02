@@ -1,13 +1,10 @@
 import React, { lazy, Suspense } from 'react';
-import { InventoryItem, SheetConfig, EventCategory, GlobalTicketConfig, ViewTicketConfig, TableSlice, SheetRecord, SheetProperties, SpreadsheetMetadata, SortConfig, SliceFilterConfig } from '../../types';
+import { EventCategory } from '../../types';
 import { LazyFallback } from '../common/LazyFallback';
 import { ScopedErrorBoundary } from '../common/ScopedErrorBoundary';
-import { ImportConsolidationMode } from '../../utils/cuVcConsolidator';
-import { OfflineMutation, AuditLogEntry } from '../../db/indexedDbService';
 import { ConnectionHealthStatus } from '../../hooks/useOfflineSync';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
-import { ManageableColumn } from '../../hooks/useColumnManager';
 import { getStoredFormatRules } from '../../utils/formatRulesEngine';
 
 const PmReportModal = lazy(() => import('../modals/PmReportModal').then(m => ({ default: m.PmReportModal })));
@@ -23,7 +20,6 @@ const ColumnManagerModal = lazy(() => import('../modals/ColumnManagerModal').the
 const QuickTransferModal = lazy(() => import('../modals/QuickTransferModal').then(m => ({ default: m.QuickTransferModal })));
 const TicketConfigModal = lazy(() => import('../modals/TicketConfigModal').then(m => ({ default: m.TicketConfigModal })));
 const UniversalImportModal = lazy(() => import('../modals/UniversalImportModal').then(m => ({ default: m.UniversalImportModal })));
-const BulkActionsConfigModal = lazy(() => import('../modals/BulkActionsConfigModal').then(m => ({ default: m.BulkActionsConfigModal })));
 const SliceManagerModal = lazy(() => import('../modals/SliceManagerModal').then(m => ({ default: m.SliceManagerModal })));
 const SliceEditorModal = lazy(() => import('../modals/SliceEditorModal').then(m => ({ default: m.SliceEditorModal })));
 const SyncAuditModal = lazy(() => import('../modals/SyncAuditModal').then(m => ({ default: m.SyncAuditModal })));
@@ -34,163 +30,7 @@ const FormatRulesManagerModal = lazy(() => import('../modals/FormatRulesManagerM
 const CommandPaletteModal = lazy(() => import('../modals/CommandPaletteModal').then(m => ({ default: m.CommandPaletteModal })));
 const AutomationStudioModal = lazy(() => import('../modals/AutomationStudioModal').then(m => ({ default: m.AutomationStudioModal })));
 
-export interface DashboardModalsManagerProps {
-  handleOpenModal: (item?: InventoryItem, prefillSku?: string, initialCategory?: EventCategory) => void;
-  handleDelete: (item: InventoryItem) => Promise<void>;
-  allMainItems: InventoryItem[];
-  policies: SheetRecord[];
-  products: SheetRecord[];
-  sheetConfig: SheetConfig;
-  setSheetConfig: React.Dispatch<React.SetStateAction<SheetConfig>>;
-  saveConfig: (c: SheetConfig) => void;
-  
-  // PM Report
-  isPmReportOpen: boolean;
-  setIsPmReportOpen: (open: boolean) => void;
-  drainageReportItems: InventoryItem[];
-
-  // Script Code
-  isScriptModalOpen: boolean;
-  setIsScriptModalOpen: (open: boolean) => void;
-
-  // Item Form
-  isModalOpen: boolean;
-  handleCloseModal: () => void;
-  editingItem: InventoryItem | null;
-  setEditingItem: (item: InventoryItem | null) => void;
-  activeSheet: SheetProperties | null;
-  activeView: string;
-  headers: string[];
-  formData: Record<string, string>;
-  formErrors: Record<string, string>;
-  selectedEventCategory: EventCategory;
-  handleSelectEventCategory: (cat: EventCategory) => void;
-  handleFormChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
-  handleSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<void>;
-  isSaving: boolean;
-  handleBatchFormUpdate: (updates: Record<string, string>) => void;
-
-  // Global Config
-  isConfigOpen: boolean;
-  setIsConfigOpen: (open: boolean) => void;
-  metadata: SpreadsheetMetadata | null;
-  fetchData: (config?: SheetConfig, view?: string, force?: boolean) => Promise<void>;
-
-  // Barcode Scanner
-  isScannerOpen: boolean;
-  setIsScannerOpen: (open: boolean) => void;
-  setSearchTerm: (code: string) => void;
-
-  // Mobile Pistoleo Terminal
-  isMobilePistoleoOpen: boolean;
-  setIsMobilePistoleoOpen: (open: boolean) => void;
-  handleSavePistoleoItem: (formData: Record<string, string>, targetExistingItem?: InventoryItem) => Promise<void>;
-
-  // Bulk Edit
-  isBulkEditOpen: boolean;
-  setIsBulkEditOpen: (open: boolean) => void;
-  selectedRowIds: number[];
-  handleApplyBulkEdit: (values: { frc_n: string; n_traspaso: string; tipo_evento: string; frc_bod: string }) => Promise<void>;
-
-  // Gmail
-  isGmailModalOpen: boolean;
-  setIsGmailModalOpen: (open: boolean) => void;
-  gmailModalItems: InventoryItem[];
-  setGmailModalItems: (items: InventoryItem[]) => void;
-  filteredItems: InventoryItem[];
-  visibleHeaders: string[];
-
-  // WhatsApp
-  isWhatsAppModalOpen: boolean;
-  setIsWhatsAppModalOpen: (open: boolean) => void;
-  whatsAppModalItems: InventoryItem[];
-  setWhatsAppModalItems: (items: InventoryItem[]) => void;
-
-  // Column Manager
-  isColumnManagerOpen: boolean;
-  setIsColumnManagerOpen: (open: boolean) => void;
-  allManageableColumns: ManageableColumn[];
-  toggleVisibility: (col: string) => void;
-  moveColumn: (colId: string, direction: 'up' | 'down') => void;
-  showAllColumns: () => void;
-  resetColumnOrder: () => void;
-  handleColumnDrop: (dragged: string, droppedOn: string) => void;
-
-  // Quick Transfer
-  isQuickTraspasoOpen: boolean;
-  setIsQuickTraspasoOpen: (open: boolean) => void;
-  quickTraspasoItem: InventoryItem | null;
-  setQuickTraspasoItem: (item: InventoryItem | null) => void;
-  handleSaveQuickTraspaso: (item: InventoryItem, folio: string) => Promise<void>;
-
-  // Ticket Config
-  isTicketConfigOpen: boolean;
-  setIsTicketConfigOpen: (open: boolean) => void;
-  globalTicketConfig: GlobalTicketConfig;
-  handleSaveTicketConfig: (view: string, viewConfig: ViewTicketConfig) => void;
-
-  // Universal Import
-  isBulkImportOpen: boolean;
-  setIsBulkImportOpen: (open: boolean) => void;
-  handleUniversalImportConfirmed: (mappedData: SheetRecord[], mode?: ImportConsolidationMode) => Promise<void>;
-
-  // Bulk Actions Config
-  isBulkActionsConfigOpen: boolean;
-  setIsBulkActionsConfigOpen: (open: boolean) => void;
-
-  // Slice Management
-  currentTableSlices: TableSlice[];
-  deletedTableSlices?: TableSlice[];
-  sliceCounts: Record<string, number>;
-  activeSliceId: string | null;
-  hiddenSliceIds: string[];
-  deletedSliceIds?: string[];
-  handleSelectSlice: (slice: TableSlice | null) => void;
-  handleDeleteSlice: (sliceId: string) => void;
-  handleRestoreSlice?: (sliceId: string) => void;
-  handleResetDefaultSlices?: () => void;
-  handleToggleSliceVisibility: (sliceId: string) => void;
-  handleSetBulkVisibility: (sliceIds: string[], visible: boolean) => void;
-
-  // Slice Editor
-  currentFilters: SliceFilterConfig;
-  sortConfig: SortConfig;
-  groupByColumn: string;
-  groupByDirection: 'asc' | 'desc';
-  handleSaveSlice: (slice: TableSlice) => void;
-
-  // Stock Count Terminal
-  isStockCountOpen: boolean;
-  setIsStockCountOpen: (open: boolean) => void;
-  items: InventoryItem[];
-  handleSyncRowsToVencimientos: (rows: SheetRecord[]) => Promise<void>;
-  showToast: (msg: string, type?: 'success' | 'error' | 'warning' | 'info', title?: string) => void;
-
-  // Sync & Audit Modal
-  isSyncAuditOpen: boolean;
-  setIsSyncAuditOpen: (open: boolean) => void;
-  offlineQueue: OfflineMutation[];
-  auditLog: AuditLogEntry[];
-  isOffline: boolean;
-  isSyncing: boolean;
-  latencyMs: number | null;
-  connectionStatus: ConnectionHealthStatus;
-  lastHealthCheck: Date | null;
-  healthErrorMessage: string | null;
-  scriptSupportsAtomicSave?: boolean | null;
-  testConnectionHealth: () => Promise<{ success: boolean; latencyMs: number; status: ConnectionHealthStatus; error?: string }>;
-  syncQueue: (targetMutationId?: string) => Promise<{ success: boolean; count: number; errors: string[] }>;
-  removeMutation: (id: string) => Promise<void>;
-  discardMutation?: (id: string, reason?: string) => Promise<OfflineMutation | null>;
-  discardAllFailedMutations?: () => Promise<number>;
-  retryMutation?: (id: string) => Promise<{ success: boolean; count: number; errors: string[] }>;
-  retryAllFailedMutations?: () => Promise<{ success: boolean; count: number; errors: string[] }>;
-  forkMutationAsAppend?: (id: string) => Promise<OfflineMutation | null>;
-  clearQueue: () => Promise<void>;
-  clearAuditLog: () => Promise<void>;
-}
-
-export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProps>> = (props) => {
+export const DashboardModalsManager: React.FC = () => {
   const context = useDashboard();
   const {
     handleOpenModal,
@@ -274,18 +114,18 @@ export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProp
     forkMutationAsAppend,
     clearQueue,
     clearAuditLog,
-  } = { ...context, ...props };
+  } = context;
 
   // Estado y acciones de modales vienen del contexto dedicado (Fase 1.3), no del
   // value del dashboard: abrir un modal ya no re-renderiza el cuerpo del dashboard.
   const modalsState = useModalsState();
   const modalsActions = useModalsActions();
   const {
-    isPmReportOpen, isScriptModalOpen, isConfigOpen, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems,
+    isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
+    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
-    isBulkActionsConfigOpen, isStockCountOpen, isSyncAuditOpen, isAutomationModalOpen,
+    isStockCountOpen, isSyncAuditOpen, isAutomationModalOpen,
   } = modalsState;
   // Slices: UI pura, movida a ModalsContext en el segundo corte de Fase 1.3.
   const { isSliceManagerOpen, isSliceModalOpen, editingSliceModalItem } = modalsState;
@@ -294,7 +134,7 @@ export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProp
     setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
-    setIsBulkImportOpen, setIsBulkActionsConfigOpen, setIsStockCountOpen, setIsSyncAuditOpen,
+    setIsBulkImportOpen, setIsStockCountOpen, setIsSyncAuditOpen,
     setIsAutomationModalOpen,
   } = modalsActions;
   const { setIsSliceManagerOpen, setIsSliceModalOpen, setEditingSliceModalItem } = modalsActions;
@@ -369,6 +209,7 @@ export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProp
               activeView={activeView}
               activeSheetTitle={activeSheet?.title || activeView}
               headers={headers}
+              initialTab={configInitialTab}
             />
           </Suspense>
         </ScopedErrorBoundary>
@@ -441,6 +282,7 @@ export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProp
             allMainItems={allMainItems}
             products={products}
             policies={policies}
+            draftPreset={gmailDraftPreset}
           />
         </Suspense>
       )}
@@ -527,22 +369,7 @@ export const DashboardModalsManager: React.FC<Partial<DashboardModalsManagerProp
         </ScopedErrorBoundary>
       )}
 
-      {/* BULK ACTIONS CONFIGURATION MODAL */}
-      {isBulkActionsConfigOpen && (
-        <Suspense fallback={<LazyFallback />}>
-          <BulkActionsConfigModal
-            isOpen={isBulkActionsConfigOpen}
-            onClose={() => setIsBulkActionsConfigOpen(false)}
-            sheetConfig={sheetConfig}
-            setSheetConfig={setSheetConfig}
-            saveConfig={saveConfig}
-            activeSheetTitle={activeSheet?.title || ''}
-            activeView={activeView}
-            headers={headers}
-            metadata={metadata}
-          />
-        </Suspense>
-      )}
+
 
       {/* SLICE MANAGER MODAL */}
       {isSliceManagerOpen && (

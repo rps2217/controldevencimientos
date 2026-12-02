@@ -120,7 +120,7 @@ export const CrossTableRelationalMenu: React.FC<CrossTableRelationalMenuProps> =
         onApplyFilterToTable={(val) => {
           dashboard.setSearchTerm(val);
         }}
-        showToast={(msg, type) => dashboard.showToast(msg, type)}
+        showToast={(msg, type) => dashboard.showToast?.(msg, type)}
         customAliases={sheetConfig?.customAliases}
       />
     );
@@ -128,13 +128,13 @@ export const CrossTableRelationalMenu: React.FC<CrossTableRelationalMenuProps> =
 
   const handleFilterCurrentTable = () => {
     setSearchTerm(cleanValue);
-    showToast(`Filtrando en la tabla actual por "${cleanValue}"`, 'info', 'Filtro Relacional');
+    showToast?.(`Filtrando en la tabla actual por "${cleanValue}"`, 'info', 'Filtro Relacional');
     onClose();
   };
 
   const handleNavigateToView = (viewKey: string, viewTitle: string) => {
     setActiveView(viewKey, cleanValue);
-    showToast(`Navegando a ${viewTitle} filtrado por "${cleanValue}"`, 'info', 'Navegación Relacional');
+    showToast?.(`Navegando a ${viewTitle} filtrado por "${cleanValue}"`, 'info', 'Navegación Relacional');
     onClose();
   };
 

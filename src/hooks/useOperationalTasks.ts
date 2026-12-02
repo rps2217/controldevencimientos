@@ -1,10 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { OperationalTask } from '../types/calendar';
+import {
+  STORAGE_KEYS,
+  readStorage,
+  writeStorage,
+  operationalTasksArraySchema,
+  booleanMapSchema
+} from '../utils/appStorage';
 
-const STORAGE_KEY = 'appsheet_operational_tasks';
-const COMPLETED_DATES_KEY = 'appsheet_operational_tasks_completed_dates';
+const SYNC_EVENT_NAME = 'appsheet-operational-tasks-sync';
 
-// Default initial tasks for demo/testing
 const DEFAULT_INITIAL_TASKS: OperationalTask[] = [
   {
     id: 'task-demo-1',
@@ -47,87 +52,141 @@ const DEFAULT_INITIAL_TASKS: OperationalTask[] = [
   }
 ];
 
-export function useOperationalTasks() {
+export interface UseOperationalTasksOptions {
+  cloudTasks?: OperationalTask[];
+  cloudCompletedDates?: Record<string, boolean>;
+  onSyncCloud?: (tasks: OperationalTask[], completedDates: Record<string, boolean>) => void;
+}
+
+export function useOperationalTasks(options?: UseOperationalTasksOptions) {
+  const cloudTasks = options?.cloudTasks;
+  const cloudCompletedDates = options?.cloudCompletedDates;
+  const onSyncCloud = options?.onSyncCloud;
+
   const [tasks, setTasks] = useState<OperationalTask[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_INITIAL_TASKS;
+    if (cloudTasks && cloudTasks.length > 0) return cloudTasks;
+    const stored = readStorage<OperationalTask[]>(STORAGE_KEYS.OPERATIONAL_TASKS, operationalTasksArraySchema, []);
+    return stored.length > 0 ? stored : DEFAULT_INITIAL_TASKS;
   });
 
   const [completedDates, setCompletedDates] = useState<Record<string, boolean>>(() => {
-    try {
-      const stored = localStorage.getItem(COMPLETED_DATES_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
+    if (cloudCompletedDates && Object.keys(cloudCompletedDates).length > 0) {
+      return cloudCompletedDates;
     }
-    return {};
+    return readStorage<Record<string, boolean>>(STORAGE_KEYS.OPERATIONAL_TASKS_COMPLETED, booleanMapSchema, {});
   });
 
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const completedDatesRef = useRef(completedDates);
+  completedDatesRef.current = completedDates;
+
+  // Reconciliar actualizaciones remotas desde SheetConfig cuando llegan de la nube
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-    } catch {
-      // ignore
+    if (cloudTasks && cloudTasks.length > 0) {
+      setTasks(prev => {
+        const mergedMap = new Map<string, OperationalTask>();
+        prev.forEach(t => mergedMap.set(t.id, t));
+        cloudTasks.forEach(t => mergedMap.set(t.id, t));
+        const next = Array.from(mergedMap.values());
+        if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
+        writeStorage(STORAGE_KEYS.OPERATIONAL_TASKS, next);
+        return next;
+      });
     }
-  }, [tasks]);
+  }, [cloudTasks]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(COMPLETED_DATES_KEY, JSON.stringify(completedDates));
-    } catch {
-      // ignore
+    if (cloudCompletedDates && Object.keys(cloudCompletedDates).length > 0) {
+      setCompletedDates(prev => {
+        const next = { ...prev, ...cloudCompletedDates };
+        if (JSON.stringify(next) === JSON.stringify(prev)) return prev;
+        writeStorage(STORAGE_KEYS.OPERATIONAL_TASKS_COMPLETED, next);
+        return next;
+      });
     }
-  }, [completedDates]);
+  }, [cloudCompletedDates]);
+
+  // Mantener sincronizados múltiples consumidores montados (ShiftMissionsBar + Calendario)
+  useEffect(() => {
+    const handleExternalSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tasks: OperationalTask[]; completedDates: Record<string, boolean> }>).detail;
+      if (!detail) return;
+      if (JSON.stringify(detail.tasks) !== JSON.stringify(tasksRef.current)) {
+        setTasks(detail.tasks);
+      }
+      if (JSON.stringify(detail.completedDates) !== JSON.stringify(completedDatesRef.current)) {
+        setCompletedDates(detail.completedDates);
+      }
+    };
+    window.addEventListener(SYNC_EVENT_NAME, handleExternalSync);
+    return () => window.removeEventListener(SYNC_EVENT_NAME, handleExternalSync);
+  }, []);
+
+  const commitChange = useCallback(
+    (nextTasks: OperationalTask[], nextCompletedDates: Record<string, boolean>) => {
+      setTasks(nextTasks);
+      setCompletedDates(nextCompletedDates);
+      writeStorage(STORAGE_KEYS.OPERATIONAL_TASKS, nextTasks);
+      writeStorage(STORAGE_KEYS.OPERATIONAL_TASKS_COMPLETED, nextCompletedDates);
+      try {
+        window.dispatchEvent(
+          new CustomEvent(SYNC_EVENT_NAME, {
+            detail: { tasks: nextTasks, completedDates: nextCompletedDates }
+          })
+        );
+      } catch {
+        // Ignore in non-DOM test environments
+      }
+      onSyncCloud?.(nextTasks, nextCompletedDates);
+    },
+    [onSyncCloud]
+  );
 
   const addTask = useCallback((newTask: Omit<OperationalTask, 'id' | 'createdAt' | 'completed'>) => {
     const created: OperationalTask = {
       ...newTask,
-      id: `task-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       completed: false,
       createdAt: new Date().toISOString()
     };
-    setTasks(prev => [...prev, created]);
+    const nextTasks = [...tasksRef.current, created];
+    commitChange(nextTasks, completedDatesRef.current);
     return created;
-  }, []);
+  }, [commitChange]);
 
   const updateTask = useCallback((updatedTask: OperationalTask) => {
-    setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
-  }, []);
+    const nextTasks = tasksRef.current.map(t => (t.id === updatedTask.id ? updatedTask : t));
+    commitChange(nextTasks, completedDatesRef.current);
+  }, [commitChange]);
 
   const deleteTask = useCallback((taskId: string) => {
-    setTasks(prev => prev.filter(t => t.id !== taskId));
-  }, []);
+    const nextTasks = tasksRef.current.filter(t => t.id !== taskId);
+    commitChange(nextTasks, completedDatesRef.current);
+  }, [commitChange]);
 
   const toggleTaskCompletion = useCallback((taskId: string, targetDateStr: string) => {
-    setCompletedDates(prev => {
-      const key = `${taskId}_${targetDateStr}`;
-      const newStatus = !prev[key];
-      return {
-        ...prev,
-        [key]: newStatus
-      };
-    });
+    const key = `${taskId}_${targetDateStr}`;
+    const prevDates = completedDatesRef.current;
+    const newStatus = !prevDates[key];
+    const nextCompletedDates = {
+      ...prevDates,
+      [key]: newStatus
+    };
 
-    setTasks(prev => prev.map(t => {
+    const nextTasks = tasksRef.current.map(t => {
       if (t.id === taskId && t.date === targetDateStr) {
         return {
           ...t,
-          completed: !t.completed,
-          completedAt: !t.completed ? new Date().toISOString() : undefined
+          completed: newStatus,
+          completedAt: newStatus ? new Date().toISOString() : undefined
         };
       }
       return t;
-    }));
-  }, []);
+    });
+
+    commitChange(nextTasks, nextCompletedDates);
+  }, [commitChange]);
 
   /**
    * Generates tasks applicable to a specific date string (YYYY-MM-DD)
@@ -173,6 +232,7 @@ export function useOperationalTasks() {
 
   return {
     tasks,
+    completedDates,
     addTask,
     updateTask,
     deleteTask,

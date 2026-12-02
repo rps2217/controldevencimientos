@@ -20,20 +20,21 @@ export const useDashboardChromeState = ({
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(true);
   // Opción 3: Modo Minimalista Integrado en Cabecera (paneles flotantes colapsados por defecto)
-  const [areFiltersVisible, setAreFiltersVisible] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('app_filters_visible');
-      return saved !== null ? saved === 'true' : false;
-    } catch {
-      return false;
-    }
-  });
+  const [areFiltersVisible, setAreFiltersVisible] = useState<boolean>(() =>
+    readStorage<boolean>(STORAGE_KEYS.FILTERS_VISIBLE, z.boolean(), false)
+  );
 
   useEffect(() => {
-    try {
-      localStorage.setItem('app_filters_visible', String(areFiltersVisible));
-    } catch {}
+    writeStorage(STORAGE_KEYS.FILTERS_VISIBLE, areFiltersVisible);
   }, [areFiltersVisible]);
+
+  const [isShiftMissionsOpen, setIsShiftMissionsOpen] = useState<boolean>(() =>
+    readStorage<boolean>(STORAGE_KEYS.SHIFT_MISSIONS_EXPANDED, z.boolean(), false)
+  );
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.SHIFT_MISSIONS_EXPANDED, isShiftMissionsOpen);
+  }, [isShiftMissionsOpen]);
 
   const [isSchemaLoading, setIsSchemaLoading] = useState(false);
   const [isSummaryView, setIsSummaryView] = useState<boolean>(false);
@@ -104,6 +105,8 @@ export const useDashboardChromeState = ({
     setIsSidebarCollapsed,
     areFiltersVisible,
     setAreFiltersVisible,
+    isShiftMissionsOpen,
+    setIsShiftMissionsOpen,
     isSchemaLoading,
     setIsSchemaLoading,
     isSummaryView,
