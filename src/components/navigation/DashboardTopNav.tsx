@@ -397,6 +397,24 @@ export const DashboardTopNav: React.FC = () => {
                   Vista y Automatización
                 </div>
                 <div className="space-y-0.5 mb-2">
+                  {activeView !== 'schema' && activeView !== 'analytics' && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsToolsOpen(false);
+                        onOpenViewConfig();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                    >
+                      <Sliders className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold">Personalizar Columnas y Vista</div>
+                        <div className="text-[10px] text-slate-400 truncate">Columnas, densidad, orden y agrupación</div>
+                      </div>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     role="menuitem"

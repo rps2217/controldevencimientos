@@ -90,95 +90,127 @@ export const Sidebar: React.FC<SidebarProps> = ({ forceExpanded = false, onNavig
         )}
       </div>
       
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          {isModuleEnabled('main', enabledModules) && (
-            <SidebarItem 
-              icon={<Database className="w-5 h-5" />} 
-              label="Vencimientos & Radar" 
-              active={activeView === 'main'} 
-              onClick={() => navigate('main')}
-              collapsed={isSidebarCollapsed}
-            />
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-4">
+        {/* DOMINIO: OPERACIÓN */}
+        <div>
+          {!isSidebarCollapsed && (
+            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 px-3">
+              Operación
+            </p>
           )}
-          {isModuleEnabled('events', enabledModules) && (
-            <SidebarItem 
-              icon={<FileSpreadsheet className="w-5 h-5" />} 
-              label="Incidencias & FRC" 
-              active={activeView === 'events'} 
-              onClick={() => navigate('events')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-          {isModuleEnabled('products', enabledModules) && (
-            <SidebarItem 
-              icon={<Package className="w-5 h-5" />} 
-              label="Catálogo Productos" 
-              active={activeView === 'products'} 
-              onClick={() => navigate('products')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-          {isModuleEnabled('policies', enabledModules) && (
-            <SidebarItem 
-              icon={<FileText className="w-5 h-5" />} 
-              label="Políticas de Canje" 
-              active={activeView === 'policies'} 
-              onClick={() => navigate('policies')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-
-          {canCount && isModuleEnabled('conteo', enabledModules) && (
-            <SidebarItem 
-              icon={<Barcode className="w-5 h-5" />} 
-              label="Conteo de Stock" 
-              active={false} 
-              onClick={onOpenStockCount}
-              collapsed={isSidebarCollapsed}
-              badge="Físico"
-            />
-          )}
-          {isModuleEnabled('recepBultos', enabledModules) && (
-            <SidebarItem 
-              icon={<Truck className="w-5 h-5" />} 
-              label="Recepción de Bultos" 
-              active={activeView === 'recepBultos'} 
-              onClick={() => navigate('recepBultos')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-          
-          <div className="my-2 border-t border-slate-100 dark:border-slate-800"></div>
-          
-          {isModuleEnabled('schema', enabledModules) && (
-            <SidebarItem 
-              icon={<TableProperties className="w-5 h-5" />} 
-              label="Estructura de Datos" 
-              active={activeView === 'schema'} 
-              onClick={() => navigate('schema')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-          {isModuleEnabled('analytics', enabledModules) && (
-            <SidebarItem 
-              icon={<PieChart className="w-5 h-5" />} 
-              label="Analítica & Dashboard" 
-              active={activeView === 'analytics'} 
-              onClick={() => navigate('analytics')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
-          {isModuleEnabled('calendar', enabledModules) && (
-            <SidebarItem 
-              icon={<Calendar className="w-5 h-5" />} 
-              label="Agenda & Calendario" 
-              active={activeView === 'calendar'} 
-              onClick={() => navigate('calendar')}
-              collapsed={isSidebarCollapsed}
-            />
-          )}
+          <div className="flex flex-col gap-1">
+            {isModuleEnabled('main', enabledModules) && (
+              <SidebarItem 
+                icon={<Database className="w-5 h-5" />} 
+                label="Vencimientos & Radar" 
+                active={activeView === 'main'} 
+                onClick={() => navigate('main')}
+                collapsed={isSidebarCollapsed}
+              />
+            )}
+            {isModuleEnabled('events', enabledModules) && (
+              <SidebarItem 
+                icon={<FileSpreadsheet className="w-5 h-5" />} 
+                label="Incidencias & FRC" 
+                active={activeView === 'events'} 
+                onClick={() => navigate('events')}
+                collapsed={isSidebarCollapsed}
+              />
+            )}
+            {isModuleEnabled('products', enabledModules) && (
+              <SidebarItem 
+                icon={<Package className="w-5 h-5" />} 
+                label="Catálogo Productos" 
+                active={activeView === 'products'} 
+                onClick={() => navigate('products')}
+                collapsed={isSidebarCollapsed}
+              />
+            )}
+            {isModuleEnabled('policies', enabledModules) && (
+              <SidebarItem 
+                icon={<FileText className="w-5 h-5" />} 
+                label="Políticas de Canje" 
+                active={activeView === 'policies'} 
+                onClick={() => navigate('policies')}
+                collapsed={isSidebarCollapsed}
+              />
+            )}
+            {canCount && isModuleEnabled('conteo', enabledModules) && (
+              <SidebarItem 
+                icon={<Barcode className="w-5 h-5" />} 
+                label="Conteo de Stock" 
+                active={false} 
+                onClick={onOpenStockCount}
+                collapsed={isSidebarCollapsed}
+                badge="Físico"
+              />
+            )}
+            {isModuleEnabled('recepBultos', enabledModules) && (
+              <SidebarItem 
+                icon={<Truck className="w-5 h-5" />} 
+                label="Recepción de Bultos" 
+                active={activeView === 'recepBultos'} 
+                onClick={() => navigate('recepBultos')}
+                collapsed={isSidebarCollapsed}
+              />
+            )}
+          </div>
         </div>
+
+        {/* DOMINIO: GESTIÓN & ANÁLISIS */}
+        {(isModuleEnabled('calendar', enabledModules) || isModuleEnabled('analytics', enabledModules)) && (
+          <div>
+            {!isSidebarCollapsed ? (
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 px-3">
+                Gestión & Análisis
+              </p>
+            ) : (
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+            )}
+            <div className="flex flex-col gap-1">
+              {isModuleEnabled('calendar', enabledModules) && (
+                <SidebarItem 
+                  icon={<Calendar className="w-5 h-5" />} 
+                  label="Agenda & Calendario" 
+                  active={activeView === 'calendar'} 
+                  onClick={() => navigate('calendar')}
+                  collapsed={isSidebarCollapsed}
+                />
+              )}
+              {isModuleEnabled('analytics', enabledModules) && (
+                <SidebarItem 
+                  icon={<PieChart className="w-5 h-5" />} 
+                  label="Analítica & Dashboard" 
+                  active={activeView === 'analytics'} 
+                  onClick={() => navigate('analytics')}
+                  collapsed={isSidebarCollapsed}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* DOMINIO: SISTEMA & ESTRUCTURA */}
+        {isModuleEnabled('schema', enabledModules) && (
+          <div>
+            {!isSidebarCollapsed ? (
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 px-3">
+                Sistema
+              </p>
+            ) : (
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+            )}
+            <div className="flex flex-col gap-1">
+              <SidebarItem 
+                icon={<TableProperties className="w-5 h-5" />} 
+                label="Estructura de Datos" 
+                active={activeView === 'schema'} 
+                onClick={() => navigate('schema')}
+                collapsed={isSidebarCollapsed}
+              />
+            </div>
+          </div>
+        )}
 
         {otherSheets.length > 0 && (
           <div>

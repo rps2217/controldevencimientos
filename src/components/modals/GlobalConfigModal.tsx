@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Settings, X, Database, FileSpreadsheet, Package, FileText, CheckCircle2, Sliders, BookOpen, Plus, Server, Sparkles, ToggleRight, Compass, RotateCcw, Link2, Truck } from 'lucide-react';
+import { Settings, X, Database, FileSpreadsheet, Package, FileText, CheckCircle2, Sliders, BookOpen, Plus, Server, Sparkles, ToggleRight, Compass, RotateCcw, Link2, Truck, Printer } from 'lucide-react';
 import { SheetConfig, SpreadsheetMetadata } from '../../types';
 import { SEMANTIC_FIELD_OPTIONS } from '../../utils/columnAliases';
 import { TableBulkActionsPanel } from '../settings/TableBulkActionsPanel';
@@ -7,6 +7,7 @@ import { TableCapabilitiesPanel } from '../settings/TableCapabilitiesPanel';
 import { BackendMirrorPanel } from '../settings/BackendMirrorPanel';
 import { AppModulesPanel } from '../settings/AppModulesPanel';
 import { useUiSettings } from '../../context/UiSettingsContext';
+import { useModalsActions } from '../../context/ModalsContext';
 import {
   isDemoMode,
   STORAGE_KEYS,
@@ -26,7 +27,7 @@ interface GlobalConfigModalProps {
   activeView: string;
   activeSheetTitle?: string;
   headers?: string[];
-  initialTab?: 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment';
+  initialTab?: 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment' | 'ticketPrint';
 }
 
 const SEMANTIC_FIELDS = SEMANTIC_FIELD_OPTIONS;
@@ -44,10 +45,11 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
   headers = [],
   initialTab = 'sheets'
 }) => {
-  const [activeTab, setActiveTab] = useState<'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment' | 'ticketPrint'>(initialTab);
   const [selectedField, setSelectedField] = useState<string>('sku');
   const [newAliasInput, setNewAliasInput] = useState<string>('');
   const { onEditBackendUrl } = useUiSettings();
+  const modalsActions = useModalsActions();
 
   useEffect(() => {
     if (isOpen) {
@@ -126,7 +128,7 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
   };
 
   interface SettingItem {
-    id: 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment';
+    id: 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment' | 'ticketPrint';
     label: string;
     desc: string;
     icon: React.ComponentType<any>;
@@ -147,7 +149,8 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
       title: 'UX & Comportamiento',
       items: [
         { id: 'bulkActions', label: 'Acciones Masivas', desc: 'Botones WhatsApp, Gmail, etc.', icon: Sliders },
-        { id: 'globalModules', label: 'Módulos Activos', desc: 'Mermas, bultos y secciones', icon: ToggleRight }
+        { id: 'globalModules', label: 'Módulos Activos', desc: 'Mermas, bultos y secciones', icon: ToggleRight },
+        { id: 'ticketPrint', label: 'Impresión & Tickets', desc: 'Plantillas y perfiles térmicos', icon: Printer }
       ]
     },
     {
@@ -608,6 +611,61 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
                         </div>
                       </div>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'ticketPrint' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/60 shadow-2xs space-y-4">
+                    <div className="flex items-start gap-3.5">
+                      <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
+                        <Printer className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+                          Plantillas de Impresión Térmica & Tickets
+                        </h4>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-normal">
+                          Configura las columnas visibles, anchos, códigos de barras (Code128), códigos QR y encabezados comerciales para impresoras térmicas de 58mm y 80mm o dispositivos Bluetooth (Marklife P15).
+                        </p>
+
+                        <div className="mt-4 flex flex-wrap gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => modalsActions.setIsTicketConfigOpen(true)}
+                            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+                          >
+                            <Printer className="w-4 h-4" />
+                            <span>Abrir Editor de Plantilla ({activeSheetTitle || activeView})</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 text-xs space-y-2">
+                    <h5 className="font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide text-[10px]">
+                      Características de Impresión Soportadas
+                    </h5>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 dark:text-slate-400">
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Bobinas estándar 58mm (2 pulgadas) y 80mm (3 pulgadas)</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Conexión directa Bluetooth BLE a rotuladoras Marklife P15</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Códigos QR y Barcodes Code128 para pistoleo rápido</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Encabezado de local, fecha de emisión y notas al pie</span>
+                      </li>
+                    </ul>
                   </div>
                 </div>
               )}

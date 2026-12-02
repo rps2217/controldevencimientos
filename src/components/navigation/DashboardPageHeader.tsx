@@ -235,15 +235,18 @@ export const DashboardPageHeader: React.FC = () => {
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onOpenViewConfig}
-          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-          title="Ajustes de columnas y vista"
-        >
-          <Sliders className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-          <span className="hidden sm:inline">Ajustes</span>
-        </button>
+        {activeView !== 'schema' && activeView !== 'analytics' && (
+          <button
+            type="button"
+            onClick={onOpenViewConfig}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            title="Abrir Panel Lateral de Control, Densidad y Vistas"
+            aria-label="Abrir Panel Lateral de Control, Densidad y Vistas"
+          >
+            <Sliders className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+            <span className="hidden sm:inline">Vistas & Ajustes</span>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -11,14 +11,12 @@ import {
   Minimize2,
   Table,
   FileSpreadsheet,
-  Settings2,
   CheckCircle2,
   Tag,
   ArrowUpAZ,
   ArrowDownZA,
   LayoutGrid,
   Pin,
-  Settings,
   Mail,
   MessageSquare,
   Flame,
@@ -39,8 +37,6 @@ import { buildBulkActionContext, isActionEnabledForTable } from '../../utils/bul
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
 import { useRightDrawer } from '../../context/RightDrawerContext';
-
-import { getEffectiveScriptUrl, isUsingBuiltInScriptUrl } from '../../utils/appStorage';
 
 const DENSITY_OPTIONS = [
   { id: 'comfortable', label: 'Cómoda', desc: 'Espaciosa' },
@@ -93,9 +89,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
   const tableDensity = dashboard.tableDensity ?? 'comfortable';
   const onChangeTableDensity = (d: 'comfortable' | 'compact' | 'ultra') => dashboard.setTableDensity?.(d);
   const sheetConfig = dashboard.sheetConfig;
-  const onOpenGlobalConfig = () => modalsActions.setIsConfigOpen?.(true);
-  const onOpenBulkActionsConfig = () => modalsActions.setIsBulkActionsConfigOpen?.(true);
-  const onOpenSchemaEditor = () => dashboard.setActiveView?.('schema');
   const totalItemsCount = dashboard.domainItemsCount ?? dashboard.items?.length ?? 0;
   const filteredItemsCount = dashboard.filteredItems?.length ?? 0;
   const groupByColumn = dashboard.groupByColumn ?? 'none';
@@ -114,7 +107,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
   const setDetailDrawerPosition = dashboard.setDetailDrawerPosition;
   const hasCustomColWidths = dashboard.hasCustomColWidths ?? false;
   const handleResetColWidths = () => dashboard.handleResetColWidths?.();
-  const onOpenTicketConfig = () => modalsActions.setIsTicketConfigOpen?.(true);
   const activeSheetTitle = dashboard.activeSheet?.title;
   const filteredItems = dashboard.filteredItems ?? [];
   const products = dashboard.products ?? [];
@@ -125,7 +117,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
   const setIsGmailModalOpen = modalsActions.setIsGmailModalOpen;
   const setIsWhatsAppModalOpen = modalsActions.setIsWhatsAppModalOpen;
   const setIsPmReportOpen = modalsActions.setIsPmReportOpen;
-  const [activeTab, setActiveTab] = useState<'view' | 'columns' | 'slices' | 'actions' | 'system'>('view');
+  const [activeTab, setActiveTab] = useState<'view' | 'columns' | 'slices' | 'actions'>('view');
   const [columnSearch, setColumnSearch] = useState('');
 
   const bulkActionCtx = useMemo(() => {
@@ -182,14 +174,19 @@ export const ViewConfigControlDrawer: React.FC = () => {
         <div className="w-screen max-w-md pointer-events-auto bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col transform transition-transform duration-300 ease-in-out">
           
           {/* Header del Panel Lateral */}
-          <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-md flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-md flex items-center justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold shrink-0">
                 <Sliders className="w-4 h-4" />
               </div>
-              <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                Ajustes
-              </span>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider truncate">
+                  Visualización de Tabla
+                </h3>
+                <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium truncate">
+                  {activeSheetTitle || activeTableKey}
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -230,7 +227,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
               }`}
             >
               <Table className="w-3.5 h-3.5" />
-              Aspecto & Zen
+              Diseño & Densidad
             </button>
             <button
               type="button"
@@ -254,7 +251,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              Slices & Filtros
+              Vistas (Slices)
             </button>
             <button
               type="button"
@@ -266,19 +263,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
               }`}
             >
               <Download className="w-3.5 h-3.5" />
-              Acciones & Exportar
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('system')}
-              className={`pb-2 px-3 border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                activeTab === 'system'
-                  ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 font-bold'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-              }`}
-            >
-              <Settings2 className="w-3.5 h-3.5" />
-              Ajustes
+              Exportar & Imprimir
             </button>
           </div>
 
@@ -553,22 +538,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
                 </div>
 
                 {/* Acceso a Configuración de Acciones Masivas */}
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenBulkActionsConfig();
-                    }}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-all"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Sliders className="w-3.5 h-3.5 text-indigo-500" />
-                      Configurar Botones y Acciones Masivas
-                    </span>
-                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">Personalizar →</span>
-                  </button>
-                </div>
+
 
               </div>
             )}
@@ -968,88 +938,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 4: AJUSTES DE SISTEMA Y CONECTIVIDAD */}
-            {activeTab === 'system' && (
-              <div className="space-y-3 animate-fade-in">
-                <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Herramientas y Conectividad
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      modalsActions.openBluetoothPrinter?.();
-                    }}
-                    className="w-full p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-all text-left"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Bluetooth className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      Impresora Marklife P15 (Bluetooth BLE)
-                    </span>
-                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">Vincular →</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenGlobalConfig();
-                    }}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-all text-left"
-                  >
-                    <span className="flex items-center gap-2">
-                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                      Google Sheets & Web App Script
-                    </span>
-                    <span className="text-[10px] text-slate-400">Configurar →</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenSchemaEditor();
-                    }}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-all text-left"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Table className="w-4 h-4 text-indigo-600" />
-                      Editor de Esquema & Tipos de Datos
-                    </span>
-                    <span className="text-[10px] text-slate-400">Abrir →</span>
-                  </button>
-
-                  {onOpenTicketConfig && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenTicketConfig();
-                      }}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-all text-left"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Settings className="w-4 h-4 text-blue-500" />
-                        Configurar Impresión de Ticket Térmico
-                      </span>
-                      <span className="text-[10px] text-slate-400">Configurar →</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 space-y-1">
-                  <div className="font-semibold text-slate-700 dark:text-slate-300">Hoja Activa: {activeTableKey}</div>
-                  <div>
-                    URL de sincronización configurada:{' '}
-                    {getEffectiveScriptUrl()
-                      ? (isUsingBuiltInScriptUrl() ? 'Conectado (URL Integrada)' : 'Conectado (URL Personalizada)')
-                      : 'Modo Demostración (Local)'}
-                  </div>
-                </div>
-              </div>
-            )}
 
           </div>
 
