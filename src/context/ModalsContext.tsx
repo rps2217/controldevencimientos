@@ -42,7 +42,6 @@ interface ModalsState {
   isTicketConfigOpen: boolean;
   isBulkImportOpen: boolean;
   isBulkActionsConfigOpen: boolean;
-  isStockCountOpen: boolean;
   isSyncAuditOpen: boolean;
   isMobileMenuOpen: boolean;
   isSliceManagerOpen: boolean;
@@ -75,7 +74,6 @@ interface ModalsActions {
   setIsTicketConfigOpen: (open: boolean) => void;
   setIsBulkImportOpen: (open: boolean) => void;
   setIsBulkActionsConfigOpen: (open: boolean) => void;
-  setIsStockCountOpen: (open: boolean) => void;
   setIsSyncAuditOpen: (open: boolean) => void;
   setIsMobileMenuOpen: (open: boolean) => void;
   setIsSliceManagerOpen: (open: boolean) => void;
@@ -110,7 +108,7 @@ const NOOP_STATE: ModalsState = {
   isGmailModalOpen: false, gmailModalItems: [], gmailDraftPreset: 'GENERAL', isWhatsAppModalOpen: false,
   whatsAppModalItems: [], isColumnManagerOpen: false, isQuickTraspasoOpen: false,
   quickTraspasoItem: null, isTicketConfigOpen: false, isBulkImportOpen: false,
-  isBulkActionsConfigOpen: false, isStockCountOpen: false, isSyncAuditOpen: false,
+  isBulkActionsConfigOpen: false, isSyncAuditOpen: false,
   isMobileMenuOpen: false, isSliceManagerOpen: false, isSliceModalOpen: false,
   editingSliceModalItem: null, isRelationalMenuOpen: false, relationalEntity: null,
   isBluetoothPrinterOpen: false, bluetoothPrinterItems: [],
@@ -164,7 +162,6 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const isConfigOpen = isConfigOpenState;
   const isBulkActionsConfigOpen = isConfigOpenState && configInitialTab === 'bulkActions';
-  const [isStockCountOpen, setIsStockCountOpen] = useState(false);
   const [isSyncAuditOpen, setIsSyncAuditOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSliceManagerOpen, setIsSliceManagerOpen] = useState(false);
@@ -200,7 +197,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
-    isBulkActionsConfigOpen, isStockCountOpen, isSyncAuditOpen, isMobileMenuOpen,
+    isBulkActionsConfigOpen, isSyncAuditOpen, isMobileMenuOpen,
     isSliceManagerOpen, isSliceModalOpen, editingSliceModalItem,
     isRelationalMenuOpen, relationalEntity,
     isBluetoothPrinterOpen, bluetoothPrinterItems,
@@ -210,7 +207,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
-    isBulkActionsConfigOpen, isStockCountOpen, isSyncAuditOpen, isMobileMenuOpen,
+    isBulkActionsConfigOpen, isSyncAuditOpen, isMobileMenuOpen,
     isSliceManagerOpen, isSliceModalOpen, editingSliceModalItem,
     isRelationalMenuOpen, relationalEntity,
     isBluetoothPrinterOpen, bluetoothPrinterItems,
@@ -251,8 +248,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
-    setIsBulkImportOpen, setIsBulkActionsConfigOpen, setIsStockCountOpen,
-    setIsSyncAuditOpen, setIsMobileMenuOpen,
+    setIsBulkImportOpen, setIsBulkActionsConfigOpen, setIsSyncAuditOpen, setIsMobileMenuOpen,
     setIsSliceManagerOpen, setIsSliceModalOpen, setEditingSliceModalItem,
     setIsBluetoothPrinterOpen, setBluetoothPrinterItems, openBluetoothPrinter,
     setIsFormatRulesModalOpen, setIsCommandPaletteOpen, setIsAutomationModalOpen,
@@ -285,7 +281,7 @@ const NOOP_ACTIONS: ModalsActions = {
   setIsGmailModalOpen: noop, setGmailModalItems: noop, setIsWhatsAppModalOpen: noop,
   setWhatsAppModalItems: noop, setIsColumnManagerOpen: noop, setIsQuickTraspasoOpen: noop,
   setQuickTraspasoItem: noop, setIsTicketConfigOpen: noop, setIsBulkImportOpen: noop,
-  setIsBulkActionsConfigOpen: noop, setIsStockCountOpen: noop, setIsSyncAuditOpen: noop,
+  setIsBulkActionsConfigOpen: noop, setIsSyncAuditOpen: noop,
   setIsMobileMenuOpen: noop, setIsSliceManagerOpen: noop, setIsSliceModalOpen: noop,
   setEditingSliceModalItem: noop, setIsBluetoothPrinterOpen: noop, setBluetoothPrinterItems: noop,
   openBluetoothPrinter: noop, openSliceEditor: noop,

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Layers, FileSpreadsheet, Zap } from 'lucide-react';
+import { BarChart3, Layers, Store, Zap } from 'lucide-react';
 import { StockCountSession, StockCountEntry, InventoryItem, SheetRecord } from '../../types';
-import { generateCuVc, calculateLastDayOfMonthDateString, reconcileStockCountSession, buildVencimientosRowFromCount, buildAuditRowsFromSession, loadStockCountSessionsFromStorage, saveStockCountSessionsToStorageDebounced, flushStockCountSessionsToStorage, exportStockCountToExcel, generateShortVcId, playBeep, getOrCreateDeviceId } from '../../utils/stockCountUtils';
-import { saveCampaignsToStorage } from '../../utils/campaignUtils';
+import { generateCuVc, calculateLastDayOfMonthDateString, reconcileStockCountSession, buildVencimientosRowFromCount, buildAuditRowsFromSession, saveStockCountSessionsToStorageDebounced, flushStockCountSessionsToStorage, exportStockCountToExcel, generateShortVcId, playBeep, getOrCreateDeviceId } from '../../utils/stockCountUtils';
+import { loadCampaignsFromStorage, saveCampaignsToStorage } from '../../utils/campaignUtils';
 import { saveAuditRowsToDedicatedSheet, syncCampaignsWithCloud } from '../../lib/sheets';
 import { LazyFallback } from '../common/LazyFallback';
 import { MobileCameraBarcodeScanner } from './MobileCameraBarcodeScanner';
@@ -12,8 +12,9 @@ import { MobileErpSnapshotView } from './MobileErpSnapshotView';
 import { StockCountReconciliationView } from './StockCountReconciliationView';
 import { StockCountSessionsListView, NewSessionConfig } from './StockCountSessionsListView';
 import { BentoCountTerminal } from './BentoCountTerminal';
+import { MobileStockCountTerminal } from './MobileStockCountTerminal';
 import { buildMasterCatalogIndex } from '../../utils/referenceResolver';
-import { formatLocaleNumber, parseLocaleNumber } from '../../utils/pureCalculations';
+import { parseLocaleNumber } from '../../utils/pureCalculations';
 import { groupSkuEntries, getLastScannedItem, getReconciliationProviders, filterReconciliation, computeReconciliationMetrics, getPendingItems } from '../../utils/countAggregation';
 import { copyTextToClipboard } from '../../utils/exportUtils';
 import { executeThermalPrint } from '../../utils/ticketUtils';
@@ -24,9 +25,8 @@ import { useHardwareBarcodeScanner } from '../../hooks/useHardwareBarcodeScanner
 import { ScopedErrorBoundary } from '../common/ScopedErrorBoundary';
 
 import { ErpSnapshotUploadModal } from '../modals/ErpSnapshotUploadModal';
-import { StockCountWorkflowGuideModal } from '../modals/StockCountWorkflowGuideModal';
 import { useStockCountSessions } from '../../hooks/useStockCountSessions';
-import { StockCountHeader } from './stockCount/StockCountHeader';
+import { StockCountHeader, StockCountViewState, StockCountResultsScope } from './stockCount/StockCountHeader';
 import { LiveAuditSplitPanel } from './stockCount/LiveAuditSplitPanel';
 import { buildReconciliationSummaryText as formatSummaryText, buildDiscrepanciesReportText } from './stockCount/stockCountReports';
 const CampaignConsolidationDashboard = lazy(() => import('./CampaignConsolidationDashboard').then(m => ({ default: m.CampaignConsolidationDashboard })));
@@ -79,17 +79,16 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     handleSelectCampaign
   } = useStockCountSessions({ showToast });
 
-  // ERP & Workflow guide modals state
+  // ERP snapshot upload modal state
   const [isErpUploadModalOpen, setIsErpUploadModalOpen] = useState<boolean>(false);
-  const [isWorkflowGuideModalOpen, setIsWorkflowGuideModalOpen] = useState<boolean>(false);
 
-  // Navigation view inside modal: 'COUNTING' | 'LIST' | 'RECONCILIATION' | 'CAMPAIGN'
-  const [viewState, setViewState] = useState<'CAMPAIGN' | 'LIST' | 'COUNTING' | 'RECONCILIATION'>(() => {
-    const savedSessions = loadStockCountSessionsFromStorage();
-    if (savedSessions.length > 0) {
-      return 'COUNTING';
-    }
-    return 'LIST';
+  // Unified 3-tab navigation: 'COUNTING' | 'LIST' | 'RESULTS'
+  // When a campaign exists, open directly in RESULTS -> CAMPAIGN; otherwise LIST.
+  const [resultsScope, setResultsScope] = useState<StockCountResultsScope>(() => {
+    return loadCampaignsFromStorage().length > 0 ? 'CAMPAIGN' : 'SESSION';
+  });
+  const [viewState, setViewState] = useState<StockCountViewState>(() => {
+    return loadCampaignsFromStorage().length > 0 ? 'RESULTS' : 'LIST';
   });
 
   // Mobile layout detection & optional full desktop toggle
@@ -385,7 +384,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   const handleOpenSession = (session: StockCountSession) => {
     setActiveSessionId(session.id);
     if (session.estado === 'COMPLETED') {
-      setViewState('RECONCILIATION');
+      setResultsScope('SESSION');
+      setViewState('RESULTS');
     } else {
       setViewState('COUNTING');
     }
@@ -500,10 +500,13 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     const cleanSku = sku.trim();
     const qty = overrideQty !== undefined ? overrideQty : countQuantity;
 
-    // Lookup master info in O(1) to enrich entry
+    // Lookup master info in O(1) to enrich entry (catalog always takes precedence over stale input state)
     const summary = masterCatalogIndex.getBySku(cleanSku);
     const master = masterCatalogIndex.getRawBySku(cleanSku);
-    const finalDesc = selectedProductDesc || (summary ? summary.name : 'Producto sin descripción');
+    const finalDesc =
+      summary?.name ||
+      (cleanSku === scannedSku.trim() ? selectedProductDesc : '') ||
+      'Producto sin descripción';
 
     let cu_vc: string | undefined = undefined;
     let fecha_vc: string | undefined = undefined;
@@ -535,6 +538,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       if (s.id === currentSession.id) {
         return {
           ...s,
+          lastUpdated: new Date().toISOString(),
           conteos: [newEntry, ...s.conteos]
         };
       }
@@ -709,6 +713,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       if (s.id === currentSession.id) {
         return {
           ...s,
+          lastUpdated: new Date().toISOString(),
           conteos: [newEntry, ...s.conteos]
         };
       }
@@ -729,6 +734,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         if (s.id === currentSession.id) {
           return {
             ...s,
+            lastUpdated: new Date().toISOString(),
             conteos: s.conteos.map(c => c.id === latest.id ? { ...c, cantidad: c.cantidad - 1 } : c)
           };
         }
@@ -739,6 +745,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         if (s.id === currentSession.id) {
           return {
             ...s,
+            lastUpdated: new Date().toISOString(),
             conteos: s.conteos.filter(c => c.id !== latest.id)
           };
         }
@@ -746,6 +753,55 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       }));
     }
     playBeep('skip');
+  };
+
+  // Directly set total counted quantity for a specific SKU (mobile inline edit) and bubble it to row #1
+  const handleSetSkuQuantity = (sku: string, targetQty: number) => {
+    if (!currentSession) return;
+    const cleanQty = Math.max(0, Math.round(targetQty));
+    if (!Number.isFinite(cleanQty)) return;
+
+    if (cleanQty === 0) {
+      setSessions(prev => prev.map(s => {
+        if (s.id === currentSession.id) {
+          return {
+            ...s,
+            lastUpdated: new Date().toISOString(),
+            conteos: s.conteos.filter(c => c.sku !== sku)
+          };
+        }
+        return s;
+      }));
+      playBeep('skip');
+      showToast(`Lecturas del SKU ${sku} eliminadas`, 'info');
+      return;
+    }
+
+    const existingEntries = currentSession.conteos.filter(c => c.sku === sku);
+    if (existingEntries.length === 0) {
+      commitCountEntry(sku, undefined, undefined, false, cleanQty);
+      return;
+    }
+
+    const template = existingEntries[0];
+    const consolidated: StockCountEntry = {
+      ...template,
+      id: generateShortVcId(),
+      cantidad: cleanQty,
+      timestamp: new Date().toISOString()
+    };
+
+    setSessions(prev => prev.map(s => {
+      if (s.id === currentSession.id) {
+        return {
+          ...s,
+          lastUpdated: new Date().toISOString(),
+          conteos: [consolidated, ...s.conteos.filter(c => c.sku !== sku)]
+        };
+      }
+      return s;
+    }));
+    playBeep('success');
   };
 
   // Remove all count entries for a specific SKU
@@ -797,23 +853,23 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     return map;
   }, [sheetItems, currentSession?.modo]);
 
-  // Bento & Opticon Fast Scan Commit Handler
-  const handleCommitBentoScan = (sku: string, qty: number, mm?: string, yyyy?: string) => {
+  // Bento & Mobile Fast Scan Commit Handler
+  const handleCommitBentoScan = (sku: string, qty: number, mm?: string, yyyy?: string, isOmitted: boolean = false) => {
     if (!currentSession) return;
     const cleanSku = sku.trim();
     if (!cleanSku) return;
 
-    if (mm && yyyy) {
+    if (mm && yyyy && !isOmitted) {
       commitCountEntry(cleanSku, mm, yyyy, false, qty);
     } else {
-      commitCountEntry(cleanSku, undefined, undefined, false, qty);
+      commitCountEntry(cleanSku, undefined, undefined, isOmitted, qty);
     }
   };
 
-  // Reconciled items for the active session (computed lazily in RECONCILIATION & COUNTING views to optimize scan performance)
+  // Reconciled items for the active session (computed lazily in RESULTS & COUNTING views to optimize scan performance)
   const reconciliation = useMemo(() => {
     if (!currentSession) return [];
-    if (viewState !== 'RECONCILIATION' && viewState !== 'COUNTING') return [];
+    if (viewState !== 'RESULTS' && viewState !== 'COUNTING') return [];
     return reconcileStockCountSession(currentSession, sheetItems, headers, masterProducts);
   }, [currentSession, sheetItems, headers, masterProducts, viewState]);
 
@@ -1021,66 +1077,29 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         
         {/* ======================================================== */}
         {/* HEADER (StockCountHeader Component)                     */}
+        {/* En vista móvil de conteo, MobileStockCountTerminal tiene */}
+        {/* su propia barra superior compacta de 52px.               */}
         {/* ======================================================== */}
-        <StockCountHeader
-          viewState={viewState}
-          setViewState={setViewState}
-          currentSession={currentSession}
-          sessions={sessions.filter(s => !s.deleted)}
-          setActiveSessionId={setActiveSessionId}
-          isSyncingCloud={isSyncingCloud}
-          lastCloudSyncDate={lastCloudSyncDate}
-          erpSnapshotCount={erpSnapshotCount}
-          isBlind={isBlind}
-          handleCloudSync={handleCloudSync}
-          setIsErpUploadModalOpen={setIsErpUploadModalOpen}
-          setIsWorkflowGuideModalOpen={setIsWorkflowGuideModalOpen}
-          handleSwitchToTerminal={handleSwitchToTerminal}
-          showToast={showToast}
-          onClose={onClose}
-          navigate={navigate}
-          setForceDesktopCampaignView={setForceDesktopCampaignView}
-          showDesktopAuditSplit={showDesktopAuditSplit}
-          onToggleDesktopAuditSplit={() => setShowDesktopAuditSplit(prev => !prev)}
-        />
-
-        {/* ======================================================== */}
-        {/* BODY - VIEW 0: CAMPAIGN CONSOLIDATION DASHBOARD          */}
-        {/* ======================================================== */}
-        {viewState === 'CAMPAIGN' && (
-          <ScopedErrorBoundary moduleName="Consolidación de Campaña">
-            {isMobile && !forceDesktopCampaignView ? (
-              <MobileErpSnapshotView
-                campaigns={campaigns}
-                activeCampaignId={activeCampaignIdState}
-                sessions={sessions.filter(s => !s.deleted)}
-                onUpdateCampaigns={handleUpdateCampaigns}
-                onSelectCampaign={handleSelectCampaign}
-                onSwitchToTerminal={handleSwitchToTerminal}
-                showToast={showToast}
-                onSyncCloud={() => handleCloudSync(false)}
-                isSyncingCloud={isSyncingCloud}
-                lastCloudSyncDate={lastCloudSyncDate || undefined}
-                onOpenDesktopView={() => setForceDesktopCampaignView(true)}
-              />
-            ) : (
-              <Suspense fallback={<LazyFallback />}>
-                <CampaignConsolidationDashboard
-                  campaigns={campaigns}
-                  activeCampaignId={activeCampaignIdState}
-                  sessions={sessions.filter(s => !s.deleted)}
-                  onUpdateCampaigns={handleUpdateCampaigns}
-                  onSelectCampaign={handleSelectCampaign}
-                  onStartTargetedRecount={handleStartTargetedRecount}
-                  onStartProviderCount={handleStartProviderCount}
-                  showToast={showToast}
-                  onUpdateSessions={setSessions}
-                  onNavigateToSessionList={() => setViewState('LIST')}
-                  onSwitchToTerminal={handleSwitchToTerminal}
-                />
-              </Suspense>
-            )}
-          </ScopedErrorBoundary>
+        {!(isMobile && viewState === 'COUNTING' && currentSession) && (
+          <StockCountHeader
+            viewState={viewState}
+            setViewState={setViewState}
+            resultsScope={resultsScope}
+            currentSession={currentSession}
+            sessions={sessions.filter(s => !s.deleted)}
+            setActiveSessionId={setActiveSessionId}
+            isSyncingCloud={isSyncingCloud}
+            lastCloudSyncDate={lastCloudSyncDate}
+            erpSnapshotCount={erpSnapshotCount}
+            isBlind={isBlind}
+            handleCloudSync={handleCloudSync}
+            setIsErpUploadModalOpen={setIsErpUploadModalOpen}
+            handleSwitchToTerminal={handleSwitchToTerminal}
+            onClose={onClose}
+            navigate={navigate}
+            showDesktopAuditSplit={showDesktopAuditSplit}
+            onToggleDesktopAuditSplit={() => setShowDesktopAuditSplit(prev => !prev)}
+          />
         )}
 
         {/* ======================================================== */}
@@ -1088,57 +1107,49 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         {/* ======================================================== */}
         {viewState === 'LIST' && (
           <ScopedErrorBoundary moduleName="Lista de Sesiones">
-            <StockCountSessionsListView
-              sessions={sessions.filter(s => !s.deleted)}
-              sheetItems={sheetItems}
-              isSyncingCloud={isSyncingCloud}
-              realProviders={availableRealProviders}
-              erpSnapshotCount={erpSnapshotCount}
-              activeCampaignName={activeCampaign?.nombre}
-              onOpenUploadErp={() => setIsErpUploadModalOpen(true)}
-              onOpenWorkflowGuide={() => setIsWorkflowGuideModalOpen(true)}
-              onCreateSession={handleCreateSession}
-              onOpenSession={handleOpenSession}
-              onDeleteSession={handleDeleteSession}
-              onBackupSessionToCloud={handleBackupSessionToCloud}
-              onCloudSync={handleCloudSync}
-            />
+            <div className={`flex-1 flex flex-col min-h-0 overflow-hidden ${isMobile ? 'pb-14' : ''}`}>
+              <StockCountSessionsListView
+                sessions={sessions.filter(s => !s.deleted)}
+                sheetItems={sheetItems}
+                isSyncingCloud={isSyncingCloud}
+                realProviders={availableRealProviders}
+                erpSnapshotCount={erpSnapshotCount}
+                activeCampaignName={activeCampaign?.nombre}
+                onOpenUploadErp={() => setIsErpUploadModalOpen(true)}
+                onCreateSession={handleCreateSession}
+                onOpenSession={handleOpenSession}
+                onDeleteSession={handleDeleteSession}
+                onBackupSessionToCloud={handleBackupSessionToCloud}
+                onCloudSync={handleCloudSync}
+              />
+            </div>
           </ScopedErrorBoundary>
         )}
 
         {/* ======================================================== */}
-        {/* BODY - VIEW 2: ACTIVE BENTO COUNTING TERMINAL            */}
+        {/* BODY - VIEW 2: ACTIVE COUNTING TERMINAL (MOBILE / DESK)  */}
         {/* ======================================================== */}
         {viewState === 'COUNTING' && (
           currentSession ? (
-            <ScopedErrorBoundary moduleName="Terminal Bento de Conteo">
-              <div className="flex-1 flex min-h-0 overflow-hidden">
-                <BentoCountTerminal
+            <ScopedErrorBoundary moduleName={isMobile ? 'Terminal Móvil de Conteo' : 'Terminal Bento de Conteo'}>
+              {isMobile ? (
+                <MobileStockCountTerminal
                   currentSession={currentSession}
-                  activeLocation={countLocation || currentSession.ubicacion || 'Mueble 1'}
+                  sessions={sessions.filter(s => !s.deleted)}
+                  onSelectSession={(id) => setActiveSessionId(id)}
+                  activeLocation={countLocation || currentSession.ubicacion || currentSession.nombre}
                   onChangeLocation={(newLoc) => setCountLocation(newLoc)}
-                  isLocationLocked={isLocationLocked}
-                  onToggleLocationLock={() => {
-                    const nextLock = !isLocationLocked;
-                    setIsLocationLocked(nextLock);
-                    playBeep('skip');
-                    showToast(nextLock ? 'Ubicación fijada' : 'Ubicación libre', 'info');
-                  }}
                   lastScannedItem={lastScannedItem}
                   onCommitScan={handleCommitBentoScan}
                   onIncrementSku={handleIncrementSkuQuantity}
                   onDecrementSku={handleDecrementSkuQuantity}
-                  onRemoveSkuAllEntries={handleRemoveSkuAllEntries}
-                  onRemoveEntry={handleRemoveEntry}
+                  onSetSkuQuantity={handleSetSkuQuantity}
                   onUndoLastEntry={handleUndoLastEntry}
                   groupedSkuEntries={groupedSkuEntries}
                   pendingItems={pendingItems}
                   theoreticalItemsMap={theoreticalItemsMap}
                   masterCatalogIndex={masterCatalogIndex}
-                  onOpenLiveCamera={() => setIsCameraScannerOpen(true)}
-                  onGoToReconciliation={() => setViewState('RECONCILIATION')}
                   showToast={showToast}
-                  campaignSkuStats={campaignSkuStats}
                   yearsList={yearsList}
                   expiryPromptSku={expiryPromptSku}
                   setExpiryPromptSku={setExpiryPromptSku}
@@ -1147,18 +1158,69 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
                   tempYyyy={tempYyyy}
                   setTempYyyy={setTempYyyy}
                   onBackToSessions={() => setViewState('LIST')}
-                  onBackToCampaign={activeCampaign ? () => setViewState('CAMPAIGN') : undefined}
-                  onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
+                  onGoToReconciliation={() => {
+                    setResultsScope('SESSION');
+                    setViewState('RESULTS');
+                  }}
                 />
-                {!isMobile && !isBlind && showDesktopAuditSplit && (
-                  <LiveAuditSplitPanel
-                    reconciliation={reconciliation}
-                    metrics={metrics}
-                    onSelectSkuToCount={(sku) => handleCommitBentoScan(sku, 1)}
-                    onOpenFullReconciliation={() => setViewState('RECONCILIATION')}
+              ) : (
+                <div className="flex-1 flex min-h-0 overflow-hidden">
+                  <BentoCountTerminal
+                    currentSession={currentSession}
+                    activeLocation={countLocation || currentSession.ubicacion || 'Mueble 1'}
+                    onChangeLocation={(newLoc) => setCountLocation(newLoc)}
+                    isLocationLocked={isLocationLocked}
+                    onToggleLocationLock={() => {
+                      const nextLock = !isLocationLocked;
+                      setIsLocationLocked(nextLock);
+                      playBeep('skip');
+                      showToast(nextLock ? 'Ubicación fijada' : 'Ubicación libre', 'info');
+                    }}
+                    lastScannedItem={lastScannedItem}
+                    onCommitScan={handleCommitBentoScan}
+                    onIncrementSku={handleIncrementSkuQuantity}
+                    onDecrementSku={handleDecrementSkuQuantity}
+                    onRemoveSkuAllEntries={handleRemoveSkuAllEntries}
+                    onRemoveEntry={handleRemoveEntry}
+                    onUndoLastEntry={handleUndoLastEntry}
+                    groupedSkuEntries={groupedSkuEntries}
+                    pendingItems={pendingItems}
+                    theoreticalItemsMap={theoreticalItemsMap}
+                    masterCatalogIndex={masterCatalogIndex}
+                    onOpenLiveCamera={() => setIsCameraScannerOpen(true)}
+                    onGoToReconciliation={() => {
+                      setResultsScope('SESSION');
+                      setViewState('RESULTS');
+                    }}
+                    showToast={showToast}
+                    campaignSkuStats={campaignSkuStats}
+                    yearsList={yearsList}
+                    expiryPromptSku={expiryPromptSku}
+                    setExpiryPromptSku={setExpiryPromptSku}
+                    tempMm={tempMm}
+                    setTempMm={setTempMm}
+                    tempYyyy={tempYyyy}
+                    setTempYyyy={setTempYyyy}
+                    onBackToSessions={() => setViewState('LIST')}
+                    onBackToCampaign={activeCampaign ? () => {
+                      setResultsScope('CAMPAIGN');
+                      setViewState('RESULTS');
+                    } : undefined}
+                    onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
                   />
-                )}
-              </div>
+                  {!isBlind && showDesktopAuditSplit && (
+                    <LiveAuditSplitPanel
+                      reconciliation={reconciliation}
+                      metrics={metrics}
+                      onSelectSkuToCount={(sku) => handleCommitBentoScan(sku, 1)}
+                      onOpenFullReconciliation={() => {
+                        setResultsScope('SESSION');
+                        setViewState('RESULTS');
+                      }}
+                    />
+                  )}
+                </div>
+              )}
             </ScopedErrorBoundary>
           ) : (
             /* Friendly Empty State / Quick Starter if no session is active */
@@ -1205,36 +1267,158 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
 
 
         {/* ======================================================== */}
-        {/* BODY - VIEW 3: RECONCILIATION & SHEET SYNCHRONIZATION    */}
+        {/* BODY - VIEW 3: UNIFIED RESULTS (THIS FURNITURE / STORE)  */}
         {/* ======================================================== */}
-        {viewState === 'RECONCILIATION' && currentSession && (
-          <ScopedErrorBoundary moduleName="Cuadratura y Conciliación">
-            <StockCountReconciliationView
-              currentSession={currentSession}
-              reconciliation={reconciliation}
-              filteredReconciliation={filteredReconciliation}
-              reconciliationProviders={reconciliationProviders}
-              reconciliationFilter={reconciliationFilter}
-              setReconciliationFilter={setReconciliationFilter}
-              selectedProviderFilter={selectedProviderFilter}
-              setSelectedProviderFilter={setSelectedProviderFilter}
-              metrics={metrics}
-              isSummaryCopied={isSummaryCopied}
-              isSyncingToSheet={isSyncingToSheet}
-              handleUpdateAdjustment={handleUpdateAdjustment}
-              handleCopyReconciliationSummary={handleCopyReconciliationSummary}
-              handleShareReconciliationWhatsApp={handleShareReconciliationWhatsApp}
-              handleCopyDiscrepanciesReport={handleCopyDiscrepanciesReport}
-              handlePrintSupplierTicket={handlePrintSupplierTicket}
-              handleExportExcel={handleExportExcel}
-              handleSyncToVencimientos={handleSyncToVencimientos}
-              handleSyncToAuditSheet={handleSyncToAuditSheet}
-            />
-          </ScopedErrorBoundary>
+        {viewState === 'RESULTS' && (
+          <div className={`flex-1 flex flex-col min-h-0 overflow-hidden ${isMobile ? 'pb-14' : ''}`}>
+            {/* Unified Scope Switcher: Este Mueble vs Tienda Completa */}
+            <div className="px-3 sm:px-6 py-2 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <div className="inline-flex items-center p-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!currentSession) {
+                      const activeList = sessions.filter(s => !s.deleted);
+                      if (activeList.length > 0) {
+                        setActiveSessionId(activeList[0].id);
+                      }
+                    }
+                    setResultsScope('SESSION');
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    resultsScope === 'SESSION'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Este Mueble</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForceDesktopCampaignView(false);
+                    setResultsScope('CAMPAIGN');
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    resultsScope === 'CAMPAIGN'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  <span>Tienda Completa</span>
+                </button>
+              </div>
+
+              {resultsScope === 'SESSION' && sessions.filter(s => !s.deleted).length > 1 && (
+                <select
+                  value={currentSession?.id || ''}
+                  onChange={(e) => {
+                    if (e.target.value) setActiveSessionId(e.target.value);
+                  }}
+                  aria-label="Seleccionar mueble para cuadratura"
+                  className="max-w-[180px] sm:max-w-[240px] h-9 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-pointer truncate"
+                >
+                  {sessions.filter(s => !s.deleted).map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.nombre}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {resultsScope === 'SESSION' ? (
+              currentSession ? (
+                <ScopedErrorBoundary moduleName="Cuadratura y Conciliación">
+                  <StockCountReconciliationView
+                    currentSession={currentSession}
+                    reconciliation={reconciliation}
+                    filteredReconciliation={filteredReconciliation}
+                    reconciliationProviders={reconciliationProviders}
+                    reconciliationFilter={reconciliationFilter}
+                    setReconciliationFilter={setReconciliationFilter}
+                    selectedProviderFilter={selectedProviderFilter}
+                    setSelectedProviderFilter={setSelectedProviderFilter}
+                    metrics={metrics}
+                    isSummaryCopied={isSummaryCopied}
+                    isSyncingToSheet={isSyncingToSheet}
+                    handleUpdateAdjustment={handleUpdateAdjustment}
+                    handleCopyReconciliationSummary={handleCopyReconciliationSummary}
+                    handleShareReconciliationWhatsApp={handleShareReconciliationWhatsApp}
+                    handleCopyDiscrepanciesReport={handleCopyDiscrepanciesReport}
+                    handlePrintSupplierTicket={handlePrintSupplierTicket}
+                    handleExportExcel={handleExportExcel}
+                    handleSyncToVencimientos={handleSyncToVencimientos}
+                    handleSyncToAuditSheet={handleSyncToAuditSheet}
+                  />
+                </ScopedErrorBoundary>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-slate-50 dark:bg-slate-900">
+                  <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 flex items-center justify-center mb-3">
+                    <Layers className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1">
+                    Sin mueble seleccionado
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mb-4">
+                    Crea o elige un mueble en la pestaña Muebles para auditar sus lecturas físicas.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setViewState('LIST')}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Ir a Muebles
+                  </button>
+                </div>
+              )
+            ) : (
+              <ScopedErrorBoundary moduleName="Consolidación de Campaña">
+                {isMobile && !forceDesktopCampaignView ? (
+                  <MobileErpSnapshotView
+                    campaigns={campaigns}
+                    activeCampaignId={activeCampaignIdState}
+                    sessions={sessions.filter(s => !s.deleted)}
+                    onUpdateCampaigns={handleUpdateCampaigns}
+                    onSelectCampaign={handleSelectCampaign}
+                    onSwitchToTerminal={handleSwitchToTerminal}
+                    showToast={showToast}
+                    onSyncCloud={() => handleCloudSync(false)}
+                    isSyncingCloud={isSyncingCloud}
+                    lastCloudSyncDate={lastCloudSyncDate || undefined}
+                    onOpenDesktopView={() => setForceDesktopCampaignView(true)}
+                    onOpenErpUpload={() => setIsErpUploadModalOpen(true)}
+                  />
+                ) : (
+                  <Suspense fallback={<LazyFallback />}>
+                    <CampaignConsolidationDashboard
+                      campaigns={campaigns}
+                      activeCampaignId={activeCampaignIdState}
+                      sessions={sessions.filter(s => !s.deleted)}
+                      onUpdateCampaigns={handleUpdateCampaigns}
+                      onSelectCampaign={handleSelectCampaign}
+                      onStartTargetedRecount={handleStartTargetedRecount}
+                      onStartProviderCount={handleStartProviderCount}
+                      showToast={showToast}
+                      onNavigateToSessionList={() => setViewState('LIST')}
+                      onSwitchToTerminal={handleSwitchToTerminal}
+                      isSyncingCloud={isSyncingCloud}
+                      lastCloudSyncDate={lastCloudSyncDate}
+                      onCloudSync={() => handleCloudSync(false)}
+                      onAutoSyncCloud={handleAutoSyncCampaignsToCloud}
+                      onOpenErpUpload={() => setIsErpUploadModalOpen(true)}
+                    />
+                  </Suspense>
+                )}
+              </ScopedErrorBoundary>
+            )}
+          </div>
         )}
 
-        {/* Mobile Camera Barcode Scanner Modal for PDA / Cellphones */}
-        {currentSession && (
+        {/* Camera Barcode Scanner Modal for Desktop / Tablet (mobile uses inline camera in MobileStockCountTerminal) */}
+        {!isMobile && currentSession && (
           <MobileCameraBarcodeScanner
             isOpen={isCameraScannerOpen}
             onClose={() => setIsCameraScannerOpen(false)}
@@ -1244,70 +1428,53 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
           />
         )}
 
-        {/* Persistent Mobile Bottom Navigation Bar */}
-        {isMobile && (
-          <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 flex items-center justify-around py-1.5 px-2 shadow-lg">
-            {/* Foto ERP */}
+        {/* Persistent 3-Tab Mobile Bottom Bar (Hidden during active COUNTING so scanner takes 100dvh) */}
+        {isMobile && viewState !== 'COUNTING' && (
+          <nav
+            aria-label="Navegación móvil de conteo"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around px-2"
+          >
             <button
               type="button"
-              onClick={() => {
-                setForceDesktopCampaignView(false);
-                setViewState('CAMPAIGN');
-              }}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl transition-all cursor-pointer ${
-                viewState === 'CAMPAIGN'
-                  ? 'text-blue-600 dark:text-blue-400 font-black'
-                  : 'text-slate-500 dark:text-slate-400 font-medium'
-              }`}
+              onClick={() => handleSwitchToTerminal()}
+              className="flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer text-slate-500 dark:text-slate-400 font-medium"
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span className="text-[10px]">Foto ERP</span>
+              <Zap className="w-4 h-4" />
+              <span className="text-[11px] tabular-nums">
+                Conteo {currentSession ? `(${currentSession.conteos.length})` : ''}
+              </span>
             </button>
 
-            {/* Muebles */}
             <button
               type="button"
               onClick={() => setViewState('LIST')}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl transition-all cursor-pointer ${
+              className={`flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
                 viewState === 'LIST'
-                  ? 'text-blue-600 dark:text-blue-400 font-black'
+                  ? 'text-blue-600 dark:text-blue-400 font-bold'
                   : 'text-slate-500 dark:text-slate-400 font-medium'
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span className="text-[10px]">Muebles ({sessions.filter(s => !s.deleted).length})</span>
+              <span className="text-[11px] tabular-nums">
+                Muebles ({sessions.filter(s => !s.deleted).length})
+              </span>
             </button>
 
-            {/* Pistola Conteo */}
-            <button
-              type="button"
-              onClick={() => handleSwitchToTerminal()}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl transition-all cursor-pointer ${
-                viewState === 'COUNTING'
-                  ? 'text-amber-500 font-black'
-                  : 'text-slate-500 dark:text-slate-400 font-medium'
-              }`}
-            >
-              <Zap className={`w-4 h-4 ${viewState === 'COUNTING' ? 'fill-amber-500 text-amber-500' : ''}`} />
-              <span className="text-[10px]">Pistola {currentSession ? `(${currentSession.conteos.length})` : ''}</span>
-            </button>
-
-            {/* Cuadratura */}
-            {currentSession && (
+            {!(isBlind && currentSession?.estado !== 'COMPLETED') && (
               <button
                 type="button"
-                onClick={() => setViewState('RECONCILIATION')}
-                className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl transition-all cursor-pointer ${
-                  viewState === 'RECONCILIATION'
-                    ? 'text-emerald-600 dark:text-emerald-400 font-black'
+                onClick={() => setViewState('RESULTS')}
+                className={`flex-1 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer ${
+                  viewState === 'RESULTS'
+                    ? 'text-blue-600 dark:text-blue-400 font-bold'
                     : 'text-slate-500 dark:text-slate-400 font-medium'
                 }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span className="text-[10px]">Cuadratura</span>
+                <BarChart3 className="w-4 h-4" />
+                <span className="text-[11px]">Resultados</span>
               </button>
             )}
-          </div>
+          </nav>
         )}
 
         {/*
@@ -1354,14 +1521,6 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
           onSelectCampaign={handleSelectCampaign}
           onAutoSyncCloud={handleAutoSyncCampaignsToCloud}
           showToast={showToast}
-        />
-
-        {/* Guided Workflow Help Modal */}
-        <StockCountWorkflowGuideModal
-          isOpen={isWorkflowGuideModalOpen}
-          onClose={() => setIsWorkflowGuideModalOpen(false)}
-          onOpenUploadErp={() => setIsErpUploadModalOpen(true)}
-          onOpenNewSession={() => setViewState('LIST')}
         />
       </div>
   );

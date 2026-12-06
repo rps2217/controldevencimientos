@@ -35,30 +35,30 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
   return (
 <div className="px-3 sm:px-6 py-3 sm:py-4 bg-white/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 shrink-0 backdrop-blur-xs">
   
-  {/* Storage & Separation Notice */}
-  <div className="mb-3 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-    <div className="flex items-center gap-2">
-      <Database className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-      <span>
-        <strong className="text-slate-700 dark:text-slate-200">Destino de Guardado:</strong> Pestaña <code className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-bold">_AUDITORIA_INVENTARIO</code> y Nube. La pestaña <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[11px]">VENCIMIENTOS</code> permanece aislada para fechas de vencimiento.
+  {/* Concise Audit Sheet Destination Note */}
+  <div className="mb-3 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+    <div className="flex items-center gap-1.5 min-w-0 truncate">
+      <Database className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+      <span className="truncate">
+        Respaldo en <code className="font-mono font-semibold text-slate-700 dark:text-slate-200">_AUDITORIA_INVENTARIO</code> (sin modificar <code className="font-mono">VENCIMIENTOS</code>)
       </span>
     </div>
     {lastCloudSyncDate && (
-      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 shrink-0">
-        <Cloud className="w-3.5 h-3.5" /> Sincronizado ({lastCloudSyncDate})
+      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 shrink-0 tabular-nums">
+        <Cloud className="w-3.5 h-3.5" /> {lastCloudSyncDate}
       </span>
     )}
   </div>
 
   {/* Progress Bar */}
   <div className="mb-4">
-    <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+    <div className="flex items-center justify-between text-xs font-bold mb-1.5 tabular-nums">
       <span className="text-slate-700 dark:text-slate-200 flex items-center gap-2">
         <ShieldCheck className="w-4 h-4 text-blue-600" />
-        <span>Cobertura Global de Auditoría de la Farmacia</span>
+        <span>Cobertura Global</span>
       </span>
       <span className="text-blue-600 dark:text-blue-400 text-sm font-extrabold">
-        {matrix.porcentajeCobertura}% Auditado ({matrix.totalSkusTeoricos - matrix.nuncaPistoleadosCount} de {matrix.totalSkusTeoricos} SKUs)
+        {matrix.porcentajeCobertura}% ({formatLocaleNumber(matrix.totalSkusTeoricos - matrix.nuncaPistoleadosCount)}/{formatLocaleNumber(matrix.totalSkusTeoricos)} SKUs)
       </span>
     </div>
     <div className="w-full h-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex">
@@ -115,14 +115,14 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
               className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center gap-2.5 shrink-0 shadow-2xs hover:border-blue-500 transition-all cursor-pointer group"
               title={`${s.nombre} - ${unids} unidades - Clic para abrir`}
             >
-              <div className={`w-2 h-2 rounded-full shrink-0 ${isCompleted ? 'bg-emerald-500' : 'bg-blue-500 animate-pulse'}`} />
+              <div className={`w-2 h-2 rounded-full shrink-0 ${isCompleted ? 'bg-emerald-500' : 'bg-blue-500'}`} />
               <div className="flex flex-col min-w-0">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 truncate max-w-[150px]">
                   {s.nombre}
                 </span>
-                <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                <div className="flex items-center gap-2 text-[10px] text-slate-400 tabular-nums">
                   <span className="font-semibold text-slate-600 dark:text-slate-300">{formatLocaleNumber(unids)} unids</span>
-                  <span>•</span>
+                  <span>·</span>
                   <span className="truncate max-w-[90px]">{deviceLabel}</span>
                 </div>
               </div>
@@ -153,7 +153,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
           Cerrados
         </span>
       </div>
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 tabular-nums">
         <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
           {formatLocaleNumber(matrix.cuadradosCount)}
         </span>
@@ -181,7 +181,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
           2da Pasada
         </span>
       </div>
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 tabular-nums">
         <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
           {formatLocaleNumber(matrix.discrepanciasCount)}
         </span>
@@ -209,7 +209,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
           Pendientes
         </span>
       </div>
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 tabular-nums">
         <span className="text-2xl font-black text-rose-600 dark:text-rose-400">
           {formatLocaleNumber(matrix.nuncaPistoleadosCount)}
         </span>
@@ -237,7 +237,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
           Sobrantes
         </span>
       </div>
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 tabular-nums">
         <span className="text-2xl font-black text-blue-600 dark:text-blue-400">
           {formatLocaleNumber(matrix.hallazgosCount)}
         </span>

@@ -88,7 +88,7 @@ export function useInventoryData({
     // catch: alli decide si los datos ya renderizados pertenecen a la vista actual o son
     // residuo de la anterior (ver el guard de conservacion de cache en modo demo/offline).
     const expectedTargetSheet =
-      (currentView === 'main' || currentView === 'analytics') ? (currentConfig.main || 'Vencimientos_Inventario') :
+      (currentView === 'main' || currentView === 'analytics' || currentView === 'conteo') ? (currentConfig.main || 'Vencimientos_Inventario') :
       currentView === 'events' ? (currentConfig.events || 'FRC') :
       currentView === 'products' ? (currentConfig.products || 'Catalogo_Productos') :
       currentView === 'policies' ? (currentConfig.policies || 'Politicas_Canje') :
@@ -235,7 +235,7 @@ export function useInventoryData({
       
       // Determinar hoja objetivo para la vista activa
       let targetSheetTitle = '';
-      if (currentView === 'main' || currentView === 'analytics') targetSheetTitle = currentConfig.main || allSheets[0];
+      if (currentView === 'main' || currentView === 'analytics' || currentView === 'conteo') targetSheetTitle = currentConfig.main || allSheets[0];
       else if (currentView === 'events') targetSheetTitle = currentConfig.events || eventsSheetTitle || '';
       else if (currentView === 'products') targetSheetTitle = currentConfig.products || '';
       else if (currentView === 'policies') targetSheetTitle = currentConfig.policies || '';

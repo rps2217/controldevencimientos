@@ -368,10 +368,10 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                   type="button"
                   onClick={onBackToCampaign}
                   className="px-2.5 py-1.5 bg-slate-900/90 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border border-slate-700"
-                  title="Ir a consolidación general de tienda"
+                  title="Volver a consolidación de Campaña en tienda"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Tienda</span>
+                  <span className="hidden sm:inline">Campaña</span>
                 </button>
               )}
               <button

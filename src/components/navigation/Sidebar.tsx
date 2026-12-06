@@ -15,13 +15,14 @@ interface SidebarItemProps {
   onClick: () => void;
   collapsed?: boolean;
   badge?: string;
+  title?: string;
 }
 
-const SidebarItem: React.FC<SidebarItemProps> = ({ icon, label, active, onClick, collapsed, badge }) => {
+const SidebarItem: React.FC<SidebarItemProps> = ({ icon, label, active, onClick, collapsed, badge, title }) => {
   return (
     <button
       onClick={onClick}
-      title={collapsed ? label : undefined}
+      title={title ?? (collapsed ? label : undefined)}
       className={`w-full flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'} py-2.5 rounded-xl font-semibold text-xs transition-colors cursor-pointer active:scale-95 ${
         active 
           ? 'bg-blue-600 text-white shadow-xs' 
@@ -66,7 +67,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ forceExpanded = false, onNavig
   const isSidebarCollapsed = forceExpanded ? false : rawCollapsed;
   const enabledModules = sheetConfig?.enabledModules ?? {};
   const onOpenConfig = () => { modalsActions.setIsConfigOpen(true); onNavigate?.(); };
-  const onOpenStockCount = () => { modalsActions.setIsStockCountOpen?.(true); onNavigate?.(); };
   // Solo se ofrece el conteo físico si la hoja puede contar (SKU + cantidad).
   const canCount = tableCapabilities?.has('conteo') ?? false;
 
@@ -139,10 +139,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ forceExpanded = false, onNavig
               <SidebarItem 
                 icon={<Barcode className="w-5 h-5" />} 
                 label="Conteo de Stock" 
-                active={false} 
-                onClick={onOpenStockCount}
+                title="Módulo de conteo masivo de existencias físicas"
+                active={activeView === 'conteo'} 
+                onClick={() => navigate('conteo')}
                 collapsed={isSidebarCollapsed}
-                badge="Físico"
               />
             )}
             {isModuleEnabled('recepBultos', enabledModules) && (

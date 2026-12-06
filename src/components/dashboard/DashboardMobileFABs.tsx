@@ -13,7 +13,7 @@ export const DashboardMobileFABs: React.FC = () => {
   const onOpenNewItem = () => handleOpenModal();
   const canCount = tableCapabilities?.has('conteo') ?? false;
 
-  if (isZenMode || activeView === 'schema' || activeView === 'analytics' || !activeSheet) {
+  if (isZenMode || activeView === 'schema' || activeView === 'analytics' || activeView === 'conteo' || !activeSheet) {
     return null;
   }
 

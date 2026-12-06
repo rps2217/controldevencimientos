@@ -49,7 +49,7 @@ export const DashboardTopNav: React.FC = () => {
   const isModalOpen = dashboard.isModalOpen ?? false;
   const handleOpenModal = dashboard.handleOpenModal;
   const onOpenViewConfig = () => rightDrawer.setIsRightDrawerOpen(true);
-  const onOpenStockCount = () => modalsActions.setIsStockCountOpen?.(true);
+  const onOpenStockCount = () => dashboard.setActiveView?.('conteo');
 
   const canCount = dashboard.tableCapabilities?.has('conteo') ?? false;
   const canExpire = dashboard.tableCapabilities?.has('vencimiento') ?? false;

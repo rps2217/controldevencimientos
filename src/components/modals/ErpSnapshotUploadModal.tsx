@@ -171,11 +171,8 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
               <UploadCloud className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Cargar Archivo ERP / Foto de Stock
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-extrabold border border-blue-200 dark:border-blue-800">
-                  Paso 0
-                </span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Alimenta el stock teórico para comparar con los conteos físicos de cada mueble.
@@ -352,16 +349,39 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
             </div>
           )}
 
-          {/* Quick Guidance Pill */}
+          {/* Quick Guidance Note */}
           <div className="mt-4 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-slate-800 dark:text-slate-100">Detección Semántica Inteligente:</strong>
+              <strong className="text-slate-800 dark:text-slate-100">Detección Automática de Columnas:</strong>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                El sistema detecta automáticamente columnas como <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">SKU</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Descripción</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Proveedor</code> y <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Stock Teórico</code> sin importar el orden o nombres de encabezados.
+                Detecta <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">SKU</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Descripción</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Proveedor</code> y <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Stock Teórico</code> sin importar su orden.
               </p>
             </div>
           </div>
+
+          {/* Snapshot History in current campaign */}
+          {activeCampaign && activeCampaign.historialSnapshots.length > 0 && (
+            <div className="mt-4 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+              <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+                Historial de cargas en "{activeCampaign.nombre}"
+              </p>
+              <div className="divide-y divide-slate-200/70 dark:divide-slate-800 max-h-28 overflow-y-auto text-xs tabular-nums">
+                {activeCampaign.historialSnapshots.map(snap => (
+                  <div key={snap.id} className="py-1.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{snap.nombreArchivo}</span>
+                      <span className="text-[10px] text-slate-400">{new Date(snap.fechaCarga).toLocaleString('es-CL')}</span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="font-mono font-bold text-blue-600 dark:text-blue-400 block">{formatLocaleNumber(snap.totalSkus)} SKUs</span>
+                      <span className="text-[10px] text-slate-400 font-mono">{formatLocaleNumber(snap.totalStockTeorico)} u.</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

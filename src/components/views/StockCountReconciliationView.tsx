@@ -92,80 +92,76 @@ export const StockCountReconciliationView: React.FC<StockCountReconciliationView
   return (
 <div className="flex-1 overflow-hidden flex flex-col p-3 sm:p-6">
   
-  {/* KPI Cards Row */}
-  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mb-3 shrink-0">
-    <div className="p-3.5 bg-blue-50 dark:bg-blue-950/40 rounded-xl border border-blue-200 dark:border-blue-900">
-      <span className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300 block">Total Físico</span>
-      <span className="text-xl font-extrabold text-blue-900 dark:text-blue-100 mt-1 block">
+  {/* KPI Cards Row (Neutral 1px surfaces + tabular-nums) */}
+  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3 shrink-0 tabular-nums">
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Total Físico</span>
+      <span className="text-lg font-bold text-blue-600 dark:text-blue-400 font-mono mt-0.5 block">
         {formatLocaleNumber(metrics.totalContado)}
       </span>
-      <span className="text-[10px] text-blue-600 dark:text-blue-400 mt-0.5 block">Unidades contadas</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">Unidades contadas</span>
     </div>
 
-    <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
-      <span className="text-[10px] font-bold uppercase text-slate-500 block">Total Teórico</span>
-      <span className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-1 block">
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Total Teórico</span>
+      <span className="text-lg font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5 block">
         {formatLocaleNumber(metrics.totalTeorico)}
       </span>
-      <span className="text-[10px] text-slate-400 mt-0.5 block">Según hoja</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">Según catálogo</span>
     </div>
 
-    <div className={`p-3.5 rounded-xl border ${
-      metrics.diferenciaNeta === 0
-        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
-        : metrics.diferenciaNeta > 0
-          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300'
-          : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300'
-    }`}>
-      <span className="text-[10px] font-bold uppercase block">Diferencia Neta</span>
-      <span className="text-xl font-extrabold mt-1 block">
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Diferencia Neta</span>
+      <span className={`text-lg font-bold font-mono mt-0.5 block ${
+        metrics.diferenciaNeta === 0
+          ? 'text-emerald-600 dark:text-emerald-400'
+          : metrics.diferenciaNeta > 0
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-rose-600 dark:text-rose-400'
+      }`}>
         {metrics.diferenciaNeta > 0 ? `+${formatLocaleNumber(metrics.diferenciaNeta)}` : formatLocaleNumber(metrics.diferenciaNeta)}
       </span>
-      <span className="text-[10px] mt-0.5 block">Físico - Teórico</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">Físico − Teórico</span>
     </div>
 
-    <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-900">
-      <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300 block">Cuadrados</span>
-      <span className="text-xl font-extrabold text-emerald-900 dark:text-emerald-100 mt-1 block">
-        {metrics.cuadrados}
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Cuadrados</span>
+      <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
+        {formatLocaleNumber(metrics.cuadrados)}
       </span>
-      <span className="text-[10px] text-emerald-600 mt-0.5 block">Exactitud 100%</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">SKUs exactos</span>
     </div>
 
-    <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900">
-      <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300 block">Faltantes</span>
-      <span className="text-xl font-extrabold text-rose-900 dark:text-rose-100 mt-1 block">
-        {metrics.faltantes}
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Faltantes</span>
+      <span className="text-lg font-bold text-rose-600 dark:text-rose-400 font-mono mt-0.5 block">
+        {formatLocaleNumber(metrics.faltantes)}
       </span>
-      <span className="text-[10px] text-rose-600 mt-0.5 block">Menor a teórico</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">Menor a teórico</span>
     </div>
 
-    <div className="p-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900">
-      <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300 block">Sobrantes</span>
-      <span className="text-xl font-extrabold text-amber-900 dark:text-amber-100 mt-1 block">
-        {metrics.sobrantes + metrics.noCatalogados}
+    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">Sobrantes</span>
+      <span className="text-lg font-bold text-amber-600 dark:text-amber-400 font-mono mt-0.5 block">
+        {formatLocaleNumber(metrics.sobrantes + metrics.noCatalogados)}
       </span>
-      <span className="text-[10px] text-amber-600 mt-0.5 block">Mayor a teórico</span>
+      <span className="text-[10px] text-slate-400 mt-0.5 block">Mayor a teórico</span>
     </div>
   </div>
 
-  {/* Formula Helper Banner & Quick Sales Paste */}
+  {/* Formula Helper Strip & Quick Sales Paste */}
   {currentSession.modo !== 'BLIND' && (
-    <div className="mb-3 px-3.5 py-2 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-900/50 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs shadow-2xs">
-      <div className="flex items-center gap-2 text-blue-900 dark:text-blue-200">
-        <span className="text-sm select-none">📐</span>
-        <div>
-          <span className="font-bold">Fórmula Operativa: </span>
-          <span className="font-semibold">Teórico Base + Ajuste Flujo = Teórico Ajustado</span>
-          <span className="text-[11px] text-blue-700/80 dark:text-blue-300/80 ml-1.5 hidden sm:inline">
-            (Ventas descuentan con <code className="font-mono font-bold bg-blue-100 dark:bg-blue-900/60 px-1 py-0.2 rounded text-rose-600 dark:text-rose-400">-N</code>; recepciones suman con <code className="font-mono font-bold bg-blue-100 dark:bg-blue-900/60 px-1 py-0.2 rounded text-emerald-600 dark:text-emerald-400">+N</code>)
-          </span>
-        </div>
+    <div className="mb-3 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+      <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+        <span className="font-semibold text-slate-800 dark:text-slate-200">Ajuste de flujo:</span>
+        <span>
+          Ventas descuentan con <code className="font-mono font-semibold text-rose-600 dark:text-rose-400">-N</code>; recepciones suman con <code className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">+N</code>
+        </span>
       </div>
       <button
         type="button"
         onClick={() => setIsBulkSalesOpen(true)}
-        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer active:scale-95"
+        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
         title="Pegar reporte de ventas del turno para descontar automáticamente del teórico"
       >
         <ReceiptText className="w-3.5 h-3.5" />
@@ -348,7 +344,7 @@ export const StockCountReconciliationView: React.FC<StockCountReconciliationView
   {/* Reconciliation View: Mobile Cards (< md) vs Virtualized Table (>= md) */}
   
   {/* Mobile Card List (< md) */}
-  <div className="flex-1 overflow-y-auto flex flex-col gap-2.5 md:hidden pb-12">
+  <div className="flex-1 overflow-y-auto flex flex-col gap-2.5 md:hidden pb-4">
     {filteredReconciliation.length === 0 ? (
       <div className="p-8 text-center text-slate-400">
         <CheckCircle2 className="w-10 h-10 mx-auto mb-2 opacity-30 text-emerald-500" />

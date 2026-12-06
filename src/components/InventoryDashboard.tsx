@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { saveCloudConfig, saveScriptPropertiesConfig } from '../lib/sheets';
 import { InventoryItem, SheetConfig, EventCategory, VIEW_KEYS } from '../types';
 import { useItemFormManager } from '../hooks/useItemFormManager';
@@ -75,8 +76,16 @@ export const InventoryDashboard: React.FC = () => {
   const [pageSize] = useState<number | 'all'>(100);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  const [activeView, setActiveView] = useState<string>('main');
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  const [activeView, setActiveView] = useState<string>(() => (location.pathname === '/conteo' ? 'conteo' : 'main'));
   const [isInlineEditMode, setIsInlineEditMode] = useState(false);
+
+  useEffect(() => {
+    if (activeView !== 'conteo' && location.pathname === '/conteo') {
+      routerNavigate('/', { replace: true });
+    }
+  }, [activeView, location.pathname, routerNavigate]);
 
   // Search, Selection and Scoped Module States via useModuleViewState Hook
   const {
@@ -1261,27 +1270,27 @@ export const InventoryDashboard: React.FC = () => {
       <div className="flex-1 flex flex-col overflow-hidden relative">
         
         {/* FLOATING ZEN FOCUS OVERLAY CONTROLS */}
-        <ZenModeOverlay />
+        {activeView !== 'conteo' && <ZenModeOverlay />}
 
-        {/* MACRO SEARCH NAV (Always top, sticky) */}
-        {!isZenMode && (
+        {/* MACRO SEARCH NAV (Always top, sticky — hidden in full-screen Stock Count section) */}
+        {!isZenMode && activeView !== 'conteo' && (
           <DashboardTopNav />
         )}
 
         {/* CONTEXTUAL PAGE HEADER (Unified Command & Slices Toolbar — Desktop + Mobile Parity) */}
-        {!isZenMode && (
+        {!isZenMode && activeView !== 'conteo' && (
           <div className="flex flex-col shrink-0">
             <DashboardPageHeader />
           </div>
         )}
 
         {/* SHIFT MISSIONS PANEL (Collapsible on demand via PageHeader / Tools) */}
-        {!isZenMode && isShiftMissionsOpen && (activeView === 'main' || activeView === 'events' || tableCapabilities.has('vencimiento') || tableCapabilities.has('incidencia')) && (
+        {!isZenMode && activeView !== 'conteo' && isShiftMissionsOpen && (activeView === 'main' || activeView === 'events' || tableCapabilities.has('vencimiento') || tableCapabilities.has('incidencia')) && (
           <ShiftMissionsBar />
         )}
 
         {/* ORTHOGONAL FILTERS PANEL (Collapsible — Desktop + Mobile Parity) */}
-        {!isZenMode && (
+        {!isZenMode && activeView !== 'conteo' && (
           <div className="flex flex-col shrink-0">
             <DashboardFilterPanels />
           </div>

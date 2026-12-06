@@ -1,21 +1,18 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Download, RefreshCw, UploadCloud, FileSpreadsheet, Calendar, Layers, Plus, Store, Check, RotateCcw, Zap, Cloud, Database, Loader2, Scan, MoreVertical } from 'lucide-react';
-import { InventoryCampaign, CampaignConsolidationMatrix, CampaignAuditRow, StockCountSession, SheetRecord } from '../../types';
-import { computeCampaignConsolidationMatrix, importPharmacySnapshotToCampaign, markSkuAsClosedInCampaign, reopenSkuInCampaign, setCampaignManualSalesAdjustment, setCampaignBulkSalesAdjustments, exportCampaignReportToExcel, exportDiscrepanciesForRecountSheet, createNewCampaign, saveCampaignsToStorage, buildAuditRowsFromCampaignMatrix } from '../../utils/campaignUtils';
-import { saveStockCountSessionsToStorage, playBeep } from '../../utils/stockCountUtils';
-import { syncCampaignsWithCloud, saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
-import { formatLocaleNumber } from '../../utils/pureCalculations';
+import React, { useState, useMemo } from 'react';
+import { Download, Plus, Store, RotateCcw, Zap, Database, Loader2, Scan, MoreVertical, UploadCloud } from 'lucide-react';
+import { InventoryCampaign, CampaignConsolidationMatrix, CampaignAuditRow, StockCountSession } from '../../types';
+import { computeCampaignConsolidationMatrix, markSkuAsClosedInCampaign, reopenSkuInCampaign, setCampaignManualSalesAdjustment, setCampaignBulkSalesAdjustments, exportCampaignReportToExcel, exportDiscrepanciesForRecountSheet, createNewCampaign, buildAuditRowsFromCampaignMatrix } from '../../utils/campaignUtils';
+import { playBeep } from '../../utils/stockCountUtils';
+import { saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
+import { formatLocaleNumber, getErrorMessage } from '../../utils/pureCalculations';
 import { resolveActiveCampaign, collectAllAuditRows, getAuditProviders, filterAuditRows, computeProviderProgress, getProviderPendingSkus } from '../../utils/campaignAggregation';
-import { parseDelimitedText, detectDelimiter } from '../../utils/universalImporter';
 import { CampaignQuickScanModal } from '../modals/CampaignQuickScanModal';
 import { BulkSalesAdjustmentModal } from '../modals/BulkSalesAdjustmentModal';
 import { CampaignMatrixTable } from '../campaign/CampaignMatrixTable';
 import { CampaignKpiSemaphore } from '../campaign/CampaignKpiSemaphore';
 import { CampaignProviderProgress } from '../campaign/CampaignProviderProgress';
 import { CampaignLocationProgress } from '../campaign/CampaignLocationProgress';
-import { getErrorMessage } from '../../utils/pureCalculations';
 
-import { STORAGE_KEYS } from '../../utils/appStorage';
 interface CampaignConsolidationDashboardProps {
   campaigns: InventoryCampaign[];
   activeCampaignId: string | null;
@@ -27,8 +24,12 @@ interface CampaignConsolidationDashboardProps {
   onStartProviderCount: (proveedor: string, skus: string[]) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'warning' | 'info', title?: string) => void;
   onSwitchToTerminal: (sku?: string) => void;
-  onUpdateSessions?: (sessions: StockCountSession[]) => void;
   onNavigateToSessionList?: () => void;
+  isSyncingCloud: boolean;
+  lastCloudSyncDate: string | null;
+  onCloudSync: () => Promise<void>;
+  onAutoSyncCloud: (campaigns: InventoryCampaign[], activeId: string | null) => Promise<void>;
+  onOpenErpUpload: () => void;
 }
 
 export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashboardProps> = ({
@@ -41,13 +42,14 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
   onStartProviderCount,
   showToast,
   onSwitchToTerminal,
-  onUpdateSessions,
-  onNavigateToSessionList
+  onNavigateToSessionList,
+  isSyncingCloud,
+  lastCloudSyncDate,
+  onCloudSync,
+  onAutoSyncCloud,
+  onOpenErpUpload
 }) => {
-  // Active tab inside Campaign view: 'MATRIX' | 'SNAPSHOT_UPLOAD'
-  const [activeTab, setActiveTab] = useState<'MATRIX' | 'SNAPSHOT_UPLOAD'>('MATRIX');
-  
-  // Status filter for Matrix: 'ALL' | 'CUADRADO' | 'DISCREPANCIA' | 'NUNCA_PISTOLEADO' | 'HALLAZGO'
+  // Status filter for Matrix: 'ALL' | 'VALIDADO_OK' | 'DISCREPANCIA' | 'NUNCA_PISTOLEADO' | 'HALLAZGO'
   const [matrixFilter, setMatrixFilter] = useState<'ALL' | 'VALIDADO_OK' | 'DISCREPANCIA' | 'NUNCA_PISTOLEADO' | 'HALLAZGO'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<string>('ALL');
@@ -63,77 +65,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
   const [isQuickScanModalOpen, setIsQuickScanModalOpen] = useState(false);
   const [isBulkSalesModalOpen, setIsBulkSalesModalOpen] = useState(false);
   const [isToolsDropdownOpen, setIsToolsDropdownOpen] = useState(false);
-
-  // Snapshot upload states
-  const [pastedSnapshotText, setPastedSnapshotText] = useState('');
-  const [isProcessingSnapshot, setIsProcessingSnapshot] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Cloud persistence states
-  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [isSavingToAuditSheet, setIsSavingToAuditSheet] = useState(false);
-  const [lastCloudSyncDate, setLastCloudSyncDate] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.LAST_CAMPAIGN_CLOUD_SYNC);
-    } catch {
-      return null;
-    }
-  });
-
-  // Background Auto-Sync to Google Sheets / Cloud so mobile PDAs get updates instantly.
-  // Va por syncCampaignsWithCloud (load->merge->CAS) y no por saveCampaignsToCloud:
-  // el guardado directo evita la comprobacion de version y puede pisar las lecturas
-  // que otra terminal haya escrito en el intervalo.
-  const autoSyncCampaignsToCloud = async (camps: InventoryCampaign[], actId: string | null) => {
-    try {
-      const res = await syncCampaignsWithCloud({
-        campaigns: camps,
-        activeCampaignId: actId,
-        sessions
-      });
-      if (res && res.success) {
-        onUpdateCampaigns(res.mergedCampaigns);
-        if (onUpdateSessions) onUpdateSessions(res.mergedSessions);
-      }
-      const nowStr = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-      setLastCloudSyncDate(nowStr);
-      try {
-        localStorage.setItem(STORAGE_KEYS.LAST_CAMPAIGN_CLOUD_SYNC, nowStr);
-      } catch {}
-    } catch (err) {
-      console.warn('[Cloud AutoSync] Background sync to Google Sheets error:', err);
-    }
-  };
-
-  // Auto-sync bidirectional on mount to consolidate fresh counts and ERP snapshots from other devices
-  const hasMountedSyncRef = useRef(false);
-  useEffect(() => {
-    if (hasMountedSyncRef.current) return;
-    hasMountedSyncRef.current = true;
-
-    syncCampaignsWithCloud({
-      campaigns,
-      activeCampaignId,
-      sessions
-    }).then(res => {
-      if (res && res.success && res.mergedCampaigns.length > 0) {
-        onUpdateCampaigns(res.mergedCampaigns);
-        if (onUpdateSessions) {
-          onUpdateSessions(res.mergedSessions);
-        }
-        if (res.activeCampaignId) {
-          onSelectCampaign(res.activeCampaignId);
-        }
-        const nowStr = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-        setLastCloudSyncDate(nowStr);
-        try {
-          localStorage.setItem(STORAGE_KEYS.LAST_CAMPAIGN_CLOUD_SYNC, nowStr);
-        } catch {}
-      }
-    }).catch((err) => {
-      console.warn('[Dashboard AutoSync] Initial sync notice:', err);
-    });
-  }, [campaigns, activeCampaignId, sessions, onUpdateCampaigns, onUpdateSessions, onSelectCampaign]);
 
   // Active campaign entity
   const activeCampaign = useMemo(() => {
@@ -178,7 +110,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     const updated = [newCamp, ...campaigns];
     onUpdateCampaigns(updated);
     onSelectCampaign(newCamp.id);
-    autoSyncCampaignsToCloud(updated, newCamp.id);
+    void onAutoSyncCloud(updated, newCamp.id);
     setIsNewCampaignOpen(false);
     setNewCampaignName('');
     setNewCampaignLocal('');
@@ -192,7 +124,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
       const updated = reopenSkuInCampaign(activeCampaign, row.sku);
       const allUpdated = campaigns.map(c => c.id === updated.id ? updated : c);
       onUpdateCampaigns(allUpdated);
-      autoSyncCampaignsToCloud(allUpdated, activeCampaign.id);
+      void onAutoSyncCloud(allUpdated, activeCampaign.id);
       playBeep('skip');
       showToast(`SKU ${row.sku} reabierto para revisión`, 'info');
     } else {
@@ -205,7 +137,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
       );
       const allUpdated = campaigns.map(c => c.id === updated.id ? updated : c);
       onUpdateCampaigns(allUpdated);
-      autoSyncCampaignsToCloud(allUpdated, activeCampaign.id);
+      void onAutoSyncCloud(allUpdated, activeCampaign.id);
       playBeep('success');
       showToast(`SKU ${row.sku} validado y marcado como cerrado`, 'success');
     }
@@ -217,7 +149,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     const updated = setCampaignManualSalesAdjustment(activeCampaign, sku, val);
     const allUpdated = campaigns.map(c => c.id === updated.id ? updated : c);
     onUpdateCampaigns(allUpdated);
-    autoSyncCampaignsToCloud(allUpdated, activeCampaign.id);
+    void onAutoSyncCloud(allUpdated, activeCampaign.id);
   };
 
   // Handle bulk sales adjustment for multiple SKUs from pasted POS/cashier report
@@ -226,7 +158,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     const { updatedCampaign, appliedCount, totalUnits } = setCampaignBulkSalesAdjustments(activeCampaign, adjustments, mode);
     const allUpdated = campaigns.map(c => c.id === updatedCampaign.id ? updatedCampaign : c);
     onUpdateCampaigns(allUpdated);
-    autoSyncCampaignsToCloud(allUpdated, activeCampaign.id);
+    void onAutoSyncCloud(allUpdated, activeCampaign.id);
     playBeep('success');
     showToast(
       `¡Se aplicaron ${appliedCount} ajustes de venta (${formatLocaleNumber(totalUnits)} unidades vendidas en turno)!`,
@@ -235,133 +167,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     );
   };
 
-  // Handle processing pasted snapshot text from ERP Excel/CSV
-  const handleProcessPastedSnapshot = () => {
-    if (!activeCampaign) {
-      showToast('Crea o selecciona una campaña primero', 'warning');
-      return;
-    }
-    if (!pastedSnapshotText.trim()) {
-      showToast('Pega los datos del reporte de stock del ERP primero', 'warning');
-      return;
-    }
 
-    try {
-      setIsProcessingSnapshot(true);
-      const delimiter = detectDelimiter(pastedSnapshotText);
-      const { headers, rows } = parseDelimitedText(pastedSnapshotText, delimiter);
-
-      if (rows.length === 0) {
-        showToast('No se detectaron filas válidas en el texto pegado', 'error');
-        return;
-      }
-
-      const { updatedCampaign, totalImported, newSkus, updatedSkus } = importPharmacySnapshotToCampaign(
-        activeCampaign,
-        rows,
-        headers,
-        `Snapshot_Pegado_${new Date().toLocaleDateString('es-CL')}`
-      );
-
-      const allUpdated = campaigns.map(c => c.id === updatedCampaign.id ? updatedCampaign : c);
-      onUpdateCampaigns(allUpdated);
-      autoSyncCampaignsToCloud(allUpdated, activeCampaign.id);
-      setPastedSnapshotText('');
-      setActiveTab('MATRIX');
-      playBeep('success');
-      showToast(
-        `Se procesaron ${totalImported} SKUs (${newSkus} nuevos incorporados, ${updatedSkus} actualizados) • Sincronizado con Dispositivos Móviles`,
-        'success',
-        'Snapshot ERP Cargado y en Nube'
-      );
-    } catch (e: unknown) {
-      showToast(`Error al procesar el snapshot: ${getErrorMessage(e)}`, 'error');
-    } finally {
-      setIsProcessingSnapshot(false);
-    }
-  };
-
-  // Handle file drop / upload (Supports Excel .xlsx, .xls, .csv, .txt, .tsv)
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeCampaign) return;
-
-    setIsProcessingSnapshot(true);
-    try {
-      let parsedHeaders: string[] = [];
-      let parsedRows: SheetRecord[] | string[][] = [];
-
-      const fileNameLower = file.name.toLowerCase();
-      const isExcel = fileNameLower.endsWith('.xlsx') || fileNameLower.endsWith('.xls');
-
-      if (isExcel) {
-        const buffer = await file.arrayBuffer();
-        const { parseExcelBuffer } = await import('../../utils/universalImporter');
-        const excelResult = await parseExcelBuffer(buffer);
-        parsedHeaders = excelResult.headers;
-        parsedRows = excelResult.rows;
-      } else {
-        const text = await file.text();
-        const delimiter = detectDelimiter(text);
-        const delimitedResult = parseDelimitedText(text, delimiter);
-        parsedHeaders = delimitedResult.headers;
-        parsedRows = delimitedResult.rows;
-      }
-
-      if (parsedRows.length === 0) {
-        showToast('El archivo no contiene filas o tiene un formato no reconocido', 'error');
-        return;
-      }
-
-      const { updatedCampaign, totalImported, newSkus, updatedSkus } = importPharmacySnapshotToCampaign(
-        activeCampaign,
-        parsedRows,
-        parsedHeaders,
-        file.name
-      );
-
-      const allUpdated = campaigns.map(c => c.id === updatedCampaign.id ? updatedCampaign : c);
-      onUpdateCampaigns(allUpdated);
-      setActiveTab('MATRIX');
-      playBeep('success');
-      showToast(
-        `Archivo "${file.name}" cargado: ${totalImported} SKUs (${newSkus} nuevos, ${updatedSkus} actualizados). Sincronizando en la nube...`,
-        'info',
-        'Snapshot Cargado'
-      );
-
-      try {
-        // Ruta protegida (load->merge->CAS): evita pisar conteos que otra terminal
-        // haya escrito entre la lectura y el guardado de la foto ERP.
-        const syncRes = await syncCampaignsWithCloud({
-          campaigns: allUpdated,
-          activeCampaignId: activeCampaign.id,
-          sessions
-        });
-        if (syncRes && syncRes.success) {
-          onUpdateCampaigns(syncRes.mergedCampaigns);
-          if (onUpdateSessions) onUpdateSessions(syncRes.mergedSessions);
-        }
-        const nowStr = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-        setLastCloudSyncDate(nowStr);
-        try {
-          localStorage.setItem(STORAGE_KEYS.LAST_CAMPAIGN_CLOUD_SYNC, nowStr);
-        } catch {}
-        showToast(
-          `¡Foto ERP sincronizada en la nube! Visible inmediatamente en tu dispositivo móvil / PDA.`,
-          'success',
-          'Sincronizado'
-        );
-      } catch (cloudErr: unknown) {
-        showToast(`Snapshot guardado localmente. Error en respaldo nube: ${getErrorMessage(cloudErr)}`, 'warning');
-      }
-    } catch (err: unknown) {
-      showToast(`Error al leer archivo: ${getErrorMessage(err)}`, 'error');
-    } finally {
-      setIsProcessingSnapshot(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
 
   // Export full campaign report
   const handleExportFullReport = async () => {
@@ -412,48 +218,6 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
       return;
     }
     onStartProviderCount(proveedor, skus);
-  };
-
-  // ☁️ SINCRONIZACIÓN Y CONSOLIDACIÓN ATÓMICA DE DISPOSITIVOS (GOOGLE SHEETS)
-  // Combina bidireccionalmente los muebles pistoleados en otros teléfonos/PCs con los locales
-  const handleSyncDevicesWithCloud = async () => {
-    setIsSyncingCloud(true);
-    try {
-      showToast('Sincronizando y consolidando con Google Sheets y dispositivos...', 'info', 'Sincronización');
-      const res = await syncCampaignsWithCloud({
-        campaigns,
-        activeCampaignId,
-        sessions
-      });
-
-      if (res && res.success) {
-        onUpdateCampaigns(res.mergedCampaigns);
-        if (onUpdateSessions) {
-          onUpdateSessions(res.mergedSessions);
-        }
-        saveCampaignsToStorage(res.mergedCampaigns);
-        saveStockCountSessionsToStorage(res.mergedSessions);
-
-        const nowStr = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-        setLastCloudSyncDate(nowStr);
-        try {
-          localStorage.setItem(STORAGE_KEYS.LAST_CAMPAIGN_CLOUD_SYNC, nowStr);
-        } catch {}
-
-        playBeep('success');
-        showToast(
-          `¡Sincronización completa! ${res.mergedSessions.length} muebles consolidados (${res.newRemoteSessionsCount > 0 ? `${res.newRemoteSessionsCount} muebles nuevos de otros dispositivos` : 'datos al día'}).`,
-          'success',
-          'Nube Consolidada'
-        );
-      } else {
-        showToast('No se pudo conectar a Google Sheets. Los datos locales permanecen seguros.', 'warning', 'Aviso de Red');
-      }
-    } catch (e: unknown) {
-      showToast(`Error al sincronizar con la nube: ${getErrorMessage(e)}`, 'error', 'Error');
-    } finally {
-      setIsSyncingCloud(false);
-    }
   };
 
   // 🛡️ GUARDAR EN PESTAÑA DEDICADA "_AUDITORIA_INVENTARIO" (SIN TOCAR VENCIMIENTOS)
@@ -557,22 +321,22 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-100 dark:bg-slate-950">
+    <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-50 dark:bg-slate-950">
       
       {/* ======================================================== */}
-      {/* 1. TOP HEADER & CAMPAIGN SELECTOR / ACTIONS               */}
+      {/* 1. COMPACT CAMPAIGN BAR & CONSOLIDATED ACTIONS           */}
       {/* ======================================================== */}
-      <div className="px-6 py-4 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 shrink-0 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
-            <Store className="w-5 h-5" />
+      <div className="px-4 sm:px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+            <Store className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
               <select
                 value={activeCampaign.id}
                 onChange={(e) => onSelectCampaign(e.target.value)}
-                className="font-bold text-base text-slate-800 dark:text-slate-100 bg-transparent border-0 outline-none cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 bg-transparent border-0 outline-none cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate max-w-[240px] sm:max-w-md"
               >
                 {campaigns.map(c => (
                   <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-medium">
@@ -581,417 +345,228 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
                 ))}
               </select>
               <button
+                type="button"
                 onClick={() => setIsNewCampaignOpen(true)}
                 title="Crear otra campaña"
-                className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex items-center gap-3 text-xs text-slate-400">
-              <span>Iniciada: {new Date(activeCampaign.fechaInicio).toLocaleDateString('es-CL')}</span>
-              <span>•</span>
-              <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
-                <FileSpreadsheet className="w-3.5 h-3.5 text-blue-500" />
-                {activeCampaign.historialSnapshots.length} Snapshots ERP cargados
-              </span>
-              <span>•</span>
-              <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
-                <Layers className="w-3.5 h-3.5 text-indigo-500" />
-                {sessions.length} Sesiones de Mueble vinculadas
-              </span>
+            <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>{activeCampaign.historialSnapshots.length} foto(s) ERP</span>
+              <span>·</span>
+              <span>{sessions.length} muebles</span>
             </div>
           </div>
         </div>
 
-        {/* Action buttons on header */}
-        <div className="flex items-center gap-2">
-          
-          {/* Sincronizar Dispositivos Directo */}
+        {/* Consolidated Action Strip */}
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={handleSyncDevicesWithCloud}
-            disabled={isSyncingCloud}
-            className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs active:scale-95"
-            title="Consolidar conteos y muebles de todos los dispositivos móviles y Google Sheets"
+            onClick={() => setIsQuickScanModalOpen(true)}
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            title="Abrir Pistola Verificadora para consultar estado de productos en estantería"
           >
-            {isSyncingCloud ? (
-              <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
-            ) : (
-              <Cloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            )}
-            <span className="hidden sm:inline">
-              {isSyncingCloud ? 'Sincronizando...' : 'Sincronizar Dispositivos'}
-            </span>
-            {lastCloudSyncDate && (
-              <span className="text-[10px] text-blue-500 font-mono hidden lg:inline">
-                ({lastCloudSyncDate})
-              </span>
-            )}
+            <Scan className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>Pistola Consulta</span>
           </button>
 
-          {/* Guardar en Hoja de Auditoría Directo */}
           <button
             type="button"
             onClick={handleSaveToDedicatedAuditSheet}
             disabled={isSavingToAuditSheet || !matrix}
-            className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs active:scale-95 shrink-0"
-            title="Guardar matriz de auditoría física en la pestaña _AUDITORIA_INVENTARIO de Google Sheets"
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            title="Guardar matriz consolidada en la pestaña _AUDITORIA_INVENTARIO de Google Sheets"
           >
             {isSavingToAuditSheet ? (
-              <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Database className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <Database className="w-4 h-4" />
             )}
-            <span className="hidden sm:inline">
-              {isSavingToAuditSheet ? 'Guardando...' : 'Guardar en _AUDITORIA_INVENTARIO'}
-            </span>
+            <span>{isSavingToAuditSheet ? 'Guardando...' : 'Guardar en _AUDITORIA_INVENTARIO'}</span>
           </button>
 
-          {/* Primary 1: Pistola Verificadora */}
-          <button
-            type="button"
-            onClick={() => setIsQuickScanModalOpen(true)}
-            className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-md shadow-purple-600/20 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            title="Abrir Pistola Verificadora para consultar estado de productos en estantería"
-          >
-            <Scan className="w-4 h-4" />
-            <span>Pistola Consulta</span>
-          </button>
-
-          {/* Primary 2: Pistolear Mueble */}
-          <button
-            type="button"
-            onClick={() => onSwitchToTerminal()}
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-md shadow-blue-600/20 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-            title="Comenzar o continuar pistoleo de mueble/pasillo en sesión activa"
-          >
-            <Zap className="w-4 h-4" />
-            <span>Pistolear Mueble</span>
-          </button>
-
-          {/* Primary 3: Herramientas & Opciones Dropdown */}
+          {/* Secondary Tools Dropdown */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setIsToolsDropdownOpen(!isToolsDropdownOpen)}
-              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Opciones de exportación, foto ERP y sincronización"
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Más acciones de campaña"
             >
               <MoreVertical className="w-4 h-4 text-slate-500" />
-              <span className="hidden sm:inline">Herramientas</span>
+              <span className="hidden sm:inline">Más</span>
             </button>
 
             {isToolsDropdownOpen && (
               <div 
-                className="absolute right-0 top-full mt-1.5 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-40 p-2 flex flex-col gap-1 animate-in zoom-in-95 duration-100"
+                className="absolute right-0 top-full mt-1.5 w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 p-1.5 flex flex-col gap-0.5"
                 onClick={() => setIsToolsDropdownOpen(false)}
               >
-                <div className="px-2.5 py-1 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                  Acciones de Campaña
-                </div>
-
                 <button
                   type="button"
-                  onClick={() => setActiveTab('SNAPSHOT_UPLOAD')}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 transition-colors cursor-pointer"
+                  onClick={onOpenErpUpload}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <UploadCloud className="w-4 h-4 text-blue-500 shrink-0" />
-                  <span>Cargar Snapshot / Foto ERP</span>
+                  <UploadCloud className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Cargar / Actualizar ERP</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleExportFullReport}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Exportar Cierre Oficial (.xlsx)</span>
+                  <span>Exportar Cierre (.xlsx)</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleExportDiscrepanciesSheet}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>Planilla 2da Vuelta (Discrepancias)</span>
+                  <span>Planilla 2da Vuelta</span>
                 </button>
-
-                <div className="h-px bg-slate-200 dark:bg-slate-800 my-1"></div>
-
-                <div className="px-2.5 py-1 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                  Sincronización
-                </div>
 
                 <button
                   type="button"
-                  onClick={handleSyncDevicesWithCloud}
+                  onClick={() => void onCloudSync()}
                   disabled={isSyncingCloud}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-blue-700 dark:text-blue-300 flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {isSyncingCloud ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                  ) : (
-                    <Cloud className="w-4 h-4 text-blue-600 shrink-0" />
-                  )}
-                  <span>Sincronizar Todos los Dispositivos</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSaveToDedicatedAuditSheet}
-                  disabled={isSavingToAuditSheet || !matrix}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isSavingToAuditSheet ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                  ) : (
-                    <Database className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                  )}
-                  <span>Guardar en Hoja Auditoría de Sheets</span>
+                  <Zap className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>{isSyncingCloud ? 'Sincronizando...' : 'Sincronizar Nube'}</span>
                 </button>
               </div>
             )}
           </div>
-
         </div>
       </div>
 
-      {/* ======================================================== */}
-      {/* 2. PROGRESS BAR & 4 KPI CARDS (THE MATRIZ SEMAPHORE)      */}
-      {/* ======================================================== */}
-      {/* ======================================================== */}
-      {/* 2. PROGRESS BAR & 4 KPI CARDS (THE MATRIZ SEMAPHORE)      */}
-      {/* ======================================================== */}
-      <CampaignKpiSemaphore
-        matrix={matrix}
-        sessions={sessions}
-        matrixFilter={matrixFilter}
-        lastCloudSyncDate={lastCloudSyncDate}
-        onNavigateToSessionList={onNavigateToSessionList}
-        onSwitchToTerminal={onSwitchToTerminal}
-        onSelectFilter={(f) => { setActiveTab('MATRIX'); setMatrixFilter(f); }}
-        isMatrixTabActive={activeTab === 'MATRIX'}
-      />
-
-      {/* ======================================================== */}
-      {/* 3. TAB CONTENT                                           */}
-      {/* ======================================================== */}
-      
-      {/* TAB A: MATRIX OF CONSOLIDATION */}
-      {activeTab === 'MATRIX' && (
-        <div className="flex flex-col gap-4">
-          {/* Sub-header de Avance: Toggle entre Proveedores y Muebles/Ubicaciones */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setProgressView('PROVEEDORES')}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                  progressView === 'PROVEEDORES'
-                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <span>Avance por Proveedor</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                  {providerProgress.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setProgressView('UBICACIONES')}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                  progressView === 'UBICACIONES'
-                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <span>Barrido por Mueble / Ubicación</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                  {matrix?.resumenPorUbicacion.length ?? 0}
-                </span>
-              </button>
-            </div>
-
-            {/* Active filter badge indicator */}
-            {(selectedProvider !== 'ALL' || selectedLocation !== 'ALL') && (
-              <div className="flex items-center gap-2 text-xs">
-                {selectedProvider !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2.5 py-1 rounded-lg font-bold">
-                    Proveedor: {selectedProvider}
-                    <button type="button" onClick={() => setSelectedProvider('ALL')} className="hover:text-indigo-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
-                  </span>
-                )}
-                {selectedLocation !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg font-bold">
-                    Mueble: {selectedLocation}
-                    <button type="button" onClick={() => setSelectedLocation('ALL')} className="hover:text-emerald-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
-                  </span>
-                )}
-              </div>
-            )}
+      {/* Empty ERP state prompt or Active KPI Semaphore + Matrix */}
+      {(!matrix || matrix.totalSkusTeoricos === 0) && sessions.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900 flex items-center justify-center mb-4">
+            <UploadCloud className="w-7 h-7" />
           </div>
-
-          {progressView === 'PROVEEDORES' ? (
-            <CampaignProviderProgress
-              providers={providerProgress}
-              selectedProvider={selectedProvider}
-              onSelectProvider={(p) => setSelectedProvider(selectedProvider === p ? 'ALL' : p)}
-              onStartCount={handleLaunchProviderCount}
-            />
-          ) : (
-            <CampaignLocationProgress
-              locations={matrix?.resumenPorUbicacion ?? []}
-              selectedLocation={selectedLocation}
-              onSelectLocation={(loc) => setSelectedLocation(selectedLocation === loc ? 'ALL' : loc)}
-            />
-          )}
-
-          <CampaignMatrixTable
-          matrix={matrix}
-          displayedRows={displayedRows}
-          providerList={providerList}
-          matrixFilter={matrixFilter}
-          searchTerm={searchTerm}
-          selectedProvider={selectedProvider}
-          onMatrixFilterChange={setMatrixFilter}
-          onSearchTermChange={setSearchTerm}
-          onSelectedProviderChange={setSelectedProvider}
-          onQuickScan={() => setIsQuickScanModalOpen(true)}
-          onExportDiscrepancies={handleExportDiscrepanciesSheet}
-          onLaunchTargetedRecount={handleLaunchTargetedRecount}
-          onToggleCloseSku={handleToggleCloseSku}
-          onUpdateSalesAdjustment={handleUpdateSalesAdjustment}
-          onOpenBulkSalesModal={() => setIsBulkSalesModalOpen(true)}
-          />
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-1">
+            Aún no hay foto ERP ni conteos en esta campaña
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mb-5 leading-relaxed">
+            Carga el reporte de stock del ERP (.xlsx o .csv) para ver cobertura, faltantes y sobrantes de toda la tienda.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenErpUpload}
+            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+          >
+            <UploadCloud className="w-4 h-4" />
+            <span>Cargar Archivo ERP</span>
+          </button>
         </div>
-      )}
+      ) : (
+        <>
+          <CampaignKpiSemaphore
+            matrix={matrix}
+            sessions={sessions}
+            matrixFilter={matrixFilter}
+            lastCloudSyncDate={lastCloudSyncDate}
+            onNavigateToSessionList={onNavigateToSessionList}
+            onSwitchToTerminal={onSwitchToTerminal}
+            onSelectFilter={(f) => setMatrixFilter(f)}
+            isMatrixTabActive={true}
+          />
 
-      {/* TAB B: SNAPSHOT UPLOADER */}
-      {activeTab === 'SNAPSHOT_UPLOAD' && (
-        <div className="flex-1 overflow-y-auto p-6 max-w-4xl mx-auto w-full flex flex-col gap-6">
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <UploadCloud className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  Cargar Reporte de Stock Actual del ERP
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Sube el archivo Excel exportado del sistema oficial de la farmacia. El sistema actualizará los teóricos respetando lo que ya contaste.
-                </p>
-              </div>
-            </div>
-
-            {/* Drag & Drop File Zone */}
-            <div 
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl p-8 text-center cursor-pointer transition-colors mb-6"
-            >
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileUpload}
-                accept=".xlsx,.xls,.csv,.tsv,.txt"
-                className="hidden"
-              />
-              <FileSpreadsheet className="w-10 h-10 text-indigo-500 mx-auto mb-3 opacity-80" />
-              <span className="text-sm font-bold text-slate-800 dark:text-slate-200 block mb-1">
-                Haz clic para seleccionar el archivo Excel (.xlsx / .csv)
-              </span>
-              <span className="text-xs text-slate-400 block">
-                Columnas soportadas: <code className="text-indigo-600 font-mono">Local | Código SKU | Descripción | Proveedor | Stock | Inv. Inicial | Egreso | Ingreso | Venta</code>
-              </span>
-            </div>
-
-            {/* Alternative: Copy-Paste Text Area */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  O pega directamente las celdas copiadas de Excel
-                </label>
+          <div className="p-4 sm:p-6 flex flex-col gap-4">
+            {/* Sub-header de Avance: Toggle entre Proveedores y Muebles/Ubicaciones */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => setPastedSnapshotText('')}
-                  className="text-xs text-slate-400 hover:text-slate-600"
+                  onClick={() => setProgressView('PROVEEDORES')}
+                  className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                    progressView === 'PROVEEDORES'
+                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
                 >
-                  Limpiar
+                  <span>Por Proveedor</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    {providerProgress.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProgressView('UBICACIONES')}
+                  className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                    progressView === 'UBICACIONES'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span>Por Mueble</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    {matrix?.resumenPorUbicacion.length ?? 0}
+                  </span>
                 </button>
               </div>
-              <textarea
-                rows={6}
-                value={pastedSnapshotText}
-                onChange={(e) => setPastedSnapshotText(e.target.value)}
-                placeholder="Pega aquí las filas de Excel con sus encabezados (Ctrl + V)..."
-                className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono focus:ring-2 focus:ring-indigo-500 outline-none resize-y"
+
+              {(selectedProvider !== 'ALL' || selectedLocation !== 'ALL') && (
+                <div className="flex items-center gap-2 text-xs">
+                  {selectedProvider !== 'ALL' && (
+                    <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2.5 py-1 rounded-lg font-bold">
+                      Proveedor: {selectedProvider}
+                      <button type="button" onClick={() => setSelectedProvider('ALL')} className="hover:text-indigo-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
+                    </span>
+                  )}
+                  {selectedLocation !== 'ALL' && (
+                    <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg font-bold">
+                      Mueble: {selectedLocation}
+                      <button type="button" onClick={() => setSelectedLocation('ALL')} className="hover:text-emerald-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {progressView === 'PROVEEDORES' ? (
+              <CampaignProviderProgress
+                providers={providerProgress}
+                selectedProvider={selectedProvider}
+                onSelectProvider={(p) => setSelectedProvider(selectedProvider === p ? 'ALL' : p)}
+                onStartCount={handleLaunchProviderCount}
               />
-            </div>
+            ) : (
+              <CampaignLocationProgress
+                locations={matrix?.resumenPorUbicacion ?? []}
+                selectedLocation={selectedLocation}
+                onSelectLocation={(loc) => setSelectedLocation(selectedLocation === loc ? 'ALL' : loc)}
+              />
+            )}
 
-            <div className="flex justify-end gap-3 mt-4">
-              <button
-                type="button"
-                onClick={() => setActiveTab('MATRIX')}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Volver a la Matriz
-              </button>
-              <button
-                type="button"
-                onClick={handleProcessPastedSnapshot}
-                disabled={isProcessingSnapshot || !pastedSnapshotText.trim()}
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer"
-              >
-                {isProcessingSnapshot ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Procesando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Procesar e Incorporar Snapshot</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <CampaignMatrixTable
+              matrix={matrix}
+              displayedRows={displayedRows}
+              providerList={providerList}
+              matrixFilter={matrixFilter}
+              searchTerm={searchTerm}
+              selectedProvider={selectedProvider}
+              onMatrixFilterChange={setMatrixFilter}
+              onSearchTermChange={setSearchTerm}
+              onSelectedProviderChange={setSelectedProvider}
+              onQuickScan={() => setIsQuickScanModalOpen(true)}
+              onExportDiscrepancies={handleExportDiscrepanciesSheet}
+              onLaunchTargetedRecount={handleLaunchTargetedRecount}
+              onToggleCloseSku={handleToggleCloseSku}
+              onUpdateSalesAdjustment={handleUpdateSalesAdjustment}
+              onOpenBulkSalesModal={() => setIsBulkSalesModalOpen(true)}
+            />
           </div>
-
-          {/* Historial de Snapshots */}
-          {activeCampaign.historialSnapshots.length > 0 && (
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-3 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-500" />
-                <span>Historial de Snapshots Cargados en esta Campaña</span>
-              </h4>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {activeCampaign.historialSnapshots.map((snap) => (
-                  <div key={snap.id} className="py-2.5 flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                        {snap.nombreArchivo}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        Cargado: {new Date(snap.fechaCarga).toLocaleString('es-CL')}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400 block">
-                        {formatLocaleNumber(snap.totalSkus)} SKUs
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {formatLocaleNumber(snap.totalStockTeorico)} unidades
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        </>
       )}
 
       {/* Modal New Campaign */}

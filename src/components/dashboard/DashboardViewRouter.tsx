@@ -15,6 +15,7 @@ import { InventoryItem } from '../../types';
 const SchemaEditorView = lazy(() => import('../views/SchemaEditorView').then(m => ({ default: m.SchemaEditorView })));
 const OperationalCalendarView = lazy(() => import('../views/OperationalCalendarView').then(m => ({ default: m.OperationalCalendarView })));
 const AnalyticsDashboard = lazy(() => import('../views/AnalyticsDashboard').then(m => ({ default: m.AnalyticsDashboard })));
+const StockCountTerminal = lazy(() => import('../views/StockCountTerminal').then(m => ({ default: m.StockCountTerminal })));
 
 export interface DashboardViewRouterProps {
   configStorageMode: any;
@@ -73,6 +74,8 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
   const handleInlineSave = dashboard.handleInlineSave;
   const setSheetConfig = dashboard.setSheetConfig;
   const showToast = dashboard.showToast;
+  const setActiveView = dashboard.setActiveView;
+  const handleSyncRowsToVencimientos = dashboard.handleSyncRowsToVencimientos;
 
   const handleSyncTasksCloud = useCallback(
     (
@@ -166,8 +169,8 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
     : undefined;
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col p-2 md:p-6 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-      {error && (
+    <div className={`flex-1 min-h-0 flex flex-col ${activeView === 'conteo' ? 'p-0 overflow-hidden' : `p-2 md:p-6 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
+      {error && activeView !== 'conteo' && (
         <div className="mb-6 rounded-xl bg-red-50 p-4 border border-red-100">
           <div className="flex items-center">
             <AlertCircle className="h-5 w-5 text-red-500" />
@@ -176,7 +179,19 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         </div>
       )}
 
-      {activeView === 'schema' ? (
+      {activeView === 'conteo' ? (
+        <Suspense fallback={<LazyFallback message="Cargando módulo de conteo..." />}>
+          <StockCountTerminal
+            sheetItems={items}
+            headers={headers}
+            masterProducts={products}
+            activeSheetTitle={activeSheet?.title || 'VENCIMIENTOS'}
+            onSyncRowsToVencimientos={handleSyncRowsToVencimientos ?? (async () => {})}
+            showToast={showToast ?? (() => {})}
+            onClose={() => setActiveView?.('main')}
+          />
+        </Suspense>
+      ) : activeView === 'schema' ? (
         <Suspense fallback={<LazyFallback message="Cargando editor de esquema..." />}>
           <SchemaEditorView
             configStorageMode={configStorageMode}

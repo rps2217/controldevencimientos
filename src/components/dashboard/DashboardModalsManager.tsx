@@ -23,7 +23,6 @@ const UniversalImportModal = lazy(() => import('../modals/UniversalImportModal')
 const SliceManagerModal = lazy(() => import('../modals/SliceManagerModal').then(m => ({ default: m.SliceManagerModal })));
 const SliceEditorModal = lazy(() => import('../modals/SliceEditorModal').then(m => ({ default: m.SliceEditorModal })));
 const SyncAuditModal = lazy(() => import('../modals/SyncAuditModal').then(m => ({ default: m.SyncAuditModal })));
-const StockCountTerminal = lazy(() => import('../views/StockCountTerminal').then(m => ({ default: m.StockCountTerminal })));
 const CrossTableRelationalMenu = lazy(() => import('../views/CrossTableRelationalMenu').then(m => ({ default: m.CrossTableRelationalMenu })));
 const BluetoothPrinterModal = lazy(() => import('../modals/BluetoothPrinterModal').then(m => ({ default: m.BluetoothPrinterModal })));
 const FormatRulesManagerModal = lazy(() => import('../modals/FormatRulesManagerModal').then(m => ({ default: m.FormatRulesManagerModal })));
@@ -35,6 +34,7 @@ export const DashboardModalsManager: React.FC = () => {
   const {
     handleOpenModal,
     handleDelete,
+    items = [],
     allMainItems = [],
     policies = [],
     products = [],
@@ -92,8 +92,6 @@ export const DashboardModalsManager: React.FC = () => {
     groupByColumn,
     groupByDirection = 'asc',
     handleSaveSlice = () => {},
-    items = [],
-    handleSyncRowsToVencimientos = async () => {},
     showToast = () => {},
     offlineQueue = [],
     auditLog = [],
@@ -125,7 +123,7 @@ export const DashboardModalsManager: React.FC = () => {
     isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
-    isStockCountOpen, isSyncAuditOpen, isAutomationModalOpen,
+    isSyncAuditOpen, isAutomationModalOpen,
   } = modalsState;
   // Slices: UI pura, movida a ModalsContext en el segundo corte de Fase 1.3.
   const { isSliceManagerOpen, isSliceModalOpen, editingSliceModalItem } = modalsState;
@@ -134,7 +132,7 @@ export const DashboardModalsManager: React.FC = () => {
     setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
-    setIsBulkImportOpen, setIsStockCountOpen, setIsSyncAuditOpen,
+    setIsBulkImportOpen, setIsSyncAuditOpen,
     setIsAutomationModalOpen,
   } = modalsActions;
   const { setIsSliceManagerOpen, setIsSliceModalOpen, setEditingSliceModalItem } = modalsActions;
@@ -425,27 +423,6 @@ export const DashboardModalsManager: React.FC = () => {
         </Suspense>
       )}
 
-      {/* STOCK COUNT TERMINAL OVERLAY (INTEGRATED FULL VIEW) */}
-      {isStockCountOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 md:p-6 animate-in fade-in duration-200 [contain:strict]">
-          <div className="w-full max-w-7xl h-[94vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200">
-            <ScopedErrorBoundary moduleName="Terminal de Conteo e Inventario" onReset={() => setIsStockCountOpen(false)}>
-              <Suspense fallback={<LazyFallback />}>
-                <StockCountTerminal
-                  sheetItems={items ?? []}
-                  headers={headers ?? []}
-                  masterProducts={products ?? []}
-                  activeSheetTitle={activeSheet?.title || 'VENCIMIENTOS'}
-                  onSyncRowsToVencimientos={handleSyncRowsToVencimientos ?? (async () => {})}
-                  showToast={showToast ?? (() => {})}
-                  onClose={() => setIsStockCountOpen(false)}
-                />
-              </Suspense>
-            </ScopedErrorBoundary>
-          </div>
-        </div>
-      )}
-
       {/* SYNC & AUDIT MODAL */}
       {isSyncAuditOpen && (
         <Suspense fallback={<LazyFallback />}>
@@ -546,7 +523,7 @@ export const DashboardModalsManager: React.FC = () => {
               } else if (actionId === 'open_pm_report') {
                 if (setIsPmReportOpen) setIsPmReportOpen(true);
               } else if (actionId === 'open_stock_count') {
-                modalsActions.setIsStockCountOpen(true);
+                context.setActiveView?.('conteo');
               } else if (actionId === 'open_settings') {
                 if (setIsConfigOpen) setIsConfigOpen(true);
               } else if (actionId === 'export_excel') {

@@ -60,7 +60,7 @@ export const FloatingBulkActionBar: React.FC = () => {
     return () => document.removeEventListener('pointerdown', handleOutsideClick);
   }, []);
 
-  if (selectedRowIds.length === 0 || activeView === 'schema' || activeView === 'analytics') {
+  if (selectedRowIds.length === 0 || activeView === 'schema' || activeView === 'analytics' || activeView === 'conteo') {
     return null;
   }
 

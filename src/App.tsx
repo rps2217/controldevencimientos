@@ -573,26 +573,28 @@ export default function App() {
     );
   }
 
+  const dashboardElement = (
+    <>
+      <UiSettingsProvider value={uiSettingsValue}>
+        <main className="flex-1 flex flex-col overflow-hidden print:overflow-visible print:h-auto print:min-h-0 print:block">
+          <RightDrawerProvider>
+            <ModalsProvider>
+              <InventoryDashboard />
+            </ModalsProvider>
+          </RightDrawerProvider>
+        </main>
+      </UiSettingsProvider>
+      <PWAReloadPrompt />
+    </>
+  );
+
   return (
     <Router>
       <ToastProvider>
         <ConfirmProvider>
         <div className="flex flex-col h-screen w-full bg-[#F8FAFC] dark:bg-slate-950 font-sans overflow-hidden transition-colors print:overflow-visible print:h-auto print:min-h-0 print:block">
           <Routes>
-            <Route path="/" element={
-              <>
-                <UiSettingsProvider value={uiSettingsValue}>
-                  <main className="flex-1 flex flex-col overflow-hidden print:overflow-visible print:h-auto print:min-h-0 print:block">
-                    <RightDrawerProvider>
-                      <ModalsProvider>
-                        <InventoryDashboard />
-                      </ModalsProvider>
-                    </RightDrawerProvider>
-                  </main>
-                </UiSettingsProvider>
-                <PWAReloadPrompt />
-              </>
-            } />
+            <Route path="/" element={dashboardElement} />
             <Route path="/recepcion-bultos" element={
               <Suspense fallback={
                 <div className="flex-1 flex items-center justify-center p-8 bg-slate-50 dark:bg-slate-900 text-slate-500 text-sm">
@@ -602,7 +604,7 @@ export default function App() {
                 <RecepcionBultosView />
               </Suspense>
             } />
-            <Route path="/conteo" element={<Navigate to="/" replace />} />
+            <Route path="/conteo" element={dashboardElement} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </div>
