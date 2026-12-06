@@ -4,6 +4,7 @@ import {
   StockCountReconciliationItem, 
   InventoryItem,
   InventoryCampaign,
+  CampaignSnapshotItem,
   SheetRecord
 } from '../types';
 import { findColumnBySemantic } from './columnAliases';
@@ -171,7 +172,8 @@ export function reconcileStockCountSession(
   session: StockCountSession,
   sheetItems: InventoryItem[],
   headers: string[],
-  masterProducts: SheetRecord[] = []
+  masterProducts: SheetRecord[] = [],
+  campaignSnapshot?: Record<string, CampaignSnapshotItem>
 ): StockCountReconciliationItem[] {
   const qtyCol = findColumnBySemantic(headers, 'cantidad') || 'CANTIDAD';
   const skuCol = findColumnBySemantic(headers, 'sku') || 'SKU';
@@ -251,50 +253,68 @@ export function reconcileStockCountSession(
     pm?: string;
   }>();
 
-  // If blind count, we DON'T populate the theoreticalMap from the sheetItems, 
-  // so teorico will remain 0 for all items.
-  if (session.modo !== 'BLIND') {
-    for (const item of sheetItems) {
-      const rawSku = skuCol ? item[skuCol] : item.SKU_VC || item.SKU;
-      const cleanSku = String(rawSku || '').trim();
-      if (!cleanSku) continue;
+  // En modo BLIND mientras la sesión sigue IN_PROGRESS, NO se revela el teórico.
+  // Al finalizarla (COMPLETED), se desbloquea el teórico para mostrar cuadratura y
+  // respaldar en _AUDITORIA_INVENTARIO sin errores.
+  const canRevealTheoretical = session.modo !== 'BLIND' || session.estado === 'COMPLETED';
+  const hasCampaignSnapshot = Boolean(campaignSnapshot && Object.keys(campaignSnapshot).length > 0);
 
-      const rawCu = cuCol ? item[cuCol] : item.CU_VC;
-      const cleanCu = rawCu ? String(rawCu).trim() : '';
-
-      const rawQty = qtyCol ? item[qtyCol] : item.CANTIDAD || item.CANT;
-      const qtyNum = parseLocaleNumber(rawQty, 0);
-
-      const rawDesc = descCol ? item[descCol] : item.PRODUCTO_VC || item.DESCRIPCION || '';
-      const rawM = mCol ? item[mCol] : item.MM;
-      const rawY = yCol ? item[yCol] : item.YYYY;
-      const rawFecha = fechaCol ? item[fechaCol] : item.FECHA_VC;
-
-      const key = session.requiereVencimiento && cleanCu 
-        ? cleanCu 
-        : (session.requiereVencimiento && rawY && rawM 
-            ? generateCuVc(cleanSku, rawY, rawM) 
-            : cleanSku);
-
-      const existingTheor = theoreticalMap.get(key);
-      if (existingTheor) {
-        existingTheor.teorico += qtyNum;
-      } else {
-        theoreticalMap.set(key, {
-          item,
-          teorico: qtyNum,
+  if (canRevealTheoretical) {
+    if (hasCampaignSnapshot && (!session.requiereVencimiento || sheetItems.length === 0)) {
+      for (const snap of Object.values(campaignSnapshot!)) {
+        const cleanSku = String(snap.sku || '').trim();
+        if (!cleanSku) continue;
+        theoreticalMap.set(cleanSku, {
+          item: { _rowIndex: -1 },
+          teorico: snap.stockTeorico || 0,
           sku: cleanSku,
-          descripcion: String(rawDesc || ''),
-          cu_vc: cleanCu || (rawY && rawM ? generateCuVc(cleanSku, rawY, rawM) : undefined),
-          mm: rawM ? String(rawM).padStart(2, '0') : undefined,
-          yyyy: rawY ? String(rawY) : undefined,
-          fecha_vc: rawFecha ? String(rawFecha) : undefined,
-          rutProveedor: rutCol ? item[rutCol] : item.RUT_PROVEEDOR_VC,
-          politica: polCol ? item[polCol] : item.POLITICA,
-          diasRetiro: diasCol ? item[diasCol] : item['DIAS RETIRO_VC'],
-          mundo: mundoCol ? item[mundoCol] : item.MUNDO,
-          pm: pmCol ? item[pmCol] : item.PM
+          descripcion: snap.descripcion || '',
+          rutProveedor: snap.proveedor || '',
         });
+      }
+    } else {
+      for (const item of sheetItems) {
+        const rawSku = skuCol ? item[skuCol] : item.SKU_VC || item.SKU;
+        const cleanSku = String(rawSku || '').trim();
+        if (!cleanSku) continue;
+
+        const rawCu = cuCol ? item[cuCol] : item.CU_VC;
+        const cleanCu = rawCu ? String(rawCu).trim() : '';
+
+        const rawQty = qtyCol ? item[qtyCol] : item.CANTIDAD || item.CANT;
+        const qtyNum = parseLocaleNumber(rawQty, 0);
+
+        const rawDesc = descCol ? item[descCol] : item.PRODUCTO_VC || item.DESCRIPCION || '';
+        const rawM = mCol ? item[mCol] : item.MM;
+        const rawY = yCol ? item[yCol] : item.YYYY;
+        const rawFecha = fechaCol ? item[fechaCol] : item.FECHA_VC;
+
+        const key = session.requiereVencimiento && cleanCu 
+          ? cleanCu 
+          : (session.requiereVencimiento && rawY && rawM 
+              ? generateCuVc(cleanSku, rawY, rawM) 
+              : cleanSku);
+
+        const existingTheor = theoreticalMap.get(key);
+        if (existingTheor) {
+          existingTheor.teorico += qtyNum;
+        } else {
+          theoreticalMap.set(key, {
+            item,
+            teorico: qtyNum,
+            sku: cleanSku,
+            descripcion: String(rawDesc || ''),
+            cu_vc: cleanCu || (rawY && rawM ? generateCuVc(cleanSku, rawY, rawM) : undefined),
+            mm: rawM ? String(rawM).padStart(2, '0') : undefined,
+            yyyy: rawY ? String(rawY) : undefined,
+            fecha_vc: rawFecha ? String(rawFecha) : undefined,
+            rutProveedor: rutCol ? item[rutCol] : item.RUT_PROVEEDOR_VC,
+            politica: polCol ? item[polCol] : item.POLITICA,
+            diasRetiro: diasCol ? item[diasCol] : item['DIAS RETIRO_VC'],
+            mundo: mundoCol ? item[mundoCol] : item.MUNDO,
+            pm: pmCol ? item[pmCol] : item.PM
+          });
+        }
       }
     }
 
@@ -812,6 +832,17 @@ export function mergeCampaignsAndSessions(
         ? remote.historialSnapshots
         : (lCamp.historialSnapshots || []);
 
+      // Preservar snapshotInicialBase y movimientosErpDetectados
+      const localInitCount = Object.keys(lCamp.snapshotInicialBase || {}).length;
+      const remoteInitCount = Object.keys(remote.snapshotInicialBase || {}).length;
+      const snapshotInicialBase = localInitCount >= remoteInitCount
+        ? (localInitCount > 0 ? lCamp.snapshotInicialBase : undefined)
+        : remote.snapshotInicialBase;
+
+      const movimientosErpDetectados = (remote.movimientosErpDetectados || lCamp.movimientosErpDetectados)
+        ? { ...(remote.movimientosErpDetectados || {}), ...(lCamp.movimientosErpDetectados || {}) }
+        : undefined;
+
       // Preservar nombre y local si el local era el genérico por defecto
       const nombre = (remote.nombre && remote.nombre !== 'Inventario General Farmacia')
         ? remote.nombre
@@ -828,6 +859,8 @@ export function mergeCampaignsAndSessions(
         itemsValidadosCerrados,
         ajustesVentaManual,
         snapshotTeoricoActual,
+        snapshotInicialBase,
+        movimientosErpDetectados,
         historialSnapshots,
         fechaActualizacion: new Date().toISOString()
       });

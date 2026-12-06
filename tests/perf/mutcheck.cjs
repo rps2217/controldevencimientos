@@ -94,7 +94,7 @@ function httpReq(method, urlPath) {
   await ev(setField('DESCRIPCION', 'Producto E2E mutaciones'));
   await ev(setField('CANTIDAD', '7'));
   await sleep(200);
-  const submitted = await ev(clickText('Guardar en Sheet|Actualizar Fila'));
+  const submitted = await ev(clickText('Guardar en Sheet|Actualizar Fila|Guardar y Cerrar'));
   await sleep(1500);
   const formClosed = await ev(`!document.querySelector('form')`);
   await ev(SEARCH(NEW_SKU));

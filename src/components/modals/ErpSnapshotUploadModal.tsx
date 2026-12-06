@@ -48,13 +48,20 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
   const [targetCampaignMode, setTargetCampaignMode] = useState<'CURRENT' | 'NEW'>('CURRENT');
   const [newCampaignName, setNewCampaignName] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
+
+  const activeCampaign = campaigns.find(c => c.id === activeCampaignId) || campaigns[0] || null;
+  const currentSnapshotCount = activeCampaign ? Object.keys(activeCampaign.snapshotTeoricoActual || {}).length : 0;
+  const hasExistingSnapshot = Boolean(activeCampaign && activeCampaign.historialSnapshots.length > 0);
+  const [snapshotRole, setSnapshotRole] = useState<'INICIAL' | 'CIERRE' | 'ACTUALIZACION'>(
+    hasExistingSnapshot ? 'CIERRE' : 'INICIAL'
+  );
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  const activeCampaign = campaigns.find(c => c.id === activeCampaignId) || campaigns[0] || null;
-  const currentSnapshotCount = activeCampaign ? Object.keys(activeCampaign.snapshotTeoricoActual || {}).length : 0;
+  const effectiveRole: 'INICIAL' | 'CIERRE' | 'ACTUALIZACION' =
+    targetCampaignMode === 'NEW' || !activeCampaign ? 'INICIAL' : snapshotRole;
 
   const processRowsAndHeaders = async (headers: string[], rows: any[], sourceName: string) => {
     setIsProcessing(true);
@@ -73,7 +80,8 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
         targetCampaign,
         rows,
         headers,
-        sourceName
+        sourceName,
+        effectiveRole
       );
 
       const allUpdated = campaigns.map(c => c.id === updatedCampaign.id ? updatedCampaign : c);
@@ -87,9 +95,16 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
       
       await onAutoSyncCloud(allUpdated, updatedCampaign.id);
 
+      const roleLabel =
+        effectiveRole === 'INICIAL'
+          ? 'Foto Inicial'
+          : effectiveRole === 'CIERRE'
+            ? 'Foto de Cierre (movimientos detectados)'
+            : 'Actualización ERP';
+
       playBeep('success');
       showToast(
-        `¡Foto ERP cargada con éxito! ${totalImported} SKUs procesados (${newSkus} nuevos, ${updatedSkus} actualizados) y sincronizados con terminales móviles.`,
+        `${roleLabel} cargada: ${totalImported} SKUs procesados (${newSkus} nuevos, ${updatedSkus} actualizados).`,
         'success',
         'Inventario Teórico Actualizado'
       );
@@ -189,19 +204,19 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
 
         {/* Current Campaign Target Info */}
         <div className="px-5 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/40 flex items-center justify-between flex-wrap gap-2 text-xs">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Database className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
             <span className="text-slate-700 dark:text-slate-300">
-              Campaña destino: <strong className="text-blue-700 dark:text-blue-300">{activeCampaign?.nombre || 'Nueva Campaña'}</strong>
+              Campaña: <strong className="text-blue-700 dark:text-blue-300">{activeCampaign?.nombre || 'Nueva Campaña'}</strong>
             </span>
             {currentSnapshotCount > 0 && (
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold">
-                {formatLocaleNumber(currentSnapshotCount)} SKUs cargados actualmente
+              <span className="text-xs font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                · {formatLocaleNumber(currentSnapshotCount)} SKUs cargados
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-300">
               <input
                 type="radio"
@@ -210,7 +225,7 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
                 onChange={() => setTargetCampaignMode('CURRENT')}
                 className="text-blue-600 focus:ring-blue-500"
               />
-              <span>Actualizar actual</span>
+              <span>Campaña actual</span>
             </label>
             <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-300">
               <input
@@ -220,10 +235,62 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
                 onChange={() => setTargetCampaignMode('NEW')}
                 className="text-blue-600 focus:ring-blue-500"
               />
-              <span>Crear nueva campaña</span>
+              <span>Nueva campaña</span>
             </label>
           </div>
         </div>
+
+        {/* Stock en Movimiento Role Selector */}
+        {targetCampaignMode === 'CURRENT' && activeCampaign && (
+          <div className="px-5 py-3 bg-slate-50/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Momento de la foto (Stock en Movimiento)
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                1. Foto Inicial · 2. Pistoleo en tienda · 3. Foto Cierre
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setSnapshotRole('INICIAL')}
+                className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                  effectiveRole === 'INICIAL'
+                    ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/40'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block">Foto Inicial</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Stock base al abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSnapshotRole('CIERRE')}
+                className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                  effectiveRole === 'CIERRE'
+                    ? 'border-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/40'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block">Foto de Cierre</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Detecta ventas del turno</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSnapshotRole('ACTUALIZACION')}
+                className={`p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                  effectiveRole === 'ACTUALIZACION'
+                    ? 'border-slate-700 dark:border-slate-300 bg-slate-100 dark:bg-slate-800'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block">Actualización</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Reemplaza foto vigente</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {targetCampaignMode === 'NEW' && (
           <div className="px-5 py-2.5 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/40">
@@ -370,12 +437,19 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
                 {activeCampaign.historialSnapshots.map(snap => (
                   <div key={snap.id} className="py-1.5 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{snap.nombreArchivo}</span>
-                      <span className="text-[10px] text-slate-400">{new Date(snap.fechaCarga).toLocaleString('es-CL')}</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
+                        {snap.nombreArchivo}
+                        {snap.rolCarga && (
+                          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                            {' '}· {snap.rolCarga === 'INICIAL' ? 'Foto Inicial' : snap.rolCarga === 'CIERRE' ? 'Foto Cierre' : 'Actualización'}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-slate-400">{new Date(snap.fechaCarga).toLocaleString('es-CL')}</span>
                     </div>
                     <div className="text-right shrink-0">
                       <span className="font-mono font-bold text-blue-600 dark:text-blue-400 block">{formatLocaleNumber(snap.totalSkus)} SKUs</span>
-                      <span className="text-[10px] text-slate-400 font-mono">{formatLocaleNumber(snap.totalStockTeorico)} u.</span>
+                      <span className="text-[11px] text-slate-400 font-mono">{formatLocaleNumber(snap.totalStockTeorico)} u.</span>
                     </div>
                   </div>
                 ))}

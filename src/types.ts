@@ -477,6 +477,7 @@ export interface CampaignSnapshotRecord {
   totalSkus: number;
   totalStockTeorico: number;
   totalVentasRegistradas?: number;
+  rolCarga?: 'INICIAL' | 'ACTUALIZACION' | 'CIERRE';
 }
 
 export interface ClosedAuditItem {
@@ -500,6 +501,8 @@ export interface InventoryCampaign {
   fechaCierre?: string;                             // ISO
   estado: CampaignStatus;                           // 'ACTIVA' | 'PAUSADA' | 'CERRADA'
   snapshotTeoricoActual: Record<string, CampaignSnapshotItem>; // Mapeo SKU -> Item teórico más reciente
+  snapshotInicialBase?: Record<string, CampaignSnapshotItem>;   // Foto inicial ERP al comenzar conteo en movimiento
+  movimientosErpDetectados?: Record<string, number>;            // Delta neto entre Foto Inicial y Foto Cierre (Inicial - Cierre)
   historialSnapshots: CampaignSnapshotRecord[];     // Registro de archivos Excel subidos en distintos días
   sessionIds: string[];                             // IDs de sesiones de conteo vinculadas a esta campaña
   itemsValidadosCerrados: Record<string, ClosedAuditItem>; // SKUs ya validados/cerrados como OK
@@ -513,6 +516,9 @@ export interface CampaignAuditRow {
   proveedor: string;
   local?: string;
   stockTeorico: number;
+  stockInicialBase?: number;
+  movimientoErpNeto?: number;
+  explicadoPorMovimiento?: boolean;
   stockFisicoTotal: number;
   ventaRegistrada: number;
   ajusteManualVenta: number;

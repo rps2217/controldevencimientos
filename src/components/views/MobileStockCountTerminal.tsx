@@ -54,6 +54,8 @@ export interface MobileStockCountTerminalProps {
   setTempYyyy: (yyyy: string) => void;
   onBackToSessions: () => void;
   onGoToReconciliation: () => void;
+  onFinalizeSession: () => void;
+  onFinishFurnitureAndNext?: () => void;
 }
 
 const MULTIPLIER_OPTIONS = [1, 5, 6, 10, 12, 20, 50];
@@ -85,6 +87,8 @@ export const MobileStockCountTerminal: React.FC<MobileStockCountTerminalProps> =
   setTempYyyy,
   onBackToSessions,
   onGoToReconciliation,
+  onFinalizeSession,
+  onFinishFurnitureAndNext,
 }) => {
   const isBlind = currentSession.modo === 'BLIND';
 
@@ -372,22 +376,31 @@ export const MobileStockCountTerminal: React.FC<MobileStockCountTerminalProps> =
           </button>
         )}
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {currentSession.requiereVencimiento && (
             <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
               Con vencimiento
             </span>
           )}
-          {!isBlind && (
+          {onFinishFurnitureAndNext && (
             <button
               type="button"
-              onClick={onGoToReconciliation}
-              className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
+              onClick={onFinishFurnitureAndNext}
+              className="min-h-[36px] px-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              title="Cerrar este mueble y abrir el siguiente"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Cuadratura</span>
+              Siguiente
             </button>
           )}
+          <button
+            type="button"
+            onClick={currentSession.estado === 'COMPLETED' && !isBlind ? onGoToReconciliation : onFinalizeSession}
+            className="min-h-[36px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+            title="Finalizar este mueble y ver cuadratura para guardar en _AUDITORIA_INVENTARIO"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{currentSession.estado === 'COMPLETED' && !isBlind ? 'Cuadratura' : 'Finalizar'}</span>
+          </button>
         </div>
       </div>
 

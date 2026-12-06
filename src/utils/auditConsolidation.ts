@@ -130,7 +130,7 @@ export function buildAuditRowsFromCampaignMatrix(
       STOCK_ERP: r.stockTeorico,
       STOCK_FISICO: r.stockFisicoTotal,
       DIFERENCIA: r.diferenciaNeta,
-      VENTA_AJUSTE: r.ajusteManualVenta || 0,
+      VENTA_AJUSTE: (r.ajusteManualVenta || 0) + (r.movimientoErpNeto || 0),
       ESTADO_AUDITORIA: estadoLabel,
       UBICACIONES_MUEBLES: ubicacionesStr,
       USUARIO_TERMINAL: 'Operario / Consolidado',

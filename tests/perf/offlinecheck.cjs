@@ -158,14 +158,14 @@ function mkHttpReq(port) {
   const out = [];
 
   // ---- 0. Estado inicial: la cola trae la mutacion y la UI ofrece sincronizar ----
-  const syncButton = await ev(`[...document.querySelectorAll('button')].some(b => /Sync \\(1\\)/i.test(b.textContent || ''))`);
+  const syncButton = await ev(`[...document.querySelectorAll('button')].some(b => /Sync \\(1\\)|Sincronizar ahora|Ver cola/i.test(b.textContent || ''))`);
   const initialQueue = await ev(`(${readQueue}).length`);
   out.push({ paso: 'cola sembrada con 1 mutacion pendiente', botonSync: syncButton, enCola: initialQueue,
     ok: syncButton && initialQueue === 1 });
 
   // ---- 1. Falla de red: la mutacion no se pierde ----
   mock.failAppends = true;
-  const clicked = await ev(clickText('Sync'));
+  const clicked = await ev(clickText('Sincronizar ahora|Sync'));
   let failedEntry = null;
   for (let i = 0; i < 40; i++) {
     failedEntry = await ev(`(() => { const q = ${readQueue}; const m = q.find(x => x.id === 'mut_e2e_offline_1'); return m ? { status: m.status, attempts: m.attempts } : null; })()`);
@@ -180,7 +180,7 @@ function mkHttpReq(port) {
   // ---- 2. Reintento con backend sano: la cola se drena y se aplica la escritura ----
   mock.failAppends = false;
   const appendsBefore = mock.appends;
-  const openedAudit = await ev(clickText('Conflicto'));
+  const openedAudit = await ev(clickText('Conflicto|Ver cola|Revisar'));
   await sleep(600);
   const retried = await ev(clickText('Reintentar Conflictos'));
   let finalQueue = -1;

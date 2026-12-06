@@ -391,9 +391,36 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     }
   };
 
-  // 🏁 Finalizar Mueble actual y pasar inmediatamente al Mueble N+1
+  // Finalizar sesión/mueble (funciona en BLIND y DOCUMENT) y pasar a Cuadratura (_AUDITORIA_INVENTARIO)
+  const handleFinalizeSession = (targetSessionId?: string) => {
+    const targetId = targetSessionId || currentSession?.id;
+    if (!targetId) return;
+    const nowIso = new Date().toISOString();
+    setSessions(prev => prev.map(s => (
+      s.id === targetId
+        ? {
+            ...s,
+            estado: 'COMPLETED',
+            fechaCierre: s.fechaCierre || nowIso,
+            lastUpdated: nowIso
+          }
+        : s
+    )));
+    flushStockCountSessionsToStorage();
+    setResultsScope('SESSION');
+    setViewState('RESULTS');
+    playBeep('success');
+    showToast(
+      'Mueble finalizado. Ya puedes revisar la cuadratura y guardar en _AUDITORIA_INVENTARIO.',
+      'success',
+      'Conteo Finalizado'
+    );
+  };
+
+  // Finalizar Mueble actual y pasar inmediatamente al Mueble N+1
   const handleFinishFurnitureAndNext = () => {
     if (!currentSession) return;
+    const nowIso = new Date().toISOString();
     
     // Mark current session as completed
     setSessions(prev => prev.map(s => {
@@ -401,7 +428,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         return {
           ...s,
           estado: 'COMPLETED',
-          lastUpdated: new Date().toISOString()
+          fechaCierre: s.fechaCierre || nowIso,
+          lastUpdated: nowIso
         };
       }
       return s;
@@ -839,10 +867,18 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     }));
   };
 
-  // Theoretical map for high-speed Opticon comparisons
+  // Theoretical map for high-speed comparisons (strictly suppressed in active BLIND sessions)
   const theoreticalItemsMap = useMemo(() => {
     const map = new Map<string, number>();
-    if (currentSession?.modo === 'BLIND') return map;
+    if (currentSession?.modo === 'BLIND' && currentSession?.estado !== 'COMPLETED') return map;
+    const snap = activeCampaign?.snapshotTeoricoActual;
+    if (snap && Object.keys(snap).length > 0 && !currentSession?.requiereVencimiento) {
+      Object.values(snap).forEach(item => {
+        const cleanSku = String(item.sku || '').trim();
+        if (cleanSku) map.set(cleanSku, item.stockTeorico || 0);
+      });
+      return map;
+    }
     sheetItems.forEach(item => {
       const sku = String(item.SKU || item.sku || '').trim();
       const qty = parseLocaleNumber(item.CANTIDAD || item.cantidad || item.STOCK || item.stock || 0, 0);
@@ -851,7 +887,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       }
     });
     return map;
-  }, [sheetItems, currentSession?.modo]);
+  }, [sheetItems, currentSession?.modo, currentSession?.estado, currentSession?.requiereVencimiento, activeCampaign]);
 
   // Bento & Mobile Fast Scan Commit Handler
   const handleCommitBentoScan = (sku: string, qty: number, mm?: string, yyyy?: string, isOmitted: boolean = false) => {
@@ -870,8 +906,14 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   const reconciliation = useMemo(() => {
     if (!currentSession) return [];
     if (viewState !== 'RESULTS' && viewState !== 'COUNTING') return [];
-    return reconcileStockCountSession(currentSession, sheetItems, headers, masterProducts);
-  }, [currentSession, sheetItems, headers, masterProducts, viewState]);
+    return reconcileStockCountSession(
+      currentSession,
+      sheetItems,
+      headers,
+      masterProducts,
+      activeCampaign?.snapshotTeoricoActual
+    );
+  }, [currentSession, sheetItems, headers, masterProducts, viewState, activeCampaign]);
 
   // Unique list of suppliers found in current reconciliation session
   const reconciliationProviders = useMemo(() => getReconciliationProviders(reconciliation), [reconciliation]);
@@ -1162,6 +1204,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
                     setResultsScope('SESSION');
                     setViewState('RESULTS');
                   }}
+                  onFinalizeSession={() => handleFinalizeSession(currentSession.id)}
+                  onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
                 />
               ) : (
                 <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -1192,6 +1236,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
                       setResultsScope('SESSION');
                       setViewState('RESULTS');
                     }}
+                    onFinalizeSession={() => handleFinalizeSession(currentSession.id)}
+                    onTypedSkuChange={handleSkuChange}
                     showToast={showToast}
                     campaignSkuStats={campaignSkuStats}
                     yearsList={yearsList}

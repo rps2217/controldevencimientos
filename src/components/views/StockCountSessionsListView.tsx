@@ -360,8 +360,8 @@ export const StockCountSessionsListView: React.FC<StockCountSessionsListViewProp
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Muebles en Tienda
               </h3>
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
-                {sessions.length}
+              <span className="text-xs font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400">
+                · {sessions.length}
               </span>
             </div>
           </div>
@@ -384,12 +384,11 @@ export const StockCountSessionsListView: React.FC<StockCountSessionsListViewProp
                 const totalLecturas = s.conteos.length;
                 const totalUnidades = s.conteos.reduce((acc, curr) => acc + curr.cantidad, 0);
 
-                // Max 1 status tag per card
-                const statusBadge = s.estado === 'COMPLETED'
-                  ? { label: 'Cerrado', cls: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' }
+                const statusMeta = s.estado === 'COMPLETED'
+                  ? { label: 'Cerrado', cls: 'text-emerald-700 dark:text-emerald-400 font-semibold' }
                   : s.modo === 'BLIND'
-                    ? { label: 'A Ciegas', cls: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' }
-                    : { label: 'En curso', cls: 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' };
+                    ? { label: 'A Ciegas', cls: 'text-amber-700 dark:text-amber-400 font-semibold' }
+                    : { label: 'En curso', cls: 'text-blue-700 dark:text-blue-400 font-semibold' };
 
                 return (
                   <div
@@ -417,8 +416,8 @@ export const StockCountSessionsListView: React.FC<StockCountSessionsListViewProp
                           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                             {s.nombre}
                           </h4>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${statusBadge.cls}`}>
-                            {statusBadge.label}
+                          <span className={`text-xs shrink-0 ${statusMeta.cls}`}>
+                            · {statusMeta.label}
                           </span>
                         </div>
 
@@ -438,7 +437,7 @@ export const StockCountSessionsListView: React.FC<StockCountSessionsListViewProp
                           )}
                           <span
                             className="inline-flex items-center"
-                            title={s.sincronizadoNube ? 'Respaldado en nube' : 'Solo local'}
+                            title={s.sincronizadoNube ? 'Sincronizado en _CONFIG_APP' : 'Solo guardado local'}
                           >
                             {s.sincronizadoNube ? (
                               <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -458,7 +457,7 @@ export const StockCountSessionsListView: React.FC<StockCountSessionsListViewProp
                           onBackupSessionToCloud(s);
                         }}
                         className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                        title="Respaldar sesión en la nube"
+                        title="Sincronizar borrador entre dispositivos (_CONFIG_APP)"
                       >
                         <CloudUpload className="w-4 h-4" />
                       </button>

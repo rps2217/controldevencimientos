@@ -3,6 +3,7 @@ import { StockCountSession, InventoryCampaign } from '../types';
 import { 
   loadStockCountSessionsFromStorage, 
   loadStockCountSessionsFromStorageAsync,
+  saveStockCountSessionsToStorage,
   flushStockCountSessionsToStorage, 
   playBeep, 
   getOrCreateDeviceId 
@@ -138,6 +139,7 @@ export function useStockCountSessions({ showToast }: UseStockCountSessionsProps)
           setDeletedSessionIds(res.deletedSessionIds);
         }
         saveCampaignsToStorage(res.mergedCampaigns);
+        saveStockCountSessionsToStorage(res.mergedSessions);
         flushStockCountSessionsToStorage();
 
         if (res.activeCampaignId) {
@@ -171,11 +173,11 @@ export function useStockCountSessions({ showToast }: UseStockCountSessionsProps)
     }
   }, [campaigns, activeCampaignIdState, sessions, deletedSessionIds, showToast]);
 
-  // Respaldar manifiesto de una sesión / mueble específico a la nube
+  // Sincronizar borrador de una sesión / mueble específico entre dispositivos (_CONFIG_APP)
   const handleBackupSessionToCloud = async (sessionToBackup: StockCountSession) => {
     setIsSyncingCloud(true);
     try {
-      showToast(`Respaldando manifiesto de "${sessionToBackup.nombre}" en la nube...`, 'info', 'Respaldo Nube');
+      showToast(`Sincronizando borrador de "${sessionToBackup.nombre}" entre dispositivos...`, 'info', 'Sincronizando Dispositivos');
       const updatedSession: StockCountSession = {
         ...sessionToBackup,
         sincronizadoNube: true,
@@ -199,15 +201,16 @@ export function useStockCountSessions({ showToast }: UseStockCountSessionsProps)
           setDeletedSessionIds(res.deletedSessionIds);
         }
         saveCampaignsToStorage(res.mergedCampaigns);
+        saveStockCountSessionsToStorage(res.mergedSessions);
         flushStockCountSessionsToStorage();
         playBeep('success');
         showToast(
-          `✅ Manifiesto de "${sessionToBackup.nombre}" respaldado en la nube (${sessionToBackup.conteos.length} lecturas).`,
+          `Borrador de "${sessionToBackup.nombre}" sincronizado entre dispositivos (${sessionToBackup.conteos.length} lecturas). Para guardar la auditoría final en hoja usa "Guardar en _AUDITORIA_INVENTARIO".`,
           'success',
-          'Manifiesto Guardado'
+          'Sincronizado en Dispositivos'
         );
       } else {
-        showToast('Guardado localmente. Se respaldará en la nube cuando haya conexión.', 'warning');
+        showToast('Guardado localmente. Se sincronizará entre dispositivos cuando haya conexión.', 'warning');
       }
     } catch (err: unknown) {
       showToast(`Error de respaldo: ${getErrorMessage(err)}`, 'error');

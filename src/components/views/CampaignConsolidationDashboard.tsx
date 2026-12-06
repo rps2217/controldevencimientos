@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Download, Plus, Store, RotateCcw, Zap, Database, Loader2, Scan, MoreVertical, UploadCloud } from 'lucide-react';
 import { InventoryCampaign, CampaignConsolidationMatrix, CampaignAuditRow, StockCountSession } from '../../types';
-import { computeCampaignConsolidationMatrix, markSkuAsClosedInCampaign, reopenSkuInCampaign, setCampaignManualSalesAdjustment, setCampaignBulkSalesAdjustments, exportCampaignReportToExcel, exportDiscrepanciesForRecountSheet, createNewCampaign, buildAuditRowsFromCampaignMatrix } from '../../utils/campaignUtils';
+import { computeCampaignConsolidationMatrix, markSkuAsClosedInCampaign, reopenSkuInCampaign, setCampaignManualSalesAdjustment, setCampaignBulkSalesAdjustments, exportCampaignReportToExcel, exportDiscrepanciesForRecountSheet, createNewCampaign, buildAuditRowsFromCampaignMatrix, validateShiftMovementsInCampaign } from '../../utils/campaignUtils';
 import { playBeep } from '../../utils/stockCountUtils';
 import { saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
 import { formatLocaleNumber, getErrorMessage } from '../../utils/pureCalculations';
@@ -98,6 +98,11 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     return filterAuditRows(matrix, matrixFilter, selectedProvider, searchTerm, selectedLocation);
   }, [matrix, matrixFilter, selectedProvider, searchTerm, selectedLocation]);
 
+  const shiftExplainedCount = useMemo(() => {
+    if (!matrix) return 0;
+    return matrix.discrepancias.filter(r => !r.esCerrado && r.explicadoPorMovimiento).length;
+  }, [matrix]);
+
   // Handle creating a new campaign
   const handleCreateCampaign = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,6 +169,25 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
       `¡Se aplicaron ${appliedCount} ajustes de venta (${formatLocaleNumber(totalUnits)} unidades vendidas en turno)!`,
       'success',
       'Ventas Aplicadas'
+    );
+  };
+
+  // Validate discrepancies explained by Stock en Movimiento (Inicial -> Cierre) in 1 click
+  const handleValidateShiftMovements = () => {
+    if (!activeCampaign || !matrix) return;
+    const { updatedCampaign, validatedCount } = validateShiftMovementsInCampaign(activeCampaign, matrix.discrepancias);
+    if (validatedCount === 0) {
+      showToast('No hay diferencias explicadas por movimientos del turno pendientes.', 'info');
+      return;
+    }
+    const allUpdated = campaigns.map(c => c.id === updatedCampaign.id ? updatedCampaign : c);
+    onUpdateCampaigns(allUpdated);
+    void onAutoSyncCloud(allUpdated, activeCampaign.id);
+    playBeep('success');
+    showToast(
+      `Se validaron ${validatedCount} SKU(s) cuyo conteo físico coincide con el movimiento del turno.`,
+      'success',
+      'Movimientos Validados'
     );
   };
 
@@ -495,8 +519,8 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
                   }`}
                 >
                   <span>Por Proveedor</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                    {providerProgress.length}
+                  <span className="text-xs font-mono text-slate-400">
+                    · {providerProgress.length}
                   </span>
                 </button>
                 <button
@@ -509,24 +533,24 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
                   }`}
                 >
                   <span>Por Mueble</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                    {matrix?.resumenPorUbicacion.length ?? 0}
+                  <span className="text-xs font-mono text-slate-400">
+                    · {matrix?.resumenPorUbicacion.length ?? 0}
                   </span>
                 </button>
               </div>
 
               {(selectedProvider !== 'ALL' || selectedLocation !== 'ALL') && (
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex items-center gap-3 text-xs">
                   {selectedProvider !== 'ALL' && (
-                    <span className="inline-flex items-center gap-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-2.5 py-1 rounded-lg font-bold">
+                    <span className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300 font-semibold">
                       Proveedor: {selectedProvider}
-                      <button type="button" onClick={() => setSelectedProvider('ALL')} className="hover:text-indigo-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
+                      <button type="button" onClick={() => setSelectedProvider('ALL')} className="hover:text-indigo-950 dark:hover:text-white font-bold ml-1 cursor-pointer">×</button>
                     </span>
                   )}
                   {selectedLocation !== 'ALL' && (
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg font-bold">
+                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
                       Mueble: {selectedLocation}
-                      <button type="button" onClick={() => setSelectedLocation('ALL')} className="hover:text-emerald-950 dark:hover:text-white font-black ml-1 cursor-pointer">×</button>
+                      <button type="button" onClick={() => setSelectedLocation('ALL')} className="hover:text-emerald-950 dark:hover:text-white font-bold ml-1 cursor-pointer">×</button>
                     </span>
                   )}
                 </div>
@@ -555,6 +579,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
               matrixFilter={matrixFilter}
               searchTerm={searchTerm}
               selectedProvider={selectedProvider}
+              shiftExplainedCount={shiftExplainedCount}
               onMatrixFilterChange={setMatrixFilter}
               onSearchTermChange={setSearchTerm}
               onSelectedProviderChange={setSelectedProvider}
@@ -564,6 +589,7 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
               onToggleCloseSku={handleToggleCloseSku}
               onUpdateSalesAdjustment={handleUpdateSalesAdjustment}
               onOpenBulkSalesModal={() => setIsBulkSalesModalOpen(true)}
+              onValidateShiftMovements={handleValidateShiftMovements}
             />
           </div>
         </>

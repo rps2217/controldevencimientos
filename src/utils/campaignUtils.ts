@@ -140,7 +140,8 @@ export function importPharmacySnapshotToCampaign(
   campaign: InventoryCampaign,
   rows: ReadonlyArray<Record<string, unknown> | ReadonlyArray<unknown>>,
   headers: string[],
-  filename: string = 'Snapshot_ERP'
+  filename: string = 'Snapshot_ERP',
+  snapshotRole: 'INICIAL' | 'ACTUALIZACION' | 'CIERRE' = 'ACTUALIZACION'
 ): { updatedCampaign: InventoryCampaign; totalImported: number; newSkus: number; updatedSkus: number } {
   const now = new Date().toISOString();
   
@@ -260,13 +261,45 @@ export function importPharmacySnapshotToCampaign(
     };
   }
 
+  const effectiveRole: 'INICIAL' | 'ACTUALIZACION' | 'CIERRE' =
+    snapshotRole === 'INICIAL' || (snapshotRole === 'ACTUALIZACION' && campaign.historialSnapshots.length === 0)
+      ? 'INICIAL'
+      : snapshotRole;
+
+  let snapshotInicialBase = campaign.snapshotInicialBase;
+  let movimientosErpDetectados = campaign.movimientosErpDetectados;
+
+  if (effectiveRole === 'INICIAL') {
+    snapshotInicialBase = { ...currentSnapshot };
+    movimientosErpDetectados = undefined;
+  } else if (effectiveRole === 'CIERRE') {
+    const baseSource = campaign.snapshotInicialBase || campaign.snapshotTeoricoActual;
+    if (baseSource && Object.keys(baseSource).length > 0) {
+      if (!snapshotInicialBase) {
+        snapshotInicialBase = { ...baseSource };
+      }
+      const detected: Record<string, number> = {};
+      const allKeys = new Set([...Object.keys(baseSource), ...Object.keys(currentSnapshot)]);
+      for (const sku of allKeys) {
+        const baseStock = baseSource[sku]?.stockTeorico ?? 0;
+        const closeStock = currentSnapshot[sku]?.stockTeorico ?? 0;
+        const delta = baseStock - closeStock;
+        if (delta !== 0) {
+          detected[sku] = delta;
+        }
+      }
+      movimientosErpDetectados = detected;
+    }
+  }
+
   const snapshotRecord: CampaignSnapshotRecord = {
     id: `snap_${Date.now()}`,
     nombreArchivo: filename,
     fechaCarga: now,
     totalSkus: Object.keys(currentSnapshot).length,
     totalStockTeorico: totalStock,
-    totalVentasRegistradas: totalVentas
+    totalVentasRegistradas: totalVentas,
+    rolCarga: effectiveRole
   };
 
   const updatedCampaign: InventoryCampaign = {
@@ -274,6 +307,8 @@ export function importPharmacySnapshotToCampaign(
     local: detectedLocal || campaign.local,
     fechaActualizacion: now,
     snapshotTeoricoActual: currentSnapshot,
+    snapshotInicialBase,
+    movimientosErpDetectados,
     historialSnapshots: [snapshotRecord, ...campaign.historialSnapshots]
   };
 
@@ -506,15 +541,30 @@ export function computeCampaignConsolidationMatrix(
   for (const sku of theoreticalKeys) {
     processedSkus.add(sku);
     const snapItem = theoreticalSnapshot[sku];
+    const baseItem = campaign.snapshotInicialBase?.[sku];
     const phys = physicalMap.get(sku);
     const closed = campaign.itemsValidadosCerrados?.[sku];
     const manualSalesAdj = campaign.ajustesVentaManual?.[sku] || 0;
+    const movimientoErp = campaign.movimientosErpDetectados?.[sku] || 0;
 
     const stockTeorico = snapItem.stockTeorico || 0;
+    const stockInicialBase = baseItem?.stockTeorico;
     const ventaReg = snapItem.venta || 0;
     const stockFisico = phys ? phys.totalContado : 0;
     const effectiveTeorico = stockTeorico - manualSalesAdj;
     const diferenciaNeta = stockFisico - effectiveTeorico;
+
+    const minTurno = stockInicialBase !== undefined ? Math.min(stockInicialBase, stockTeorico) : stockTeorico;
+    const maxTurno = stockInicialBase !== undefined ? Math.max(stockInicialBase, stockTeorico) : stockTeorico;
+    const explicadoPorMovimiento = Boolean(
+      phys &&
+      phys.totalContado > 0 &&
+      stockInicialBase !== undefined &&
+      stockInicialBase !== stockTeorico &&
+      diferenciaNeta !== 0 &&
+      stockFisico >= minTurno &&
+      stockFisico <= maxTurno
+    );
 
     // El total espeja el de las filas: se acumula el teórico EFECTIVO (con el ajuste
     // de ventas del turno), no el del snapshot. Si no, el encabezado diría "faltan
@@ -530,6 +580,9 @@ export function computeCampaignConsolidationMatrix(
       proveedor: snapItem.proveedor || (phys ? phys.proveedor : '') || '',
       local: snapItem.local || campaign.local || '',
       stockTeorico,
+      stockInicialBase,
+      movimientoErpNeto: movimientoErp !== 0 ? movimientoErp : undefined,
+      explicadoPorMovimiento,
       stockFisicoTotal: stockFisico,
       ventaRegistrada: ventaReg,
       ajusteManualVenta: manualSalesAdj,
@@ -680,6 +733,41 @@ export function reopenSkuInCampaign(
     ...campaign,
     fechaActualizacion: new Date().toISOString(),
     itemsValidadosCerrados: newClosed
+  };
+}
+
+/**
+ * Valida y cierra en un solo paso las discrepancias cuyo conteo físico cae dentro
+ * del rango entre la Foto Inicial y la Foto de Cierre (Stock en Movimiento).
+ */
+export function validateShiftMovementsInCampaign(
+  campaign: InventoryCampaign,
+  rows: CampaignAuditRow[]
+): { updatedCampaign: InventoryCampaign; validatedCount: number } {
+  const candidates = rows.filter(r => !r.esCerrado && r.explicadoPorMovimiento);
+  if (candidates.length === 0) {
+    return { updatedCampaign: campaign, validatedCount: 0 };
+  }
+  const now = new Date().toISOString();
+  const nextClosed = { ...(campaign.itemsValidadosCerrados || {}) };
+  for (const r of candidates) {
+    nextClosed[r.sku] = {
+      sku: r.sku,
+      itemKey: r.sku,
+      fechaValidacion: now,
+      stockTeoricoValidado: r.stockTeoricoEfectivo,
+      stockFisicoValidado: r.stockFisicoTotal,
+      diferenciaValidada: r.diferenciaNeta,
+      nota: `Stock en movimiento: Inicial ${r.stockInicialBase} → Cierre ${r.stockTeorico} (Físico ${r.stockFisicoTotal})`
+    };
+  }
+  return {
+    updatedCampaign: {
+      ...campaign,
+      fechaActualizacion: now,
+      itemsValidadosCerrados: nextClosed
+    },
+    validatedCount: candidates.length
   };
 }
 

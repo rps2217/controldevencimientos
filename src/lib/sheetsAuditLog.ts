@@ -46,6 +46,7 @@ export async function saveAuditRowsToDedicatedSheet(
   const consolidatedCount = dedupeAuditRows(rows, headerList, nowIso).length;
 
   // 1. Intentar volcado en lote ultra-rápido en una sola petición HTTP (setSheetData)
+  let batchErrorMsg = '';
   try {
     const batchRes = await fetchFromScript({
       action: 'setSheetData',
@@ -55,7 +56,7 @@ export async function saveAuditRowsToDedicatedSheet(
       spreadsheetId: SPREADSHEET_ID
     });
 
-    if (batchRes && batchRes.success) {
+    if (batchRes && batchRes.success && !batchRes.error) {
       clearSheetsCache(sheetName);
       return {
         success: true,
@@ -63,30 +64,58 @@ export async function saveAuditRowsToDedicatedSheet(
         sheetName
       };
     }
+    if (batchRes?.error) {
+      batchErrorMsg = String(batchRes.error);
+      console.warn('[Sheets] Error en setSheetData, intentando fallback fila a fila:', batchErrorMsg);
+    }
   } catch (batchErr) {
-    console.warn('[Sheets] Volcado setSheetData no soportado por versión antigua de Apps Script, aplicando fallback fila a fila:', batchErr);
+    batchErrorMsg = batchErr instanceof Error ? batchErr.message : String(batchErr);
+    console.warn('[Sheets] Volcado setSheetData falló, aplicando fallback fila a fila:', batchErr);
   }
 
   // 2. Fallback resiliente para implementaciones anteriores de Apps Script.
   const rowsToAppend = dedupeAuditRows(rows, headerList, nowIso);
+  if (rowsToAppend.length === 0) {
+    return { success: true, count: 0, sheetName };
+  }
 
   if (!existingData || existingData.length === 0) {
     await appendRow(sheetName, headerList);
   }
 
   let successCount = 0;
+  let lastAppendErr = '';
   for (const values of rowsToAppend) {
     try {
-      await appendRow(sheetName, values);
-      successCount++;
+      const appendRes = await appendRow(sheetName, values);
+      if (appendRes && appendRes.error) {
+        lastAppendErr = String(appendRes.error);
+      } else {
+        successCount++;
+      }
     } catch (e) {
+      lastAppendErr = e instanceof Error ? e.message : String(e);
       console.error('[Sheets] Error insertando fila en hoja de auditoría:', e);
     }
   }
 
-  return { 
-    success: true, 
-    count: successCount, 
-    sheetName 
+  clearSheetsCache(sheetName);
+
+  if (successCount === 0) {
+    throw new Error(
+      `No se pudo guardar en "${sheetName}" (0/${rowsToAppend.length} filas). ${lastAppendErr || batchErrorMsg || 'Actualiza y despliega nuevamente tu Google Apps Script.'}`
+    );
+  }
+
+  if (successCount < rowsToAppend.length) {
+    throw new Error(
+      `Guardado parcial en "${sheetName}": se escribieron ${successCount} de ${rowsToAppend.length} filas. Reintenta para completar el respaldo.`
+    );
+  }
+
+  return {
+    success: true,
+    count: successCount,
+    sheetName
   };
 }

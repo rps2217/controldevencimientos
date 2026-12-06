@@ -136,7 +136,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
   {/* 4 Semáforo KPI Cards */}
   <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
     
-    {/* Card 1: 🟢 Cuadrados / Validados */}
+    {/* Card 1: Cuadrados / Validados */}
     <button
       onClick={() => { onSelectFilter('VALIDADO_OK'); }}
       className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
@@ -149,7 +149,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
         <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
           <CheckCircle2 className="w-4 h-4" /> Cuadrados / OK
         </span>
-        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">
+        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
           Cerrados
         </span>
       </div>
@@ -164,7 +164,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
       </span>
     </button>
 
-    {/* Card 2: 🟡 Discrepancias */}
+    {/* Card 2: Discrepancias */}
     <button
       onClick={() => { onSelectFilter('DISCREPANCIA'); }}
       className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
@@ -177,7 +177,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
         <span className="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
           <AlertTriangle className="w-4 h-4" /> Discrepancias
         </span>
-        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">
+        <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
           2da Pasada
         </span>
       </div>
@@ -192,7 +192,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
       </span>
     </button>
 
-    {/* Card 3: 🔴 Nunca Pistoleados */}
+    {/* Card 3: Nunca Pistoleados */}
     <button
       onClick={() => { onSelectFilter('NUNCA_PISTOLEADO'); }}
       className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
@@ -205,7 +205,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
         <span className="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
           <HelpCircle className="w-4 h-4" /> Nunca Pistoleados
         </span>
-        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200">
+        <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
           Pendientes
         </span>
       </div>
@@ -220,7 +220,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
       </span>
     </button>
 
-    {/* Card 4: 🔵 Hallazgos / No en ERP */}
+    {/* Card 4: Hallazgos / No en ERP */}
     <button
       onClick={() => { onSelectFilter('HALLAZGO'); }}
       className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
@@ -233,7 +233,7 @@ export const CampaignKpiSemaphore: React.FC<CampaignKpiSemaphoreProps> = ({
         <span className="text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
           <Package className="w-4 h-4" /> Hallazgos Físicos
         </span>
-        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200">
+        <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
           Sobrantes
         </span>
       </div>

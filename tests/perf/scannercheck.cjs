@@ -73,7 +73,7 @@ function req(method, p) {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(__dirname, 'seed.js'), 'utf8') });
   await send('Page.navigate', { url: URL_APP });
 
-  const openBtn = `[...document.querySelectorAll('button')].find(b=>b.getAttribute('title')==='Escanear c\\u00f3digo de barras o QR con la c\\u00e1mara')`;
+  const openBtn = `[...document.querySelectorAll('button')].find(b => /Escanear.*c[aá]mara/i.test(b.getAttribute('title') || ''))`;
   let mounted = false;
   for (let i = 0; i < 120; i++) { if (await ev2(`!!(${openBtn})`)) { mounted = true; break; } await sleep(250); }
   if (!mounted) return die(1);

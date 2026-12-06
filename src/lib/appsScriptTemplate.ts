@@ -193,31 +193,31 @@ function doPost(e) {
       if (!sheet) return responseJson({ error: 'Hoja no encontrada: ' + payload.sheetName });
 
       var matrixValues = payload.values || payload.rows || [];
-      if (!matrixValues || matrixValues.length === 0) {
-        return responseJson({ success: true, count: 0 });
+      if (!Array.isArray(matrixValues) || matrixValues.length === 0) {
+        return responseJson({ error: 'No se recibieron filas válidas para escribir en ' + payload.sheetName });
       }
-
-      // Limpiar contenido previo para sincronización limpia y exacta
-      sheet.clearContents();
 
       var numRows = matrixValues.length;
       var numCols = 1;
       for (var m = 0; m < matrixValues.length; m++) {
-        if (matrixValues[m] && matrixValues[m].length > numCols) {
+        if (Array.isArray(matrixValues[m]) && matrixValues[m].length > numCols) {
           numCols = matrixValues[m].length;
         }
       }
 
-      // Normalizar filas con longitud uniforme
+      // Normalizar filas con longitud uniforme ANTES de tocar la hoja
       var normalizedData = [];
       for (var rowI = 0; rowI < numRows; rowI++) {
-        var rowArr = matrixValues[rowI] || [];
+        var rowArr = Array.isArray(matrixValues[rowI]) ? matrixValues[rowI] : [];
         var fullRow = [];
         for (var colI = 0; colI < numCols; colI++) {
           fullRow.push(rowArr[colI] !== undefined && rowArr[colI] !== null ? String(rowArr[colI]) : '');
         }
         normalizedData.push(fullRow);
       }
+
+      var prevLastRow = sheet.getLastRow();
+      var prevLastCol = sheet.getLastColumn();
 
       var maxSheetRows = sheet.getMaxRows();
       if (numRows > maxSheetRows) {
@@ -228,7 +228,17 @@ function doPost(e) {
         sheet.insertColumnsAfter(maxSheetCols, numCols - maxSheetCols);
       }
 
+      // Escribir PRIMERO los nuevos datos (evita hoja en blanco si algo falla antes)
       sheet.getRange(1, 1, numRows, numCols).setValues(normalizedData);
+
+      // Limpiar solo las celdas sobrantes por debajo o a la derecha si antes había más
+      if (prevLastRow > numRows) {
+        sheet.getRange(numRows + 1, 1, prevLastRow - numRows, Math.max(prevLastCol, numCols)).clearContent();
+      }
+      if (prevLastCol > numCols) {
+        sheet.getRange(1, numCols + 1, numRows, prevLastCol - numCols).clearContent();
+      }
+
       return responseJson({ success: true, rowCount: numRows, colCount: numCols });
     }
 
@@ -401,8 +411,8 @@ function doPost(e) {
           sheet.getRange(keyRow[key], 1, 1, 3).setValues([[key, value, nowIso]]);
         } else {
           sheet.appendRow([key, value, nowIso]);
+          keyRow[key] = sheet.getLastRow();
         }
-        keyRow[key] = sheet.getLastRow();
       };
 
       var chunks = [];

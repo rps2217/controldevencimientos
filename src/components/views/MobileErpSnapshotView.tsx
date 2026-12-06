@@ -5,28 +5,31 @@ import {
   CampaignConsolidationMatrix,
   CampaignAuditRow
 } from '../../types';
-import { 
-  computeCampaignConsolidationMatrix, 
-  markSkuAsClosedInCampaign, 
-  reopenSkuInCampaign
+import {
+  computeCampaignConsolidationMatrix,
+  markSkuAsClosedInCampaign,
+  reopenSkuInCampaign,
+  buildAuditRowsFromCampaignMatrix
 } from '../../utils/campaignUtils';
 import { playBeep } from '../../utils/stockCountUtils';
-import { formatLocaleNumber } from '../../utils/pureCalculations';
-import { 
-  Search, 
-  Loader2, 
-  CheckCircle2, 
-  AlertTriangle, 
-  XCircle, 
-  PlusCircle, 
-  Zap, 
-  RefreshCw, 
-  FileSpreadsheet, 
-  Package, 
+import { formatLocaleNumber, getErrorMessage } from '../../utils/pureCalculations';
+import { saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
+import {
+  Search,
+  Loader2,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  PlusCircle,
+  Zap,
+  RefreshCw,
+  FileSpreadsheet,
+  Package,
   Building2,
   Upload,
   Check,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Database
 } from 'lucide-react';
 
 interface MobileErpSnapshotViewProps {
@@ -59,6 +62,7 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'DISCREPANCIA' | 'NUNCA_PISTOLEADO' | 'VALIDADO_OK' | 'HALLAZGO'>('DISCREPANCIA');
+  const [isSavingAudit, setIsSavingAudit] = useState(false);
 
   // Active campaign
   const activeCampaign = useMemo(() => {
@@ -127,6 +131,26 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
       onUpdateCampaigns(allUpdated);
       playBeep('success');
       showToast(`SKU ${row.sku} validado como cerrado`, 'success');
+    }
+  };
+
+  const handleSaveToAuditSheet = async () => {
+    if (!matrix || !activeCampaign) return;
+    setIsSavingAudit(true);
+    try {
+      const rows = buildAuditRowsFromCampaignMatrix(matrix, activeCampaign);
+      const res = await saveAuditRowsToDedicatedSheet('_AUDITORIA_INVENTARIO', rows);
+      playBeep('success');
+      showToast(
+        `${res.count} registros respaldados en _AUDITORIA_INVENTARIO (sin tocar VENCIMIENTOS).`,
+        'success',
+        'Auditoría Guardada'
+      );
+    } catch (e: unknown) {
+      playBeep('error');
+      showToast(`Error al guardar en _AUDITORIA_INVENTARIO: ${getErrorMessage(e)}`, 'error', 'Error');
+    } finally {
+      setIsSavingAudit(false);
     }
   };
 
@@ -230,33 +254,47 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
         /* Active ERP Snapshot Content */
         <div className="flex-1 flex flex-col overflow-hidden">
           
-          {/* Quick Metrics Grid for Mobile (2x2) */}
-          <div className="p-2.5 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-700/80 grid grid-cols-2 gap-2 shrink-0">
-            {/* Total ERP */}
-            <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Teórico ERP</span>
-              <div className="flex items-baseline justify-between mt-0.5">
-                <span className="text-sm font-black text-slate-800 dark:text-slate-100">
-                  {formatLocaleNumber(matrix.totalSkusTeoricos)} <span className="text-[10px] font-normal text-slate-400">SKUs</span>
-                </span>
-                <span className="text-[10px] font-bold text-slate-500 font-mono">
-                  {formatLocaleNumber(matrix.totalTeoricoEsperado)} u.
-                </span>
+          {/* Quick Metrics Grid + Save to _AUDITORIA_INVENTARIO */}
+          <div className="p-2.5 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-700/80 flex flex-col gap-2 shrink-0 tabular-nums">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Teórico ERP</span>
+                <div className="flex items-baseline justify-between mt-0.5">
+                  <span className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100">
+                    {formatLocaleNumber(matrix.totalSkusTeoricos)} <span className="text-[11px] font-normal text-slate-400">SKUs</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500 font-mono">
+                    {formatLocaleNumber(matrix.totalTeoricoEsperado)} u.
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Físico Contado</span>
+                <div className="flex items-baseline justify-between mt-0.5">
+                  <span className="text-sm font-bold font-mono text-blue-600 dark:text-blue-400">
+                    {formatLocaleNumber(matrix.totalFisicoContado)} <span className="text-[11px] font-normal text-slate-400">u.</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    {matrix.porcentajeCobertura.toFixed(0)}% cov
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Físico Contado */}
-            <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Físico Contado</span>
-              <div className="flex items-baseline justify-between mt-0.5">
-                <span className="text-sm font-black text-blue-600 dark:text-blue-400">
-                  {formatLocaleNumber(matrix.totalFisicoContado)} <span className="text-[10px] font-normal text-slate-400">u.</span>
-                </span>
-                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                  {matrix.porcentajeCobertura.toFixed(0)}% cov
-                </span>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={handleSaveToAuditSheet}
+              disabled={isSavingAudit}
+              className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              {isSavingAudit ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Database className="w-4 h-4" />
+              )}
+              <span>{isSavingAudit ? 'Guardando...' : 'Guardar en _AUDITORIA_INVENTARIO'}</span>
+            </button>
           </div>
 
           {/* Filter Pills Horizontal Scroll */}
@@ -382,70 +420,66 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    {/* Header Row: SKU & Status Badge */}
+                    {/* Header Row: SKU & Status */}
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="font-mono text-xs font-black text-slate-900 dark:text-slate-100">
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {row.sku}
                       </span>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="text-[11px] font-bold">
                         {row.esCerrado ? (
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black flex items-center gap-0.5">
-                            <Check className="w-2.5 h-2.5" /> Validado
+                          <span className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Validado
                           </span>
                         ) : row.estadoGlobal === 'NUNCA_PISTOLEADO' ? (
-                          <span className="px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[10px] font-bold">
-                            Sin Conteo
-                          </span>
+                          <span className="text-rose-600 dark:text-rose-400">Sin Conteo</span>
                         ) : row.estadoGlobal === 'HALLAZGO' ? (
-                          <span className="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">
-                            Hallazgo Extra
-                          </span>
+                          <span className="text-blue-600 dark:text-blue-400">Hallazgo Extra</span>
                         ) : isMissing ? (
-                          <span className="px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[10px] font-black">
-                            Faltan {Math.abs(diff)}
-                          </span>
+                          <span className="text-rose-600 dark:text-rose-400">Faltan {Math.abs(diff)}</span>
                         ) : isOver ? (
-                          <span className="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-black">
-                            Sobran +{diff}
-                          </span>
+                          <span className="text-blue-600 dark:text-blue-400">Sobran +{diff}</span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                            Cuadrado
-                          </span>
+                          <span className="text-emerald-600 dark:text-emerald-400">Cuadrado</span>
                         )}
                       </div>
                     </div>
 
                     {/* Product Name */}
-                    <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug mb-2 line-clamp-2">
+                    <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug mb-1.5 line-clamp-2">
                       {row.descripcion}
                     </h4>
 
+                    {row.explicadoPorMovimiento && (
+                      <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mb-2">
+                        Explicado por movimiento de turno ({row.stockInicialBase} → {row.stockTeorico})
+                      </p>
+                    )}
+
                     {/* 3-Column Comparison: Teórico ERP | Físico | Diferencia */}
-                    <div className="grid grid-cols-3 gap-1 p-2 rounded-lg bg-slate-50 dark:bg-slate-900/80 border border-slate-100 dark:border-slate-800 text-center mb-2">
+                    <div className="grid grid-cols-3 gap-1 p-2 rounded-lg bg-slate-50 dark:bg-slate-900/80 border border-slate-100 dark:border-slate-800 text-center mb-2 tabular-nums">
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase">Teórico ERP</span>
-                        <span className="text-xs font-black text-slate-700 dark:text-slate-200">
+                        <span className="block text-[10px] font-semibold text-slate-400">Teórico ERP</span>
+                        <span className="text-xs font-bold font-mono text-slate-700 dark:text-slate-200">
                           {formatLocaleNumber(row.stockTeorico)}
                         </span>
                       </div>
 
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase">Físico Cont.</span>
-                        <span className="text-xs font-black text-blue-600 dark:text-blue-400">
+                        <span className="block text-[10px] font-semibold text-slate-400">Físico Cont.</span>
+                        <span className="text-xs font-bold font-mono text-blue-600 dark:text-blue-400">
                           {formatLocaleNumber(row.stockFisicoTotal)}
                         </span>
                       </div>
 
                       <div>
-                        <span className="block text-[9px] font-bold text-slate-400 uppercase">Diferencia</span>
-                        <span className={`text-xs font-black ${
+                        <span className="block text-[10px] font-semibold text-slate-400">Diferencia</span>
+                        <span className={`text-xs font-bold font-mono ${
                           diff === 0 
-                            ? 'text-emerald-600' 
+                            ? 'text-emerald-600 dark:text-emerald-400' 
                             : diff > 0 
-                            ? 'text-blue-600' 
-                            : 'text-red-600'
+                            ? 'text-blue-600 dark:text-blue-400' 
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}>
                           {diff > 0 ? `+${diff}` : diff}
                         </span>
@@ -454,22 +488,17 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
 
                     {/* Furniture Locations if counted */}
                     {row.sesionesDondeAparece && row.sesionesDondeAparece.length > 0 && (
-                      <div className="mb-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1 flex-wrap">
-                        <span className="font-bold text-slate-600 dark:text-slate-300">En muebles:</span>
-                        {row.sesionesDondeAparece.map((s, idx) => (
-                          <span key={idx} className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70 text-slate-700 dark:text-slate-300 font-mono">
-                            {s.nombreSesion} ({s.cantidad})
-                          </span>
-                        ))}
-                      </div>
+                      <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Muebles: {row.sesionesDondeAparece.map((s) => `${s.nombreSesion} (${s.cantidad})`).join(' · ')}
+                      </p>
                     )}
 
                     {/* Action Bar: Pistolear & Validar */}
-                    <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => onSwitchToTerminal(row.sku)}
-                        className="flex-1 py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                        className="flex-1 min-h-[44px] py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Zap className="w-3.5 h-3.5" />
                         <span>Pistolear en Mueble</span>
@@ -478,7 +507,7 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleToggleValidate(row, e)}
-                        className={`py-1.5 px-3 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                        className={`min-h-[44px] py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                           row.esCerrado
                             ? 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                             : 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'

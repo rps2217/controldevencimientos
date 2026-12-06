@@ -1,16 +1,16 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { 
-  Barcode, 
-  Camera, 
-  RotateCcw, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Layers, 
-  MapPin, 
-  Volume2, 
-  VolumeX, 
-  Edit3, 
-  Check, 
+import {
+  Barcode,
+  Camera,
+  RotateCcw,
+  CheckCircle2,
+  AlertTriangle,
+  Layers,
+  MapPin,
+  Volume2,
+  VolumeX,
+  Edit3,
+  Check,
   X,
   PackageCheck,
   Search,
@@ -18,8 +18,7 @@ import {
   Unlock,
   Sparkles,
   ArrowRight,
-  HelpCircle,
-  Info
+  Keyboard
 } from 'lucide-react';
 import type { StockCountEntry, StockCountSession } from '../../types';
 import type { MasterCatalogIndex, MasterProductSummary } from '../../utils/referenceResolver';
@@ -60,8 +59,18 @@ export interface BentoCountTerminalProps {
   masterCatalogIndex?: MasterCatalogIndex;
   onOpenLiveCamera: () => void;
   onGoToReconciliation: () => void;
+  onFinalizeSession?: () => void;
+  onTypedSkuChange?: (val: string) => void;
   showToast: (message: string, type?: 'success' | 'error' | 'warning' | 'info', title?: string) => void;
-  campaignSkuStats?: any;
+  campaignSkuStats?: {
+    inErp: boolean;
+    stockTeorico: number | null;
+    ventaAjuste: number;
+    stockEfectivo: number | null;
+    totalFisicoCampana: number;
+    diferencia: number | null;
+    isValidatedInCampaign: boolean;
+  } | null;
   yearsList: string[];
   expiryPromptSku: string | null;
   setExpiryPromptSku: (sku: string | null) => void;
@@ -74,10 +83,12 @@ export interface BentoCountTerminalProps {
   onFinishFurnitureAndNext?: () => void;
 }
 
+const QUICK_PACKS = [1, 6, 10, 20, 30, 50];
+
 /**
- * BentoCountTerminal:
- * Arquitectura Bento Grid intuitiva para conteo de inventario físico.
- * Diseñada para máxima claridad, velocidad y facilidad para operarios de cualquier nivel.
+ * Terminal de Conteo de Escritorio:
+ * Disposición operativa limpia de 2 columnas diseñada para lectura láser USB/Bluetooth,
+ * entrada manual rápida con multiplicador, feedback LIFO inmediato y cierre directo a Cuadratura.
  */
 export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   currentSession,
@@ -89,8 +100,6 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   onCommitScan,
   onIncrementSku,
   onDecrementSku,
-  onRemoveSkuAllEntries: _onRemoveSkuAllEntries,
-  onRemoveEntry: _onRemoveEntry,
   onUndoLastEntry,
   groupedSkuEntries,
   pendingItems,
@@ -98,6 +107,8 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   masterCatalogIndex,
   onOpenLiveCamera,
   onGoToReconciliation,
+  onFinalizeSession,
+  onTypedSkuChange,
   showToast,
   campaignSkuStats,
   yearsList,
@@ -111,7 +122,8 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   onBackToCampaign,
   onFinishFurnitureAndNext
 }) => {
-  // Input buffer for direct typing via Industrial Numpad or Bluetooth Laser gun
+  const isBlind = currentSession.modo === 'BLIND';
+
   const [inputBuffer, setInputBuffer] = useState<string>('');
   const [multiplier, setMultiplier] = useState<number>(1);
   const [soundHapticsEnabled, setSoundHapticsEnabled] = useState<boolean>(true);
@@ -120,16 +132,21 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   const [pulseCountAnim, setPulseCountAnim] = useState<boolean>(false);
   const [activeSideTab, setActiveSideTab] = useState<'RECENT' | 'PENDING'>('RECENT');
   const [searchFilter, setSearchFilter] = useState<string>('');
-  const [showQuickGuide, setShowQuickGuide] = useState<boolean>(false);
+  const [showNumpad, setShowNumpad] = useState<boolean>(false);
 
-  // Autocomplete dropdown matches
   const [catalogSearchResults, setCatalogSearchResults] = useState<MasterProductSummary[]>([]);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const laserHardwareInputRef = useRef<HTMLInputElement>(null);
+  const qtyInputRef = useRef<HTMLInputElement>(null);
 
-  // Enhanced supplier directed count metrics
+  const typedCatalogMatch = useMemo(() => {
+    const clean = inputBuffer.trim();
+    if (!clean || !masterCatalogIndex) return null;
+    return masterCatalogIndex.getBySku(clean) || null;
+  }, [inputBuffer, masterCatalogIndex]);
+
   const progressPercent = useMemo(() => {
     if (!currentSession?.skuScope || currentSession.skuScope.length === 0) return 0;
     const totalExpected = currentSession.skuScope.length;
@@ -137,42 +154,34 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
     return Math.round((countedInScope / totalExpected) * 100);
   }, [currentSession, groupedSkuEntries]);
 
-  // Trigger haptic vibration on mobile hardware
   const triggerHaptic = (type: 'success' | 'alert' | 'undo') => {
     if (!soundHapticsEnabled) return;
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
-        if (type === 'success') navigator.vibrate(40);
+        if (type === 'success') navigator.vibrate(35);
         else if (type === 'alert') navigator.vibrate([60, 40, 60]);
-        else if (type === 'undo') navigator.vibrate(80);
+        else if (type === 'undo') navigator.vibrate(70);
       } catch {}
     }
   };
 
-  // Keep hidden laser input focused for hardware / bluetooth gun scanners
   useEffect(() => {
-    const focusScanner = () => {
-      if (!isEditingLocation && !expiryPromptSku && laserHardwareInputRef.current) {
-        laserHardwareInputRef.current.focus({ preventScroll: true });
-      }
-    };
-    focusScanner();
-    const interval = setInterval(focusScanner, 2500);
-    return () => clearInterval(interval);
-  }, [isEditingLocation, expiryPromptSku]);
+    if (!isEditingLocation && !expiryPromptSku) {
+      laserHardwareInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [isEditingLocation, expiryPromptSku, currentSession.id]);
 
-  // Flash count animation whenever lastScanned changes
   useEffect(() => {
     if (lastScannedItem) {
       setPulseCountAnim(true);
-      const t = setTimeout(() => setPulseCountAnim(false), 220);
+      const t = setTimeout(() => setPulseCountAnim(false), 200);
       return () => clearTimeout(t);
     }
   }, [lastScannedItem?.sku, lastScannedItem?.totalAcumulado]);
 
-  // Handle master product search / SKU matching
   const handleInputChange = (val: string) => {
     setInputBuffer(val);
+    onTypedSkuChange?.(val);
     const clean = val.trim();
     if (!clean || !masterCatalogIndex) {
       setCatalogSearchResults([]);
@@ -181,7 +190,6 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
       return;
     }
 
-    // Exact O(1) match
     const exact = masterCatalogIndex.getBySku(clean);
     if (exact) {
       setIsSearchDropdownOpen(false);
@@ -189,21 +197,23 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
       return;
     }
 
-    // Debounced search
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     searchDebounceRef.current = setTimeout(() => {
       const results = masterCatalogIndex.search(clean, 5);
       setCatalogSearchResults(results);
       setIsSearchDropdownOpen(results.length > 0);
-    }, 180);
+    }, 150);
   };
 
-  // Core scan processor
-  const processScanCode = (code: string, qty: number = multiplier) => {
+  const processScanCode = (code: string, qtyOverride?: number) => {
     const cleanCode = code.trim();
     if (!cleanCode) return;
 
-    // Check expiry requirement
+    const rawQtyInput = qtyInputRef.current ? Number(qtyInputRef.current.value) : NaN;
+    const qty = qtyOverride !== undefined
+      ? qtyOverride
+      : (!Number.isNaN(rawQtyInput) && rawQtyInput >= 0 ? rawQtyInput : multiplier);
+
     if (currentSession.requiereVencimiento) {
       const existing = currentSession.conteos.find(c => c.sku === cleanCode && c.mm && c.yyyy);
       if (!existing) {
@@ -216,49 +226,49 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
     triggerHaptic('success');
     if (soundHapticsEnabled) playBeep('success');
 
-    // Reset multiplier back to 1 if it was a custom box
-    if (multiplier !== 1) {
-      setMultiplier(1);
-    }
+    setMultiplier(1);
     setIsSearchDropdownOpen(false);
+    setCatalogSearchResults([]);
+    onTypedSkuChange?.('');
   };
 
-  // Fast complete remaining provider SKUs with 0 stock
   const handleCompleteWithZeros = () => {
     const uncounted = pendingItems.filter(item => !groupedSkuEntries.some(g => g.sku === item.sku));
     if (uncounted.length === 0) {
       showToast('No hay productos pendientes por completar con ceros', 'info');
       return;
     }
-    
-    // Commit a 0-quantity scan for each uncounted SKU
-    uncounted.forEach(item => {
-      onCommitScan(item.sku, 0);
-    });
-    
+    uncounted.forEach(item => onCommitScan(item.sku, 0));
     showToast(`Se registraron ${uncounted.length} productos con cantidad 0`, 'success');
   };
 
-  // Handle hardware laser / keyboard scan submission
   const handleHardwareScanSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const code = inputBuffer.trim();
+    const domSku = laserHardwareInputRef.current?.value || '';
+    const code = (inputBuffer || domSku).trim();
     if (!code) return;
 
-    processScanCode(code);
+    const domQty = qtyInputRef.current?.value;
+    const qty = domQty !== undefined && domQty !== '' && Number.isFinite(Number(domQty))
+      ? Number(domQty)
+      : multiplier;
+
+    processScanCode(code, qty);
     setInputBuffer('');
+    if (laserHardwareInputRef.current) laserHardwareInputRef.current.value = '';
+    if (qtyInputRef.current) qtyInputRef.current.value = '1';
   };
 
-  // Numpad key press handler
   const handleNumpadPress = (val: string) => {
     if (val === 'CLEAR') {
-      setInputBuffer('');
+      handleInputChange('');
       triggerHaptic('undo');
     } else if (val === 'BACKSPACE') {
-      setInputBuffer(prev => prev.slice(0, -1));
+      handleInputChange(inputBuffer.slice(0, -1));
     } else if (val === 'ENTER') {
-      if (inputBuffer.trim()) {
-        processScanCode(inputBuffer.trim());
+      const code = (inputBuffer || laserHardwareInputRef.current?.value || '').trim();
+      if (code) {
+        processScanCode(code);
         setInputBuffer('');
       }
     } else {
@@ -266,7 +276,6 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
     }
   };
 
-  // Handle Location change
   const handleSaveLocation = () => {
     const clean = tempLocation.trim();
     if (clean) {
@@ -276,272 +285,393 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
     }
   };
 
-  // Theoretical comparison for active SKU
-  const activeTeorico = lastScannedItem && theoreticalItemsMap ? (theoreticalItemsMap.get(lastScannedItem.sku) ?? null) : null;
-  const activeDifference = (lastScannedItem && activeTeorico !== null) ? (lastScannedItem.totalAcumulado - activeTeorico) : null;
+  const activeTeorico = !isBlind && lastScannedItem && theoreticalItemsMap
+    ? (theoreticalItemsMap.get(lastScannedItem.sku) ?? null)
+    : null;
+  const activeDifference = (lastScannedItem && activeTeorico !== null)
+    ? (lastScannedItem.totalAcumulado - activeTeorico)
+    : null;
 
-  // Session stats
   const totalUnitsInSession = currentSession.conteos.reduce((a, b) => a + b.cantidad, 0);
   const uniqueSkusCount = groupedSkuEntries.length;
+  const totalReadingsCount = currentSession.conteos.length;
 
-  // Filtered recent items
   const filteredRecentItems = useMemo(() => {
-    if (!searchFilter.trim()) return groupedSkuEntries.slice(0, 15);
+    if (!searchFilter.trim()) return groupedSkuEntries.slice(0, 40);
     const q = searchFilter.toLowerCase().trim();
-    return groupedSkuEntries.filter(g => 
+    return groupedSkuEntries.filter(g =>
       g.sku.toLowerCase().includes(q) || g.descripcion.toLowerCase().includes(q)
-    ).slice(0, 15);
+    ).slice(0, 40);
   }, [groupedSkuEntries, searchFilter]);
 
-  // Filtered pending items
   const filteredPendingItems = useMemo(() => {
-    if (!searchFilter.trim()) return pendingItems.slice(0, 15);
+    if (isBlind) return [];
+    if (!searchFilter.trim()) return pendingItems.slice(0, 40);
     const q = searchFilter.toLowerCase().trim();
-    return pendingItems.filter(p => 
+    return pendingItems.filter(p =>
       p.sku.toLowerCase().includes(q) || p.descripcion.toLowerCase().includes(q)
-    ).slice(0, 15);
-  }, [pendingItems, searchFilter]);
+    ).slice(0, 40);
+  }, [pendingItems, searchFilter, isBlind]);
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 p-2 sm:p-4 overflow-y-auto">
-      
-      {/* Hidden input to capture physical Bluetooth / USB laser gun scans */}
-      <form onSubmit={handleHardwareScanSubmit} className="sr-only">
-        <input
-          ref={laserHardwareInputRef}
-          type="text"
-          value={inputBuffer}
-          onChange={(e) => handleInputChange(e.target.value)}
-          autoComplete="off"
-        />
-      </form>
+    <div className="flex-1 flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4 sm:p-5 overflow-y-auto">
+      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-      {/* Optional First-Time User Guide Banner */}
-      {showQuickGuide && (
-        <div className="max-w-7xl mx-auto w-full mb-3 bg-blue-950/80 border border-blue-800/80 rounded-2xl p-3.5 sm:p-4 text-xs text-blue-200 animate-in fade-in slide-in-from-top-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-bold text-white block">💡 Guía Rápida para el Operario:</span>
-              <p className="text-blue-200/90 text-[11px] leading-relaxed">
-                1. <strong>Pistolea:</strong> Apunta el lector láser o usa la cámara para leer el código de barras.<br />
-                2. <strong>Cajas/Empaques:</strong> Selecciona el multiplicador (ej. ×6 o ×20) si estás contando bultos cerrados.<br />
-                3. <strong>Correcciones:</strong> Si te equivocas, pulsa <strong>UNDO</strong> o el botón <strong>-</strong> para restar.<br />
-                4. <strong>Cuadratura:</strong> Al terminar el mueble, pulsa <strong>Cuadratura</strong> para revisar sobrantes y faltantes.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowQuickGuide(false)}
-            className="px-3 py-1.5 bg-blue-800 hover:bg-blue-700 text-white font-bold rounded-xl text-xs cursor-pointer shrink-0"
-          >
-            Entendido
-          </button>
-        </div>
-      )}
+        {/* ======================================================== */}
+        {/* COLUMNA IZQUIERDA: ENTRADA DE LECTURAS Y VISOR ACTIVO    */}
+        {/* ======================================================== */}
+        <div className="lg:col-span-7 flex flex-col gap-4">
 
-      {/* ======================================================== */}
-      {/* BENTO GRID CONTAINER                                     */}
-      {/* ======================================================== */}
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4">
+          {/* Barra operativa del mueble */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                {onBackToSessions && (
+                  <button
+                    type="button"
+                    onClick={onBackToSessions}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                    title="Cambiar o ver otros muebles"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span className="truncate max-w-[160px]">{currentSession.nombre}</span>
+                  </button>
+                )}
 
-        {/* ---------------------------------------------------- */}
-        {/* BENTO BOX 1: UBICACIÓN Y CONTEXTO (Col 1-7 Top)      */}
-        {/* ---------------------------------------------------- */}
-        <div className="md:col-span-7 bg-slate-800/90 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-2.5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2 truncate">
-              {onBackToSessions && (
+                {onBackToCampaign && (
+                  <button
+                    type="button"
+                    onClick={onBackToCampaign}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                    title="Volver a consolidación de Campaña en tienda"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Campaña</span>
+                  </button>
+                )}
+
+                {isEditingLocation ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={tempLocation}
+                      onChange={(e) => setTempLocation(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveLocation();
+                        if (e.key === 'Escape') setIsEditingLocation(false);
+                      }}
+                      placeholder="Pasillo o Mueble..."
+                      className="px-2.5 py-1 bg-white dark:bg-slate-950 border border-blue-500 rounded-lg text-xs font-semibold outline-none w-40"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveLocation}
+                      className="p-1.5 bg-emerald-600 text-white rounded-lg cursor-pointer"
+                      aria-label="Confirmar ubicación"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingLocation(false)}
+                      className="p-1.5 bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer"
+                      aria-label="Cancelar edición"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTempLocation(activeLocation || currentSession.ubicacion || currentSession.nombre);
+                      setIsEditingLocation(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer"
+                    title="Editar ubicación / mueble"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="truncate max-w-[140px]">{activeLocation || currentSession.ubicacion || currentSession.nombre}</span>
+                    <Edit3 className="w-3 h-3 text-slate-400" />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={onBackToSessions}
-                  className="px-2.5 py-1.5 bg-slate-900/90 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border border-slate-700"
-                  title="Cambiar o ver otros muebles"
+                  onClick={onToggleLocationLock}
+                  className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                    isLocationLocked
+                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                  title={isLocationLocked ? 'Ubicación FIJA' : 'Ubicación LIBRE'}
                 >
-                  <Layers className="w-3.5 h-3.5 text-blue-400" />
-                  <span className="truncate max-w-[130px]">{currentSession.nombre}</span>
+                  {isLocationLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 </button>
-              )}
-              {onBackToCampaign && (
-                <button
-                  type="button"
-                  onClick={onBackToCampaign}
-                  className="px-2.5 py-1.5 bg-slate-900/90 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer border border-slate-700"
-                  title="Volver a consolidación de Campaña en tienda"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Campaña</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onToggleLocationLock}
-                className={`p-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  isLocationLocked
-                    ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                    : 'bg-slate-700 text-slate-400 hover:text-slate-200'
-                }`}
-                title={isLocationLocked ? 'Ubicación FIJA' : 'Ubicación LIBRE'}
-              >
-                {isLocationLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowQuickGuide(!showQuickGuide)}
-                className={`p-1.5 rounded-xl border transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold ${
-                  showQuickGuide 
-                    ? 'bg-blue-950/70 border-blue-800 text-blue-300' 
-                    : 'bg-slate-700 border-slate-600 text-slate-300 hover:text-white'
-                }`}
-                title="Ver ayuda rápida de conteo"
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Ayuda</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSoundHapticsEnabled(!soundHapticsEnabled);
-                  triggerHaptic('success');
-                }}
-                className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                  soundHapticsEnabled 
-                    ? 'bg-blue-950/70 border-blue-800 text-blue-400' 
-                    : 'bg-slate-700 border-slate-600 text-slate-400'
-                }`}
-                title={soundHapticsEnabled ? 'Sonido & Vibración Activos' : 'Silencio'}
-              >
-                {soundHapticsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={onGoToReconciliation}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Cuadratura</span>
-              </button>
-
-              {onFinishFurnitureAndNext && (
-                <button
-                  type="button"
-                  onClick={onFinishFurnitureAndNext}
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black transition-colors shadow-sm cursor-pointer flex items-center gap-1.5 active:scale-95"
-                  title="Guardar este mueble y pasar automáticamente al siguiente"
-                >
-                  <span>🏁 Siguiente Mueble</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Editable Location Bar */}
-          {isEditingLocation ? (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={tempLocation}
-                onChange={(e) => setTempLocation(e.target.value)}
-                placeholder="Ej: Mueble 1 (Lácteos)"
-                className="px-3 py-2 bg-slate-900 border border-blue-500 rounded-xl text-sm font-bold text-white outline-none w-full"
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={handleSaveLocation}
-                className="p-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl cursor-pointer"
-              >
-                <Check className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsEditingLocation(false)}
-                className="p-2 bg-slate-700 text-slate-300 rounded-xl cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div 
-              onClick={() => {
-                setTempLocation(activeLocation || currentSession.ubicacion || 'Mueble 1');
-                setIsEditingLocation(true);
-              }}
-              className="flex items-center justify-between px-3 py-2 bg-slate-900/90 hover:bg-slate-900 border border-slate-700/60 rounded-xl cursor-pointer transition-colors group"
-            >
-              <div className="flex items-center gap-2 truncate">
-                <MapPin className="w-4 h-4 text-blue-400 shrink-0" />
-                <span className="font-bold text-sm text-slate-100 truncate">
-                  {activeLocation || currentSession.ubicacion || 'Mueble 1'}
-                </span>
               </div>
-              <span className="text-[11px] text-slate-400 group-hover:text-blue-400 flex items-center gap-1">
-                <Edit3 className="w-3 h-3" />
-                Cambiar Mueble
-              </span>
-            </div>
-          )}
-        </div>
 
-        {/* ---------------------------------------------------- */}
-        {/* BENTO BOX 2: MÉTRICAS & TOTALES (Col 8-12 Top)       */}
-        {/* ---------------------------------------------------- */}
-        <div className="md:col-span-5 bg-slate-800/90 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex items-center justify-between">
-          <div className="grid grid-cols-2 gap-4 flex-1 pr-3 border-r border-slate-700">
-            <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Total Unidades
-              </span>
-              <span className="text-2xl sm:text-3xl font-mono font-black text-emerald-400 leading-tight">
-                {formatLocaleNumber(totalUnitsInSession)}
-              </span>
-              <span className="text-[10px] text-slate-400">contadas</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSoundHapticsEnabled(!soundHapticsEnabled);
+                    triggerHaptic('success');
+                  }}
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  title={soundHapticsEnabled ? 'Sonido Activo' : 'Silencio'}
+                >
+                  {soundHapticsEnabled ? <Volume2 className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUndoLastEntry();
+                    triggerHaptic('undo');
+                    playBeep('skip');
+                  }}
+                  disabled={totalReadingsCount === 0}
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
+                  title="Deshacer última lectura (Ctrl+Z)"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Deshacer</span>
+                </button>
+
+                {onFinishFurnitureAndNext && (
+                  <button
+                    type="button"
+                    onClick={onFinishFurnitureAndNext}
+                    className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 cursor-pointer"
+                    title="Cerrar este mueble y abrir el siguiente"
+                  >
+                    <span>Siguiente Mueble</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onFinalizeSession || onGoToReconciliation}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Finalizar conteo, ver cuadratura y guardar en _AUDITORIA_INVENTARIO"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{isBlind && currentSession.estado !== 'COMPLETED' ? 'Finalizar Conteo' : 'Finalizar y Cuadrar'}</span>
+                </button>
+              </div>
             </div>
 
-            <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Productos (SKUs)
-              </span>
-              <span className="text-2xl sm:text-3xl font-mono font-black text-blue-400 leading-tight">
-                {uniqueSkusCount}
-              </span>
-              <span className="text-[10px] text-slate-400">distintos</span>
-            </div>
+            {/* Formulario principal de pistoleo y búsqueda */}
+            <form onSubmit={handleHardwareScanSubmit} className="relative flex flex-col gap-2.5 pt-1">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={laserHardwareInputRef}
+                    type="text"
+                    value={inputBuffer}
+                    onChange={(e) => handleInputChange(e.target.value)}
+                    placeholder="Escanear o buscar SKU..."
+                    autoComplete="off"
+                    className="w-full h-11 pl-10 pr-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-blue-600 dark:focus:border-blue-500 rounded-xl text-sm font-mono font-semibold text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+
+                <div className="w-24 shrink-0">
+                  <input
+                    ref={qtyInputRef}
+                    type="number"
+                    min="0"
+                    value={multiplier}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setMultiplier(Number.isFinite(v) && v >= 0 ? v : 1);
+                    }}
+                    aria-label="Cantidad a registrar"
+                    title="Cantidad por lectura"
+                    className="w-full h-11 px-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-blue-600 rounded-xl text-sm font-mono tabular-nums font-bold text-center text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="h-11 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer shrink-0 transition-colors"
+                >
+                  Registrar
+                </button>
+              </div>
+
+              {/* Vista previa en vivo del SKU tipado (en BLIND oculta estrictamente datos teóricos) */}
+              {(typedCatalogMatch || (!isBlind && campaignSkuStats)) && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400 shrink-0">
+                      {inputBuffer.trim()}
+                    </span>
+                    {typedCatalogMatch && (
+                      <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {typedCatalogMatch.name}
+                      </span>
+                    )}
+                  </div>
+                  {!isBlind && campaignSkuStats && (
+                    <CampaignSkuErpBadge stats={campaignSkuStats} compact />
+                  )}
+                </div>
+              )}
+
+              {/* Autocompletado del catálogo */}
+              {isSearchDropdownOpen && catalogSearchResults.length > 0 && (
+                <div className="absolute top-12 left-0 right-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  {catalogSearchResults.map(prod => (
+                    <button
+                      key={prod.sku}
+                      type="button"
+                      onClick={() => {
+                        processScanCode(prod.sku);
+                        setInputBuffer('');
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between text-xs cursor-pointer"
+                    >
+                      <div className="truncate pr-2">
+                        <span className="font-mono font-bold text-blue-600 dark:text-blue-400 mr-2">{prod.sku}</span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">{prod.name}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 shrink-0">{prod.provider || prod.category}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Multiplicadores rápidos, Cámara y Teclado táctil opcional */}
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1">
+                    Empaque:
+                  </span>
+                  {QUICK_PACKS.map(val => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        setMultiplier(val);
+                        if (qtyInputRef.current) qtyInputRef.current.value = String(val);
+                        triggerHaptic('success');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg font-mono tabular-nums text-xs font-semibold cursor-pointer transition-colors ${
+                        multiplier === val
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      ×{val}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowNumpad(prev => !prev)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      showNumpad
+                        ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Keyboard className="w-3.5 h-3.5" />
+                    <span>Teclado</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onOpenLiveCamera}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Cámara</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Teclado táctil colapsable para pantallas táctiles / PDA sin teclado */}
+            {showNumpad && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 gap-1.5 font-mono max-w-md">
+                {['7', '8', '9'].map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => handleNumpadPress(d)}
+                    className="h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-base rounded-lg cursor-pointer"
+                  >
+                    {d}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => handleNumpadPress('CLEAR')}
+                  className="h-10 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-bold text-xs rounded-lg border border-rose-200 dark:border-rose-800 cursor-pointer"
+                >
+                  CLR
+                </button>
+                {['4', '5', '6'].map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => handleNumpadPress(d)}
+                    className="h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-base rounded-lg cursor-pointer"
+                  >
+                    {d}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => handleNumpadPress('BACKSPACE')}
+                  className="h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-amber-600 dark:text-amber-400 font-bold text-sm rounded-lg cursor-pointer"
+                >
+                  ⌫
+                </button>
+                {['1', '2', '3'].map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => handleNumpadPress(d)}
+                    className="h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-base rounded-lg cursor-pointer"
+                  >
+                    {d}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => handleNumpadPress('ENTER')}
+                  className="row-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg cursor-pointer"
+                >
+                  OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNumpadPress('0')}
+                  className="col-span-2 h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-base rounded-lg cursor-pointer"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNumpadPress('-')}
+                  className="h-10 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-base rounded-lg cursor-pointer"
+                >
+                  -
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="pl-3 flex flex-col items-center justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                onUndoLastEntry();
-                triggerHaptic('undo');
-                playBeep('skip');
-              }}
-              disabled={currentSession.conteos.length === 0}
-              className="p-3 bg-slate-700/80 hover:bg-rose-950/60 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 hover:text-rose-300 rounded-2xl border border-slate-600 active:scale-95 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5"
-              title="Deshacer última lectura"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span className="text-[9px] font-bold">DESHACER</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ---------------------------------------------------- */}
-        {/* BENTO BOX 3: HERO LCD DISPLAY (Col 1-7 Center)       */}
-        {/* ---------------------------------------------------- */}
-        <div className="md:col-span-7 bg-slate-950 border-2 border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col justify-between relative overflow-hidden">
-          
-          {/* Expiry Prompt Modal if triggered */}
-          {expiryPromptSku ? (
-            <div className="animate-in fade-in zoom-in-95 duration-150">
+          {/* Visor del último producto escaneado o prompt de vencimiento */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+            {expiryPromptSku ? (
               <MobileExpiryPrompt
                 sku={expiryPromptSku}
                 quantity={multiplier}
@@ -574,83 +704,91 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                   playBeep('skip');
                 }}
               />
-            </div>
-          ) : lastScannedItem ? (
-            /* ACTIVE PRODUCT HERO */
-            <div className="flex flex-col items-center text-center">
-              {/* Header Badges */}
-              <div className="flex items-center gap-2 mb-2 flex-wrap justify-center">
-                <span className="px-3 py-1 bg-blue-950/90 border border-blue-800 text-blue-300 font-mono font-black text-sm rounded-xl tracking-wider">
-                  SKU: {lastScannedItem.sku}
-                </span>
-                {lastScannedItem.mm && lastScannedItem.yyyy && (
-                  <span className="px-2.5 py-1 bg-amber-950/90 border border-amber-800 text-amber-300 font-mono font-bold text-xs rounded-xl">
-                    Vto: {lastScannedItem.mm}/{lastScannedItem.yyyy}
-                  </span>
+            ) : lastScannedItem ? (
+              <div className="flex flex-col gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
+                        {lastScannedItem.sku}
+                      </span>
+                      {lastScannedItem.mm && lastScannedItem.yyyy && (
+                        <>
+                          <span>·</span>
+                          <span className="font-mono text-amber-600 dark:text-amber-400 font-semibold">
+                            Vto {lastScannedItem.mm}/{lastScannedItem.yyyy}
+                          </span>
+                        </>
+                      )}
+                      {!isBlind && campaignSkuStats && (
+                        <CampaignSkuErpBadge stats={campaignSkuStats} compact />
+                      )}
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
+                      {lastScannedItem.descripcion || 'Producto sin descripción'}
+                    </h3>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">
+                      Total en mueble
+                    </span>
+                    <div
+                      className={`text-4xl sm:text-5xl font-mono tabular-nums font-black text-emerald-600 dark:text-emerald-400 transition-transform duration-150 ${
+                        pulseCountAnim ? 'scale-105' : 'scale-100'
+                      }`}
+                    >
+                      {formatLocaleNumber(lastScannedItem.totalAcumulado)}
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      +{lastScannedItem.cantidad} última · {lastScannedItem.scanCount} {lastScannedItem.scanCount === 1 ? 'lectura' : 'lecturas'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Comparativa teórica en vivo (solo DOCUMENT; nunca en BLIND) */}
+                {!isBlind && activeTeorico !== null && (
+                  <div
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                      activeDifference === 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                        : activeDifference! > 0
+                        ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300'
+                        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
+                    }`}
+                  >
+                    {activeDifference === 0 ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>Cuadrado · Teórico ERP: {formatLocaleNumber(activeTeorico)} u.</span>
+                      </>
+                    ) : activeDifference! > 0 ? (
+                      <>
+                        <PackageCheck className="w-4 h-4 shrink-0" />
+                        <span>Sobrante: +{formatLocaleNumber(activeDifference!)} u. · Teórico ERP: {formatLocaleNumber(activeTeorico)} u.</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Faltante: {formatLocaleNumber(activeDifference!)} u. · Teórico ERP: {formatLocaleNumber(activeTeorico)} u.</span>
+                      </>
+                    )}
+                  </div>
                 )}
-                {campaignSkuStats && <CampaignSkuErpBadge stats={campaignSkuStats} compact />}
-              </div>
 
-              {/* Product Name */}
-              <h2 className="text-base sm:text-lg font-bold text-slate-100 line-clamp-2 leading-snug mb-3 max-w-md">
-                {lastScannedItem.descripcion || 'Producto sin descripción'}
-              </h2>
-
-              {/* GIGANTIC LCD NUMBER DISPLAY */}
-              <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl py-4 sm:py-5 px-6 flex flex-col items-center justify-center my-1 shadow-inner relative">
-                <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 mb-0.5">
-                  TOTAL CONTADO EN ESTE MUEBLE
-                </span>
-                
-                <div className={`text-6xl sm:text-7xl font-mono font-black text-emerald-400 tracking-tight transition-transform duration-150 ${pulseCountAnim ? 'scale-110 text-emerald-300' : 'scale-100'}`}>
-                  {formatLocaleNumber(lastScannedItem.totalAcumulado)}
-                </div>
-                
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-1">
-                  <span className="text-blue-400 font-bold font-mono">+{lastScannedItem.cantidad}</span> en última lectura • {lastScannedItem.scanCount} lecturas
-                </div>
-              </div>
-
-              {/* Theoretical comparison */}
-              {currentSession.modo !== 'BLIND' && activeTeorico !== null && (
-                <div className="mt-3 w-full">
-                  {activeDifference === 0 ? (
-                    <div className="px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>¡CUADRADO! Teórico del sistema: {activeTeorico} u.</span>
-                    </div>
-                  ) : activeDifference! > 0 ? (
-                    <div className="px-3 py-1.5 rounded-xl bg-blue-950/60 border border-blue-800/80 text-blue-300 text-xs font-bold flex items-center justify-center gap-1.5">
-                      <PackageCheck className="w-4 h-4 text-blue-400 shrink-0" />
-                      <span>SOBRANTE: +{activeDifference} u. (Teórico: {activeTeorico} u.)</span>
-                    </div>
-                  ) : (
-                    <div className="px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                      <span>FALTANTE: {activeDifference} u. (Teórico: {activeTeorico} u.)</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Quick Touch Steppers (-1, +1, +5, +10, +25, +50) */}
-              <div className="w-full mt-3">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1 text-left">
-                  Sumar Cantidad al Producto Activo:
-                </span>
-                <div className="grid grid-cols-6 gap-1.5 w-full font-mono font-bold text-xs">
+                {/* Controles rápidos para ajustar cantidad del SKU activo */}
+                <div className="grid grid-cols-6 gap-2 font-mono font-bold text-xs">
                   <button
                     type="button"
                     onClick={() => {
                       onDecrementSku(lastScannedItem.sku);
                       triggerHaptic('undo');
                     }}
-                    className="py-2.5 bg-slate-800 hover:bg-slate-700 text-rose-400 font-black text-sm rounded-xl border border-slate-700 active:scale-95 transition-all cursor-pointer flex items-center justify-center"
-                    title="Restar 1 unidad (-1)"
+                    className="py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer"
+                    title="Restar 1 unidad"
                   >
                     -1
                   </button>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -658,13 +796,12 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                       triggerHaptic('success');
                       if (soundHapticsEnabled) playBeep('success');
                     }}
-                    className="py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl shadow-md active:scale-95 transition-all cursor-pointer flex items-center justify-center"
-                    title="Sumar 1 unidad (+1)"
+                    className="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl cursor-pointer"
+                    title="Sumar 1 unidad"
                   >
                     +1
                   </button>
-
-                  {[5, 10, 25, 50].map((inc) => (
+                  {[5, 10, 25, 50].map(inc => (
                     <button
                       key={inc}
                       type="button"
@@ -673,157 +810,171 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                         triggerHaptic('success');
                         if (soundHapticsEnabled) playBeep('success');
                       }}
-                      className="py-2.5 bg-slate-800 hover:bg-indigo-950/80 hover:text-indigo-200 text-slate-300 rounded-xl border border-slate-700/80 active:scale-95 transition-all cursor-pointer flex items-center justify-center"
-                      title={`Sumar ${inc} unidades (+${inc})`}
+                      className="py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-800 dark:text-slate-200 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer"
                     >
                       +{inc}
                     </button>
                   ))}
                 </div>
               </div>
-
-            </div>
-          ) : (
-            /* IDLE RADAR WAITING STATE */
-            <div className="py-10 flex flex-col items-center justify-center text-center">
-              <div className="w-16 h-16 rounded-3xl bg-blue-950/70 border border-blue-800 text-blue-400 flex items-center justify-center mb-3 animate-pulse">
-                <Barcode className="w-8 h-8" />
+            ) : (
+              <div className="py-10 flex flex-col items-center justify-center text-center">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-3">
+                  <Barcode className="w-6 h-6" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Listo para pistolear
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                  Escanea con pistola láser USB/Bluetooth, digita un código arriba o usa la cámara. Cada producto quedará arriba en el historial.
+                </p>
               </div>
-              <h3 className="text-base font-bold text-slate-100">
-                LISTO PARA PISTOLEAR
-              </h3>
-              <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                Escanea un código de barras con el lector láser o usa la cámara del dispositivo.
-              </p>
-              
-              <button
-                type="button"
-                onClick={onOpenLiveCamera}
-                className="mt-5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-2xl shadow-lg shadow-indigo-950/50 flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
-              >
-                <Camera className="w-4 h-4" />
-                <span>Activar Cámara / Escáner</span>
-              </button>
-            </div>
-          )}
-
+            )}
+          </div>
         </div>
 
-        {/* ---------------------------------------------------- */}
-        {/* BENTO BOX 4: HISTORIAL & PENDIENTES (Col 8-12 Center)*/}
-        {/* ---------------------------------------------------- */}
-        <div className="md:col-span-5 bg-slate-800/90 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex flex-col">
-          
-          {/* Segmented Header: Recientes vs Pendientes */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700">
-            <div className="flex items-center bg-slate-900 p-1 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setActiveSideTab('RECENT')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  activeSideTab === 'RECENT'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Contados ({groupedSkuEntries.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSideTab('PENDING')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  activeSideTab === 'PENDING'
-                    ? 'bg-amber-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Pendientes ({pendingItems.length})
-              </button>
-            </div>
+        {/* ======================================================== */}
+        {/* COLUMNA DERECHA: TOTALES Y LISTA LIFO EN VIVO            */}
+        {/* ======================================================== */}
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
 
-            <button
-              type="button"
-              onClick={onOpenLiveCamera}
-              className="p-1.5 bg-slate-700 hover:bg-indigo-600 text-slate-300 hover:text-white rounded-xl transition-colors cursor-pointer"
-              title="Abrir lector de cámara"
-            >
-              <Camera className="w-4 h-4" />
-            </button>
+          {/* Resumen limpio de sesión (mantiene observable legible "<N> lecturas") */}
+          <div className="grid grid-cols-3 gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Unidades</span>
+              <span className="text-xl font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+                {formatLocaleNumber(totalUnitsInSession)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">SKUs</span>
+              <span className="text-xl font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
+                {uniqueSkusCount}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Registro</span>
+              <span className="text-sm font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200 inline-block mt-1">
+                {totalReadingsCount} {totalReadingsCount === 1 ? 'lectura' : 'lecturas'}
+              </span>
+            </div>
           </div>
 
-          {/* Supplier-directed active count progress banner */}
+          {/* Progreso de alcance por proveedor si aplica */}
           {currentSession.skuScope && currentSession.skuScope.length > 0 && (
-            <div className="mt-3 p-3 bg-indigo-950/40 rounded-2xl border border-indigo-500/25 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-extrabold text-indigo-300 flex items-center gap-1 uppercase tracking-wider">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                  Progreso Laboratorio
+            <div className="p-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Avance del alcance
                 </span>
-                <span className="font-mono font-black text-indigo-300">
+                <span className="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
                   {groupedSkuEntries.filter(e => currentSession.skuScope?.includes(e.sku)).length} / {currentSession.skuScope.length} SKUs ({progressPercent}%)
                 </span>
               </div>
-              <div className="w-full bg-slate-900/80 rounded-full h-2 border border-slate-700/60 overflow-hidden">
-                <div 
-                  className="bg-indigo-500 h-full rounded-full transition-all duration-300 shadow-[0_0_8px_rgba(99,102,241,0.5)]" 
+              <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-blue-600 h-full rounded-full transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
             </div>
           )}
 
-          {/* Quick Search inside side tab */}
-          <div className="relative my-2.5">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* Pestañas Contados vs Pendientes (Pendientes oculto en modo BLIND) */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveSideTab('RECENT')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer tabular-nums ${
+                  activeSideTab === 'RECENT'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Contados ({groupedSkuEntries.length})
+              </button>
+              {!isBlind && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSideTab('PENDING')}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer tabular-nums ${
+                    activeSideTab === 'PENDING'
+                      ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Pendientes ({pendingItems.length})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Buscador rápido de lista */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Buscar por SKU o descripción..."
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-xl text-xs font-medium text-slate-100 outline-none focus:border-blue-500"
+              placeholder="Filtrar lista contada..."
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:border-blue-500"
             />
           </div>
 
-          {/* List Content */}
-          <div className="flex-1 overflow-y-auto max-h-[300px] flex flex-col gap-1.5 pr-1">
-            {activeSideTab === 'RECENT' ? (
+          {/* Lista LIFO o Pendientes */}
+          <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
+            {activeSideTab === 'RECENT' || isBlind ? (
               filteredRecentItems.length === 0 ? (
-                <div className="py-8 text-center text-slate-500 text-xs">
-                  Sin productos contados aún en este mueble
+                <div className="py-10 text-center text-slate-400 text-xs">
+                  Sin productos contados aún en este mueble.
                 </div>
               ) : (
-                filteredRecentItems.map(item => (
-                  <div 
+                filteredRecentItems.map((item, idx) => (
+                  <div
                     key={item.sku}
-                    className="p-2.5 bg-slate-900/80 hover:bg-slate-900 border border-slate-700/60 rounded-xl flex items-center justify-between gap-2 text-xs"
+                    className={`py-2.5 px-2 flex items-center justify-between gap-2 ${
+                      idx === 0 ? 'bg-blue-50/60 dark:bg-blue-950/25 rounded-lg' : ''
+                    }`}
                   >
-                    <div className="truncate flex-1">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-blue-400">{item.sku}</span>
+                        <span className="font-mono tabular-nums font-bold text-xs text-slate-900 dark:text-slate-100">
+                          {item.sku}
+                        </span>
+                        {idx === 0 && (
+                          <span className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">
+                            Último
+                          </span>
+                        )}
                         {item.mm && item.yyyy && (
-                          <span className="text-[10px] font-mono text-amber-400">
-                            ({item.mm}/{item.yyyy})
+                          <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                            {item.mm}/{item.yyyy}
                           </span>
                         )}
                       </div>
-                      <p className="text-slate-300 truncate text-[11px] mt-0.5">{item.descripcion}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                        {item.descripcion || 'Producto sin descripción'}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => onDecrementSku(item.sku)}
-                        className="w-6 h-6 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-lg flex items-center justify-center text-xs cursor-pointer"
+                        className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                        aria-label={`Restar 1 a ${item.sku}`}
                       >
                         -
                       </button>
-                      <span className="font-mono font-bold text-emerald-400 px-1.5 min-w-[28px] text-center">
-                        {item.totalCantidad}
+                      <span className="font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-white min-w-[32px] text-center">
+                        {formatLocaleNumber(item.totalCantidad)}
                       </span>
                       <button
                         type="button"
                         onClick={() => onIncrementSku(item.sku)}
-                        className="w-6 h-6 bg-emerald-600/80 hover:bg-emerald-600 text-white font-bold rounded-lg flex items-center justify-center text-xs cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center cursor-pointer"
+                        aria-label={`Sumar 1 a ${item.sku}`}
                       >
                         +
                       </button>
@@ -831,221 +982,59 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                   </div>
                 ))
               )
+            ) : filteredPendingItems.length === 0 ? (
+              <div className="py-10 text-center text-emerald-600 dark:text-emerald-400 text-xs flex flex-col items-center gap-1">
+                <CheckCircle2 className="w-5 h-5" />
+                <span>¡Todo contado! No hay pendientes.</span>
+              </div>
             ) : (
-              filteredPendingItems.length === 0 ? (
-                <div className="py-8 text-center text-emerald-400 text-xs flex flex-col items-center">
-                  <CheckCircle2 className="w-6 h-6 mb-1 opacity-70" />
-                  <span>¡Todo contado! No hay pendientes.</span>
-                </div>
-              ) : (
-                <>
-                  {currentSession.skuScope && currentSession.skuScope.length > 0 && (
+              <>
+                {currentSession.skuScope && currentSession.skuScope.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCompleteWithZeros}
+                    className="w-full py-2 mb-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <PackageCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <span>Completar pendientes con cantidad 0</span>
+                  </button>
+                )}
+                {filteredPendingItems.map(item => (
+                  <div
+                    key={item.sku}
+                    onClick={() => {
+                      handleInputChange(item.sku);
+                      showToast(`SKU ${item.sku} cargado.`, 'info');
+                    }}
+                    className="py-2.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-400">{item.sku}</span>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                          ERP: {formatLocaleNumber(item.teorico)} u.
+                        </span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-300 truncate mt-0.5">{item.descripcion}</p>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={handleCompleteWithZeros}
-                      className="w-full py-2.5 mb-2 bg-indigo-900/40 hover:bg-indigo-900/60 text-indigo-200 border border-indigo-500/30 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-                    >
-                      <PackageCheck className="w-4 h-4 text-indigo-400" />
-                      <span>Completar Pendientes con Cantidad 0</span>
-                    </button>
-                  )}
-                  {filteredPendingItems.map(item => (
-                    <div
-                      key={item.sku}
-                      onClick={() => {
-                        setInputBuffer(item.sku);
-                        showToast(`SKU ${item.sku} cargado. Usa el teclado para ingresar cantidad.`, 'info');
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        processScanCode(item.sku, 1);
                       }}
-                      className="p-2.5 bg-slate-900/80 hover:bg-slate-900 border border-amber-900/40 hover:border-amber-500/40 rounded-xl flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
-                      title="Haz clic para cargar en el teclado digital"
+                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg cursor-pointer shrink-0"
                     >
-                      <div className="truncate flex-1">
-                        <span className="font-mono font-bold text-amber-400">{item.sku}</span>
-                        <p className="text-slate-300 truncate text-[11px] mt-0.5">{item.descripcion}</p>
-                        <span className="text-[10px] text-slate-400">Teórico: {item.teorico} u.</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation(); // Avoid triggering card click
-                          processScanCode(item.sku, 1);
-                          showToast(`Contado: ${item.sku}`, 'info');
-                        }}
-                        className="px-2.5 py-1 bg-amber-600/80 hover:bg-amber-600 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shrink-0"
-                      >
-                        Contar
-                      </button>
-                    </div>
-                  ))
-                  }
-                </>
-              )
-            )}
-          </div>
-
-        </div>
-
-        {/* ---------------------------------------------------- */}
-        {/* BENTO BOX 5: NUMPAD INDUSTRIAL & EMPAQUES (Bottom)   */}
-        {/* ---------------------------------------------------- */}
-        <div className="md:col-span-12 bg-slate-800/90 border border-slate-700/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex flex-col gap-3">
-          
-          {/* Quick packaging multiplier pills */}
-          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1">
-            <span className="text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1">
-              <span>Empaque / Bulto:</span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              {[
-                { label: '1 a 1', val: 1 },
-                { label: '×6 (Caja)', val: 6 },
-                { label: '×10', val: 10 },
-                { label: '×20', val: 20 },
-                { label: '×30', val: 30 },
-                { label: '×50', val: 50 },
-                { label: '×100', val: 100 }
-              ].map(m => (
-                <button
-                  key={m.label}
-                  type="button"
-                  onClick={() => {
-                    setMultiplier(m.val);
-                    triggerHaptic('success');
-                  }}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    multiplier === m.val
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-900/50'
-                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-700'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Direct SKU Input bar with Autocomplete */}
-          <div className="relative">
-            <input
-              type="text"
-              value={inputBuffer}
-              onChange={(e) => handleInputChange(e.target.value)}
-              placeholder="Tipea SKU o usa el teclado táctil..."
-              className="w-full pl-4 pr-24 py-2.5 bg-slate-950 border border-slate-700 rounded-2xl text-sm font-mono font-bold text-white outline-none focus:border-blue-500"
-            />
-            {inputBuffer.trim() && (
-              <button
-                type="button"
-                onClick={() => handleNumpadPress('ENTER')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl cursor-pointer active:scale-95 shadow-sm"
-              >
-                REGISTRAR ↵
-              </button>
-            )}
-
-            {/* Dropdown search autocomplete results */}
-            {isSearchDropdownOpen && catalogSearchResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl z-30 max-h-52 overflow-y-auto p-1.5">
-                {catalogSearchResults.map(prod => (
-                  <button
-                    key={prod.sku}
-                    type="button"
-                    onClick={() => {
-                      processScanCode(prod.sku);
-                      setInputBuffer('');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-800 flex items-center justify-between text-xs transition-colors cursor-pointer"
-                  >
-                    <div className="truncate pr-2">
-                      <span className="font-mono font-bold text-blue-400 mr-2">{prod.sku}</span>
-                      <span className="text-slate-200 font-medium">{prod.name}</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 shrink-0">{prod.provider || prod.category}</span>
-                  </button>
+                      Contar
+                    </button>
+                  </div>
                 ))}
-              </div>
+              </>
             )}
           </div>
-
-          {/* Zero-OS Touch Numpad Grid */}
-          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 font-mono max-w-2xl mx-auto w-full">
-            {['7', '8', '9'].map(d => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => handleNumpadPress(d)}
-                className="h-10 sm:h-11 bg-slate-900 hover:bg-slate-700 active:bg-blue-600 text-slate-100 font-black text-lg sm:text-xl rounded-xl border border-slate-700/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-              >
-                {d}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => handleNumpadPress('CLEAR')}
-              className="h-10 sm:h-11 bg-rose-950/70 hover:bg-rose-900 text-rose-300 font-black text-xs rounded-xl border border-rose-800/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-            >
-              CLR
-            </button>
-
-            {['4', '5', '6'].map(d => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => handleNumpadPress(d)}
-                className="h-10 sm:h-11 bg-slate-900 hover:bg-slate-700 active:bg-blue-600 text-slate-100 font-black text-lg sm:text-xl rounded-xl border border-slate-700/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-              >
-                {d}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => handleNumpadPress('BACKSPACE')}
-              className="h-10 sm:h-11 bg-slate-900 hover:bg-slate-700 text-amber-400 font-black text-sm rounded-xl border border-slate-700/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-            >
-              ⌫
-            </button>
-
-            {['1', '2', '3'].map(d => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => handleNumpadPress(d)}
-                className="h-10 sm:h-11 bg-slate-900 hover:bg-slate-700 active:bg-blue-600 text-slate-100 font-black text-lg sm:text-xl rounded-xl border border-slate-700/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-              >
-                {d}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={onOpenLiveCamera}
-              className="row-span-2 h-full bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-lg shadow-indigo-950/50 active:scale-95 transition-all cursor-pointer flex flex-col items-center justify-center gap-1"
-            >
-              <Camera className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span className="text-[10px] uppercase">Cámara</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNumpadPress('0')}
-              className="col-span-2 h-10 sm:h-11 bg-slate-900 hover:bg-slate-700 active:bg-blue-600 text-slate-100 font-black text-lg sm:text-xl rounded-xl border border-slate-700/80 shadow-xs active:scale-95 transition-all cursor-pointer"
-            >
-              0
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNumpadPress('ENTER')}
-              className="h-10 sm:h-11 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-black text-base rounded-xl shadow-md shadow-emerald-950/40 active:scale-95 transition-all cursor-pointer"
-            >
-              OK
-            </button>
-          </div>
-
         </div>
-
       </div>
-
     </div>
   );
 };
-

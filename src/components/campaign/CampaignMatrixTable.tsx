@@ -12,6 +12,7 @@ interface CampaignMatrixTableProps {
   matrixFilter: MatrixFilter;
   searchTerm: string;
   selectedProvider: string;
+  shiftExplainedCount?: number;
   onMatrixFilterChange: (f: MatrixFilter) => void;
   onSearchTermChange: (t: string) => void;
   onSelectedProviderChange: (p: string) => void;
@@ -21,6 +22,7 @@ interface CampaignMatrixTableProps {
   onToggleCloseSku: (row: CampaignAuditRow) => void;
   onUpdateSalesAdjustment: (sku: string, val: number) => void;
   onOpenBulkSalesModal?: () => void;
+  onValidateShiftMovements?: () => void;
 }
 
 export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
@@ -30,6 +32,7 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
   matrixFilter,
   searchTerm,
   selectedProvider,
+  shiftExplainedCount = 0,
   onMatrixFilterChange,
   onSearchTermChange,
   onSelectedProviderChange,
@@ -38,7 +41,8 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
   onLaunchTargetedRecount,
   onToggleCloseSku,
   onUpdateSalesAdjustment,
-  onOpenBulkSalesModal
+  onOpenBulkSalesModal,
+  onValidateShiftMovements
 }) => {
   return (
     <div className="flex-1 flex flex-col overflow-hidden p-6 gap-4">
@@ -80,13 +84,25 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
           )}
         </div>
 
-        {/* Quick Action: Targeted 2nd Round Recount */}
+        {/* Quick Action: Targeted 2nd Round Recount & Shift Movements */}
         <div className="flex items-center gap-2 flex-wrap">
+          {shiftExplainedCount > 0 && onValidateShiftMovements && (
+            <button
+              type="button"
+              onClick={onValidateShiftMovements}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Validar y cerrar diferencias explicadas entre Foto Inicial y Foto de Cierre"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Validar Mov. Turno ({shiftExplainedCount})</span>
+            </button>
+          )}
+
           {onOpenBulkSalesModal && (
             <button
               type="button"
               onClick={onOpenBulkSalesModal}
-              className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               title="Cargar reporte de ventas en caja del turno para ajustar masivamente"
             >
               <ReceiptText className="w-3.5 h-3.5 text-indigo-500" />
@@ -96,7 +112,7 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
 
           <button
             onClick={() => onMatrixFilterChange('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               matrixFilter === 'ALL'
                 ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
@@ -109,7 +125,7 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
             <>
               <button
                 onClick={onExportDiscrepancies}
-                className="px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 title="Exportar planilla de 2do conteo para imprimir o llevar en papel"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -118,7 +134,7 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
 
               <button
                 onClick={onLaunchTargetedRecount}
-                className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 title="Abrir terminal filtrada con solo los SKUs descuadrados"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -193,10 +209,10 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
 
                     {/* SKU */}
                     <td className="py-2.5 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {row.sku}
+                      <span>{row.sku}</span>
                       {row.conteoPosteriorAlCorte && (
                         <span
-                          className="ml-2 inline-flex items-center gap-1 rounded-full bg-sky-100 dark:bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300 align-middle"
+                          className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 dark:text-sky-300 align-middle"
                           title={`Contado después del corte del ${matrix?.corte.fechaCorte ? new Date(matrix.corte.fechaCorte).toLocaleString('es-CL') : 'snapshot'}. Su diferencia puede ser venta o reposición del turno, no una pérdida: verifica los movimientos antes de perseguirla.`}
                         >
                           <Clock className="w-3 h-3" />
@@ -215,15 +231,25 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
                           {row.proveedor}
                         </span>
                       )}
+                      {row.explicadoPorMovimiento && (
+                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 block">
+                          En rango del turno ({row.stockInicialBase} → {row.stockTeorico})
+                        </span>
+                      )}
                     </td>
 
                     {/* Stock Teórico ERP */}
-                    <td className="py-2.5 px-3 text-right font-medium text-slate-600 dark:text-slate-400">
-                      {formatLocaleNumber(row.stockTeorico)}
+                    <td className="py-2.5 px-3 text-right font-medium text-slate-600 dark:text-slate-400 tabular-nums">
+                      <span className="block">{formatLocaleNumber(row.stockTeorico)}</span>
+                      {row.stockInicialBase !== undefined && row.stockInicialBase !== row.stockTeorico && (
+                        <span className="text-[10px] text-slate-400 font-mono block">
+                          Ini {formatLocaleNumber(row.stockInicialBase)}
+                        </span>
+                      )}
                     </td>
 
                     {/* Stock Físico Contado */}
-                    <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100">
+                    <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatLocaleNumber(row.stockFisicoTotal)}
                     </td>
 
@@ -285,14 +311,14 @@ export const CampaignMatrixTable: React.FC<CampaignMatrixTableProps> = ({
                           Ningún mueble pistoleado
                         </span>
                       ) : (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
                           {row.sesionesDondeAparece.map((s, idx) => (
-                            <span 
-                              key={idx} 
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1"
                               title={`${s.nombreSesion} (${s.ubicacion || 'Sin ubicación'}) - ${s.cantidad} unidades`}
                             >
-                              <MapPin className="w-2.5 h-2.5 text-blue-500" />
+                              <MapPin className="w-3 h-3 text-blue-500 shrink-0" />
                               <span>{s.ubicacion || s.nombreSesion}: {s.cantidad}u</span>
                             </span>
                           ))}
