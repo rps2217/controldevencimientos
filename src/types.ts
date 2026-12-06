@@ -467,6 +467,8 @@ export interface CampaignSnapshotItem {
   stockMax?: number;
   stockCritico?: number;
   local?: string;
+  mundo?: string;
+  precio?: number;
   fechaCarga: string;
 }
 

@@ -120,7 +120,8 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   setTempYyyy,
   onBackToSessions,
   onBackToCampaign,
-  onFinishFurnitureAndNext
+  onFinishFurnitureAndNext,
+  onRemoveSkuAllEntries
 }) => {
   const isBlind = currentSession.modo === 'BLIND';
 
@@ -930,57 +931,87 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
                   Sin productos contados aún en este mueble.
                 </div>
               ) : (
-                filteredRecentItems.map((item, idx) => (
-                  <div
-                    key={item.sku}
-                    className={`py-2.5 px-2 flex items-center justify-between gap-2 ${
-                      idx === 0 ? 'bg-blue-50/60 dark:bg-blue-950/25 rounded-lg' : ''
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono tabular-nums font-bold text-xs text-slate-900 dark:text-slate-100">
-                          {item.sku}
-                        </span>
-                        {idx === 0 && (
-                          <span className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">
-                            Último
-                          </span>
-                        )}
-                        {item.mm && item.yyyy && (
-                          <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
-                            {item.mm}/{item.yyyy}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                        {item.descripcion || 'Producto sin descripción'}
-                      </p>
-                    </div>
+                filteredRecentItems.map((item, idx) => {
+                  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+                  const startPress = () => {
+                    pressTimer = setTimeout(() => {
+                      if (onRemoveSkuAllEntries) {
+                        onRemoveSkuAllEntries(item.sku, item.descripcion);
+                      }
+                    }, 600);
+                  };
+                  const clearPress = () => {
+                    if (pressTimer) {
+                      clearTimeout(pressTimer);
+                      pressTimer = null;
+                    }
+                  };
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onDecrementSku(item.sku)}
-                        className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center cursor-pointer"
-                        aria-label={`Restar 1 a ${item.sku}`}
-                      >
-                        -
-                      </button>
-                      <span className="font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-white min-w-[32px] text-center">
-                        {formatLocaleNumber(item.totalCantidad)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onIncrementSku(item.sku)}
-                        className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center cursor-pointer"
-                        aria-label={`Sumar 1 a ${item.sku}`}
-                      >
-                        +
-                      </button>
+                  return (
+                    <div
+                      key={item.sku}
+                      onMouseDown={startPress}
+                      onMouseUp={clearPress}
+                      onMouseLeave={clearPress}
+                      onTouchStart={startPress}
+                      onTouchEnd={clearPress}
+                      onTouchCancel={clearPress}
+                      title="Mantén presionado para eliminar el producto"
+                      className={`py-2.5 px-2 flex items-center justify-between gap-2 select-none ${
+                        idx === 0 ? 'bg-blue-50/60 dark:bg-blue-950/25 rounded-lg' : ''
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono tabular-nums font-bold text-xs text-slate-900 dark:text-slate-100">
+                            {item.sku}
+                          </span>
+                          {idx === 0 && (
+                            <span className="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">
+                              Último
+                            </span>
+                          )}
+                          {item.mm && item.yyyy && (
+                            <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                              {item.mm}/{item.yyyy}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                          {item.descripcion || 'Producto sin descripción'}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDecrementSku(item.sku);
+                          }}
+                          className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center cursor-pointer"
+                          aria-label={`Restar 1 a ${item.sku}`}
+                        >
+                          -
+                        </button>
+                        <span className="font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-white min-w-[32px] text-center">
+                          {formatLocaleNumber(item.totalCantidad)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onIncrementSku(item.sku);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center cursor-pointer"
+                          aria-label={`Sumar 1 a ${item.sku}`}
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )
             ) : filteredPendingItems.length === 0 ? (
               <div className="py-10 text-center text-emerald-600 dark:text-emerald-400 text-xs flex flex-col items-center gap-1">

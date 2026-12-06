@@ -275,10 +275,20 @@ export function parseDelimitedText(text: string, customDelimiter?: string): { he
     return { headers: [], rows: [] };
   }
 
-  const rawHeaders = rows[0];
+  // Detect if first row is a title banner (e.g. 1 or 2 cells) while second row has the actual headers
+  let headerRowIndex = 0;
+  if (rows.length > 1) {
+    const row0Count = rows[0].filter(c => c.trim().length > 0).length;
+    const row1Count = rows[1].filter(c => c.trim().length > 0).length;
+    if (row0Count <= 2 && row1Count >= 4) {
+      headerRowIndex = 1;
+    }
+  }
+
+  const rawHeaders = rows[headerRowIndex];
   const existingSet = new Set<string>();
   const headers = rawHeaders.map((h, idx) => sanitizeHeader(h, idx, existingSet));
-  const dataRows = rows.slice(1);
+  const dataRows = rows.slice(headerRowIndex + 1);
 
   return { headers, rows: dataRows };
 }
@@ -290,6 +300,8 @@ export function parseDelimitedText(text: string, customDelimiter?: string): { he
  * `Date` con `String()` produciría "Mon Jun 30 2025 …"; se emite ISO local
  * (`YYYY-MM-DD`) para que `parseAnyDate` lo lea sin ambigüedad y sin desplazar
  * el día por zona horaria.
+ * Los enteros largos (ej. códigos de barra/EAN de 13 dígitos) se preservan como
+ * texto exacto sin notación científica (7.8035E+12) ni truncamientos.
  */
 function toCellString(cell: unknown): string {
   if (cell === undefined || cell === null) return '';
@@ -298,6 +310,12 @@ function toCellString(cell: unknown): string {
     const m = String(cell.getMonth() + 1).padStart(2, '0');
     const d = String(cell.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+  }
+  if (typeof cell === 'number') {
+    if (Number.isFinite(cell) && Math.floor(cell) === cell && Math.abs(cell) > 999999999) {
+      return BigInt(Math.trunc(cell)).toString();
+    }
+    return String(cell).trim();
   }
   return String(cell).trim();
 }
@@ -325,10 +343,42 @@ export async function parseExcelBuffer(buffer: ArrayBuffer): Promise<ParsedSprea
     throw new Error('La hoja seleccionada está vacía.');
   }
 
-  // Find first non-empty row as header
+  // Find header row intelligently (skip title banners or metadata rows if a table header row exists)
   let headerRowIndex = 0;
-  while (headerRowIndex < rawData.length && (!rawData[headerRowIndex] || rawData[headerRowIndex].filter((c: unknown) => String(c || '').trim().length > 0).length === 0)) {
-    headerRowIndex++;
+  const maxScanRows = Math.min(rawData.length, 15);
+  let bestHeaderRowIndex = -1;
+  let maxScore = -1;
+
+  for (let r = 0; r < maxScanRows; r++) {
+    const row = rawData[r];
+    if (!row || !Array.isArray(row)) continue;
+    const nonEmptyCells = row.map(c => String(c ?? '').trim()).filter(Boolean);
+    if (nonEmptyCells.length === 0) continue;
+
+    // Score based on known header semantic keywords and column count
+    let score = 0;
+    for (const cell of nonEmptyCells) {
+      if (/^(c[oó]digo(_|\s)?sku|sku|c[oó]d(igo)?|barcode|ean)$/i.test(cell)) score += 5;
+      else if (/^(descripci[oó]n|nombre|producto|articulo)$/i.test(cell)) score += 5;
+      else if (/^(proveedor|rut|laboratorio)$/i.test(cell)) score += 4;
+      else if (/^(stock|saldo|existencia(s)?|cant(idad)?)$/i.test(cell)) score += 4;
+      else if (/^(local|sucursal|tienda)$/i.test(cell)) score += 3;
+      else if (/^(inv([.\s_])?inicial|egreso|ingreso|venta|rop|stock(_|\s)?max|stock(_|\s)?cr[ií]tico)$/i.test(cell)) score += 3;
+    }
+
+    if (score > maxScore) {
+      maxScore = score;
+      bestHeaderRowIndex = r;
+    }
+  }
+
+  if (bestHeaderRowIndex >= 0 && maxScore >= 4) {
+    headerRowIndex = bestHeaderRowIndex;
+  } else {
+    headerRowIndex = 0;
+    while (headerRowIndex < rawData.length && (!rawData[headerRowIndex] || rawData[headerRowIndex].filter((c: unknown) => String(c || '').trim().length > 0).length === 0)) {
+      headerRowIndex++;
+    }
   }
 
   if (headerRowIndex >= rawData.length) {

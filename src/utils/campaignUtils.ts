@@ -146,17 +146,36 @@ export function importPharmacySnapshotToCampaign(
   const now = new Date().toISOString();
   
   // Dynamic header resolution
-  const skuCol = findColumnBySemantic(headers, 'sku') || 
+  let skuCol = findColumnBySemantic(headers, 'sku') || 
     headers.find(h => /^(c[oó]d(igo)?(_|\s)?(sku|barra|art|articulo|producto)?|ean|barcode|sku)$/i.test(h.trim()));
     
-  const descCol = findColumnBySemantic(headers, 'descripcion') || 
+  let descCol = findColumnBySemantic(headers, 'descripcion') || 
     headers.find(h => /^(descripci[oó]n|nombre|producto|articulo|detalle)$/i.test(h.trim()));
     
-  const provCol = findColumnBySemantic(headers, 'proveedor') || 
+  let provCol = findColumnBySemantic(headers, 'proveedor') || 
     headers.find(h => /^(proveedor|rut(_|\s)?prov(eedor)?|laboratorio|marca)$/i.test(h.trim()));
     
-  const stockCol = findColumnBySemantic(headers, 'cantidad') || 
+  let stockCol = findColumnBySemantic(headers, 'cantidad') || 
     headers.find(h => /^(stock|saldo|existencia(s)?|cant(idad)?|unidades)$/i.test(h.trim()));
+
+  // Positional fallback for standard pharmacy ERP balance layout:
+  // Col A (index 0): Local
+  // Col B (index 1): Código SKU
+  // Col C (index 2): Descripción
+  // Col D (index 3): Proveedor
+  // Col E (index 4): Stock actual
+  if (!skuCol && headers.length > 1) {
+    skuCol = headers[1];
+  }
+  if (!descCol && headers.length > 2) {
+    descCol = headers[2];
+  }
+  if (!provCol && headers.length > 3) {
+    provCol = headers[3];
+  }
+  if (!stockCol && headers.length > 4) {
+    stockCol = headers[4];
+  }
     
   const ventaCol = findColumnBySemantic(headers, 'venta');
   const ingresoCol = findColumnBySemantic(headers, 'ingreso');
@@ -176,54 +195,87 @@ export function importPharmacySnapshotToCampaign(
   let detectedLocal = campaign.local || '';
 
   for (const rawRow of rows) {
-    // Los llamadores no son consistentes: el modal y la campana de consolidación
-    // entregan matrices (string[][]) mientras que otros entregan registros. Se
-    // normaliza aquí, en el único punto de entrada, para no perder ninguna fila.
-    const row = Array.isArray(rawRow) ? rowToObject(headers, rawRow) : (rawRow as Record<string, unknown>);
+    // Los llamadores pueden entregar matrices (string[][]) o registros (Record<string, unknown>).
+    // Normalizamos y aseguramos soporte para lectura tanto por clave como por índice posicional.
+    const isArrayRow = Array.isArray(rawRow);
+    const row = isArrayRow ? rowToObject(headers, rawRow) : (rawRow as Record<string, unknown>);
 
-    // 1. Resolve SKU code (handling multiple formats and aliases)
+    // 1. Resolve SKU code (Columna B / index 1 con fallback semántico y alias)
     let rawSku = skuCol ? row[skuCol] : null;
     if (rawSku === undefined || rawSku === null || String(rawSku).trim() === '') {
       rawSku = row['Código SKU'] || row['Codigo SKU'] || row['Código'] || row['Codigo'] || 
                row['Cód. Barra'] || row['Cod. Barra'] || row['EAN'] || row.SKU || row.sku || 
                row.CODIGO || row.Codigo;
     }
+    if (rawSku === undefined || rawSku === null || String(rawSku).trim() === '') {
+      if (isArrayRow && rawRow.length > 1) {
+        rawSku = rawRow[1];
+      } else if (headers.length > 1 && row[headers[1]] !== undefined) {
+        rawSku = row[headers[1]];
+      }
+    }
     
-    // Normalization (strip trailing decimals if parsed as numeric float like 7804671180800.0)
+    // Normalization (strip trailing decimals if parsed as numeric float like 7804671180800.0 or ="...")
     let cleanSku = String(rawSku ?? '').trim();
+    cleanSku = cleanSku.replace(/^=["']|["']$/g, '').trim();
     if (cleanSku.endsWith('.0')) {
       cleanSku = cleanSku.substring(0, cleanSku.length - 2);
     }
     if (!cleanSku) continue;
 
-    // 2. Resolve Description
+    // 2. Resolve Description (Columna C / index 2)
     let rawDesc = descCol ? row[descCol] : null;
     if (!rawDesc) {
       rawDesc = row['Descripción'] || row['Descripcion'] || row['DESCRIPCION'] || 
                 row['PRODUCTO'] || row['Producto'] || row['Nombre'] || row['Articulo'] || '';
     }
+    if (!rawDesc) {
+      if (isArrayRow && rawRow.length > 2) {
+        rawDesc = rawRow[2];
+      } else if (headers.length > 2 && row[headers[2]] !== undefined) {
+        rawDesc = row[headers[2]];
+      }
+    }
 
-    // 3. Resolve Provider
+    // 3. Resolve Provider (Columna D / index 3)
     let rawProv = provCol ? row[provCol] : null;
     if (!rawProv) {
       rawProv = row['Proveedor'] || row['PROVEEDOR'] || row['Rut Proveedor'] || row['Laboratorio'] || '';
     }
+    if (!rawProv) {
+      if (isArrayRow && rawRow.length > 3) {
+        rawProv = rawRow[3];
+      } else if (headers.length > 3 && row[headers[3]] !== undefined) {
+        rawProv = row[headers[3]];
+      }
+    }
 
-    // 4. Resolve Stock
+    // 4. Resolve Stock actual (Columna E / index 4)
     let rawStock = stockCol ? row[stockCol] : null;
     if (rawStock === undefined || rawStock === null || String(rawStock).trim() === '') {
       rawStock = row['Stock'] || row['STOCK'] || row['Saldo'] || row['SALDO'] || 
-                 row['Existencias'] || row['Cantidad'] || row['Cant'] || 0;
+                 row['Existencias'] || row['Cantidad'] || row['Cant'];
+    }
+    if (rawStock === undefined || rawStock === null || String(rawStock).trim() === '') {
+      if (isArrayRow && rawRow.length > 4) {
+        rawStock = rawRow[4];
+      } else if (headers.length > 4 && row[headers[4]] !== undefined) {
+        rawStock = row[headers[4]];
+      } else {
+        rawStock = 0;
+      }
     }
 
-    const rawVenta = ventaCol ? row[ventaCol] : (row['Venta'] ?? row['VENTA'] ?? 0);
-    const rawIngreso = ingresoCol ? row[ingresoCol] : (row['Ingreso'] ?? row['INGRESO'] ?? 0);
-    const rawEgreso = egresoCol ? row[egresoCol] : (row['Egreso'] ?? row['EGRESO'] ?? 0);
-    const rawInvIni = invIniCol ? row[invIniCol] : (row['Inv. Inicial'] ?? row['INV_INICIAL'] ?? 0);
-    const rawLocal = localCol ? row[localCol] : (row['Local'] ?? row['LOCAL'] ?? '');
-    const rawMin = minCol ? row[minCol] : (row['Stock Min'] ?? 0);
-    const rawMax = maxCol ? row[maxCol] : (row['Stock Max'] ?? 0);
-    const rawCrit = critCol ? row[critCol] : (row['Stock Crítico'] ?? 0);
+    const rawVenta = ventaCol ? row[ventaCol] : (row['Venta'] ?? row['VENTA'] ?? (isArrayRow && rawRow.length > 8 ? rawRow[8] : 0));
+    const rawIngreso = ingresoCol ? row[ingresoCol] : (row['Ingreso'] ?? row['INGRESO'] ?? (isArrayRow && rawRow.length > 7 ? rawRow[7] : 0));
+    const rawEgreso = egresoCol ? row[egresoCol] : (row['Egreso'] ?? row['EGRESO'] ?? (isArrayRow && rawRow.length > 6 ? rawRow[6] : 0));
+    const rawInvIni = invIniCol ? row[invIniCol] : (row['Inv. Inicial'] ?? row['INV_INICIAL'] ?? (isArrayRow && rawRow.length > 5 ? rawRow[5] : 0));
+    const rawLocal = localCol ? row[localCol] : (row['Local'] ?? row['LOCAL'] ?? (isArrayRow && rawRow.length > 0 ? rawRow[0] : ''));
+    const rawMin = minCol ? row[minCol] : (row['Stock Min'] ?? row['ROP'] ?? (isArrayRow && rawRow.length > 9 ? rawRow[9] : 0));
+    const rawMax = maxCol ? row[maxCol] : (row['Stock Max'] ?? (isArrayRow && rawRow.length > 10 ? rawRow[10] : 0));
+    const rawCrit = critCol ? row[critCol] : (row['Stock Crítico'] ?? (isArrayRow && rawRow.length > 11 ? rawRow[11] : 0));
+    const rawPrecio = row['Precio de Lista'] ?? row['Precio'] ?? (isArrayRow && rawRow.length > 12 ? rawRow[12] : undefined);
+    const rawMundo = row['Mundo'] ?? row['MUNDO'] ?? (isArrayRow && rawRow.length > 13 ? rawRow[13] : undefined);
 
     const parsedStock = parseLocaleNumber(rawStock, 0);
     const parsedVenta = parseLocaleNumber(rawVenta, 0);
@@ -257,6 +309,8 @@ export function importPharmacySnapshotToCampaign(
       stockMax: parseLocaleNumber(rawMax, 0),
       stockCritico: parseLocaleNumber(rawCrit, 0),
       local: rawLocal ? String(rawLocal).trim() : detectedLocal,
+      mundo: rawMundo ? String(rawMundo).trim() : undefined,
+      precio: rawPrecio !== undefined ? parseLocaleNumber(rawPrecio, 0) : undefined,
       fechaCarga: now
     };
   }

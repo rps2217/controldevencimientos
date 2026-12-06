@@ -72,7 +72,10 @@ export const FIELD_PATTERNS: Record<KnownFieldSemantic, RegExp[]> = {
   stock_min: [
     /^stock(_|\s)?min(imo)?$/i,
     /^stock_min$/i,
-    /^minimo$/i
+    /^minimo$/i,
+    /^rop$/i,
+    /^reorder(_|\s)?point$/i,
+    /^punto(_|\s)?(de)?(_|\s)?(reorden|reposici[oó]n)$/i
   ],
   stock_max: [
     /^stock(_|\s)?max(imo)?$/i,

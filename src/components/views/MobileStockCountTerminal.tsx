@@ -56,10 +56,34 @@ export interface MobileStockCountTerminalProps {
   onGoToReconciliation: () => void;
   onFinalizeSession: () => void;
   onFinishFurnitureAndNext?: () => void;
+  onRemoveSkuAllEntries?: (sku: string, desc?: string) => void;
 }
 
 const MULTIPLIER_OPTIONS = [1, 5, 6, 10, 12, 20, 50];
 const INLINE_SCANNER_ID = 'mobile-inline-count-scanner';
+
+function useLongPress(onLongPress: () => void, ms = 600) {
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = () => {
+    timeoutRef.current = setTimeout(() => {
+      onLongPress();
+    }, ms);
+  };
+  const clear = () => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  };
+  return {
+    onMouseDown: start,
+    onMouseUp: clear,
+    onMouseLeave: clear,
+    onTouchStart: start,
+    onTouchEnd: clear,
+    onTouchCancel: clear,
+  };
+}
 
 export const MobileStockCountTerminal: React.FC<MobileStockCountTerminalProps> = ({
   currentSession,
@@ -89,6 +113,7 @@ export const MobileStockCountTerminal: React.FC<MobileStockCountTerminalProps> =
   onGoToReconciliation,
   onFinalizeSession,
   onFinishFurnitureAndNext,
+  onRemoveSkuAllEntries,
 }) => {
   const isBlind = currentSession.modo === 'BLIND';
 
@@ -679,14 +704,36 @@ export const MobileStockCountTerminal: React.FC<MobileStockCountTerminalProps> =
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
             {groupedSkuEntries.map((item, idx) => {
               const isTopRecent = idx === 0;
-              const isUncatalogued = !masterCatalogIndex.getBySku(item.sku);
+              const isUncatalogued = !masterCatalogIndex.getBySku(item.sku) && !(theoreticalItemsMap && theoreticalItemsMap.has(item.sku));
               const teoricoVal = !isBlind && theoreticalItemsMap ? (theoreticalItemsMap.get(item.sku) ?? 0) : null;
               const isEditingThis = editingSku === item.sku;
+
+              let pressTimer: ReturnType<typeof setTimeout> | null = null;
+              const startPress = () => {
+                pressTimer = setTimeout(() => {
+                  if (onRemoveSkuAllEntries) {
+                    onRemoveSkuAllEntries(item.sku, item.descripcion);
+                  }
+                }, 600);
+              };
+              const clearPress = () => {
+                if (pressTimer) {
+                  clearTimeout(pressTimer);
+                  pressTimer = null;
+                }
+              };
 
               return (
                 <div
                   key={item.sku}
-                  className={`px-3.5 py-3 flex items-center justify-between gap-2.5 transition-colors duration-300 ${
+                  onMouseDown={startPress}
+                  onMouseUp={clearPress}
+                  onMouseLeave={clearPress}
+                  onTouchStart={startPress}
+                  onTouchEnd={clearPress}
+                  onTouchCancel={clearPress}
+                  title="Mantén presionado para eliminar el producto"
+                  className={`px-3.5 py-3 flex items-center justify-between gap-2.5 transition-colors duration-300 select-none ${
                     isTopRecent
                       ? highlightPulse
                         ? 'bg-emerald-50 dark:bg-emerald-950/35'

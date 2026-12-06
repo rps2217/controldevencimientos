@@ -133,6 +133,62 @@ async function main() {
   assert(mobileImport.totalImported === 3,
     `import del flujo móvil: importa las 3 filas del .xlsx subido (obtenido: ${mobileImport.totalImported})`);
 
+  // 9) Nuevo formato Balance ERP de Farmacia (archivo adjunto del usuario)
+  const balanceCsvPath = join(HERE, '..', 'public', 'assets', 'aistudio', 'balance-productos-1796593581294_58a7fcfa.csv');
+  const balanceCsvRaw = readFileSync(balanceCsvPath, 'utf-8');
+  const parsedBalance = parseDelimitedText(balanceCsvRaw, ',');
+  assert(parsedBalance.rows.length === 1929, `balance ERP: parseDelimitedText lee las 1.929 filas (obtenido: ${parsedBalance.rows.length})`);
+  assert(parsedBalance.headers[1] === 'Código SKU' && parsedBalance.headers[4] === 'Stock', 'balance ERP: cabeceras detectadas con precisión');
+
+  const balanceCampaign = importPharmacySnapshotToCampaign({ ...campaign, local: '' }, parsedBalance.rows as any, parsedBalance.headers, 'balance-productos.csv');
+  assert(balanceCampaign.totalImported === 1929, `balance ERP: importa los 1.929 SKUs al snapshot (obtenido: ${balanceCampaign.totalImported})`);
+  assert(balanceCampaign.updatedCampaign.local === 'LOCAL 121', `balance ERP: detecta local de la columna A automáticamente ("${balanceCampaign.updatedCampaign.local}")`);
+
+  const item1 = balanceCampaign.updatedCampaign.snapshotTeoricoActual['2000221100013'];
+  assert(item1?.descripcion === 'GLOB.COMPUESTO 01' && item1?.stockTeorico === 3 && item1?.proveedor === 'KNOP LABORATORIOS S.A',
+    'balance ERP: SKU 2000221100013 mapea descripción, proveedor limpio y stock 3');
+
+  const negativeItem = balanceCampaign.updatedCampaign.snapshotTeoricoActual['7804635390382'];
+  assert(negativeItem?.stockTeorico === -1,
+    `balance ERP: preserva stock negativo correctamente (obtenido: ${negativeItem?.stockTeorico})`);
+
+  // 10) Fallback posicional estricto: archivo Excel con cabeceras no estándar pero columnas B (1), C (2), D (3), E (4)
+  const positionalData = [
+    ['ColA_Sucursal', 'ColB_SKU', 'ColC_Detalle', 'ColD_Laboratorio', 'ColE_Saldo', 'ColF_Extra'],
+    ['SANTIAGO', '7801234567890', 'ACIDO FOLICO 5MG', 'LABORATORIO CHILE', 50, 'EXTRA'],
+    ['SANTIAGO', '7809876543210', 'OMEPRAZOL 20MG', 'LABORATORIO MINTLAB', -5, 'EXTRA'],
+  ];
+  const posWs = XLSX.utils.aoa_to_sheet(positionalData);
+  const posWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(posWb, posWs, 'Balance');
+  const posBuffer = XLSX.write(posWb, { type: 'buffer', bookType: 'xlsx' });
+  const posParsed = await parseExcelBuffer(posBuffer);
+
+  const posCampaign = importPharmacySnapshotToCampaign({ ...campaign }, posParsed.rows, posParsed.headers, 'pos_test.xlsx');
+  assert(posCampaign.totalImported === 2, `fallback posicional: importa 2 filas con cabeceras arbitrarias`);
+  const posItem = posCampaign.updatedCampaign.snapshotTeoricoActual['7801234567890'];
+  assert(posItem?.descripcion === 'ACIDO FOLICO 5MG' && posItem?.proveedor === 'LABORATORIO CHILE' && posItem?.stockTeorico === 50,
+    'fallback posicional: mapea Col B (SKU), Col C (Desc), Col D (Prov), Col E (Stock)');
+
+  // 11) Detección inteligente de cabecera saltando banners de título en Excel
+  const bannerData = [
+    ['REPORTE GENERAL DE BALANCE DE PRODUCTOS AL DIA'],
+    ['Emitido por Farmacia Central'],
+    ['Local', 'Código SKU', 'Descripción', 'Proveedor', 'Stock'],
+    ['LOC 1', '7801112223334', 'AMOXICILINA 500MG', 'LAB SAVAL', 20]
+  ];
+  const bannerWs = XLSX.utils.aoa_to_sheet(bannerData);
+  const bannerWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(bannerWb, bannerWs, 'Sheet1');
+  const bannerBuffer = XLSX.write(bannerWb, { type: 'buffer', bookType: 'xlsx' });
+  const bannerParsed = await parseExcelBuffer(bannerBuffer);
+
+  assert(bannerParsed.headers[1] === 'Código SKU' && bannerParsed.rows.length === 1,
+    `detección inteligente: salta banner de título en fila 0 y 1, encontrando cabecera real en fila 2`);
+  const bannerCampaign = importPharmacySnapshotToCampaign({ ...campaign }, bannerParsed.rows, bannerParsed.headers, 'banner_test.xlsx');
+  assert(bannerCampaign.updatedCampaign.snapshotTeoricoActual['7801112223334']?.stockTeorico === 20,
+    'detección inteligente: importa producto bajo cabecera saltada correctamente');
+
   console.log(`\n========================================`);
   console.log(`RESULTADOS DE HOJA DE CÁLCULO: ${passed} PASADAS, ${failed} FALLADAS`);
   console.log(`========================================\n`);

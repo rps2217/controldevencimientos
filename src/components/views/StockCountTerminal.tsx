@@ -528,11 +528,13 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     const cleanSku = sku.trim();
     const qty = overrideQty !== undefined ? overrideQty : countQuantity;
 
-    // Lookup master info in O(1) to enrich entry (catalog always takes precedence over stale input state)
+    // Lookup master info in O(1) to enrich entry (catalog or loaded ERP snapshot)
     const summary = masterCatalogIndex.getBySku(cleanSku);
     const master = masterCatalogIndex.getRawBySku(cleanSku);
+    const snapItem = activeCampaign?.snapshotTeoricoActual?.[cleanSku];
     const finalDesc =
       summary?.name ||
+      snapItem?.descripcion ||
       (cleanSku === scannedSku.trim() ? selectedProductDesc : '') ||
       'Producto sin descripción';
 
@@ -555,10 +557,10 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       cantidad: qty,
       ubicacion: countLocation.trim() || undefined,
       timestamp: new Date().toISOString(),
-      rutProveedor: summary?.provider,
+      rutProveedor: summary?.provider || snapItem?.proveedor,
       politica: String(master?.POLITICA || master?.politica || '30'),
       diasRetiro: (master?.['DIAS RETIRO_VC'] || master?.dias_retiro || '30'),
-      mundo: summary?.category || (master?.MUNDO !== undefined ? String(master.MUNDO) : undefined),
+      mundo: summary?.category || (master?.MUNDO !== undefined ? String(master.MUNDO) : undefined) || snapItem?.mundo,
       pm: master?.PM !== undefined ? String(master.PM) : (master?.pm !== undefined ? String(master.pm) : undefined)
     };
 
@@ -594,8 +596,8 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       playBeep('skip');
       triggerVisualFlash('WARNING');
       showToast(`Fuera del alcance de esta sesión: ${cleanSku} (+${qty}). No entrará en la conciliación.`, 'warning');
-    } else if (!summary) {
-      // SKU fuera del catálogo maestro: la lectura se guarda (puede ser un hallazgo legítimo),
+    } else if (!summary && !snapItem) {
+      // SKU fuera del catálogo maestro y del snapshot ERP: la lectura se guarda (puede ser un hallazgo legítimo),
       // pero se avisa con tono neutro para que el operario note un posible dígito mal leído.
       playBeep('skip');
       triggerVisualFlash('WARNING');
@@ -626,9 +628,10 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     const cleanSku = code.trim();
     if (!cleanSku) return;
 
-    // Fetch product info from catalog in O(1)
+    // Fetch product info from catalog or loaded ERP snapshot in O(1)
     const summary = masterCatalogIndex.getBySku(cleanSku);
-    const finalDesc = summary ? summary.name : 'Producto sin descripción';
+    const snapItem = activeCampaign?.snapshotTeoricoActual?.[cleanSku];
+    const finalDesc = summary ? summary.name : (snapItem?.descripcion || 'Producto sin descripción');
     setSelectedProductDesc(finalDesc);
 
     if (currentSession.requiereVencimiento) {

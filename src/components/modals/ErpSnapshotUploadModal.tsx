@@ -420,9 +420,9 @@ export const ErpSnapshotUploadModal: React.FC<ErpSnapshotUploadModalProps> = ({
           <div className="mt-4 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs flex items-start gap-2.5">
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-slate-800 dark:text-slate-100">Detección Automática de Columnas:</strong>
+              <strong className="text-slate-800 dark:text-slate-100">Detección Inteligente de Columnas:</strong>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Detecta <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">SKU</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Descripción</code>, <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Proveedor</code> y <code className="font-mono bg-slate-200 dark:bg-slate-700 px-1 rounded">Stock Teórico</code> sin importar su orden.
+                Soporta formato balance ERP (Col B: Código SKU, Col C: Descripción, Col D: Proveedor, Col E: Stock actual) o por nombres de columnas sin importar su orden.
               </p>
             </div>
           </div>
