@@ -1214,12 +1214,29 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
 
   // Sync general stock count / furniture audit to the dedicated _AUDITORIA_INVENTARIO sheet (leaving VENCIMIENTOS untouched)
   const handleSyncToAuditSheet = async () => {
-    if (!currentSession || reconciliation.length === 0) return;
+    if (!currentSession) return;
     setIsSyncingToSheet(true);
 
     try {
+      // Calcular reconciliación on-demand (evita depender del memo por estado de vista).
+      const reconciliationNow = reconciliation.length > 0
+        ? reconciliation
+        : reconcileStockCountSession(
+            currentSession,
+            sheetItems,
+            headers,
+            masterProducts,
+            activeCampaign?.snapshotTeoricoActual
+          );
+
+      if (reconciliationNow.length === 0) {
+        showToast('No hay registros de cuadratura para guardar en auditoría. Revisa que la sesión tenga conteos.', 'warning');
+        setIsSyncingToSheet(false);
+        return;
+      }
+
       const activeCamp = campaigns.find(c => c.id === activeCampaignIdState) || null;
-      const rowsToSave = buildAuditRowsFromSession(currentSession, reconciliation, activeCamp);
+      const rowsToSave = buildAuditRowsFromSession(currentSession, reconciliationNow, activeCamp);
       
       if (rowsToSave.length === 0) {
         showToast('No hay registros contados para guardar en auditoría', 'warning');
@@ -1248,7 +1265,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
 
       playBeep('success');
       showToast(
-        `Se guardaron ${res.count} filas en "${res.sheetName}".\nSpreadsheet: ...${targetSpreadsheetId.slice(-8)}\nAbre: ${targetSpreadsheetUrl}`,
+        `Se guardaron ${res.count} filas (${rowsToSave.length} SKUs) en "${res.sheetName}".\nSpreadsheet: ...${targetSpreadsheetId.slice(-8)}\nAbre: ${targetSpreadsheetUrl}`,
         'success',
         'Auditoría Guardada'
       );

@@ -1,9 +1,9 @@
 import { consolidateAuditRows, dedupeAuditRows } from '../utils/auditConsolidation';
 import {
-  SPREADSHEET_ID,
   CellValue,
   SheetMatrix,
-  AUDIT_SHEET_DEFAULT_HEADERS
+  AUDIT_SHEET_DEFAULT_HEADERS,
+  getEffectiveSpreadsheetId
 } from './sheetsTypes';
 import {
   fetchFromScript,
@@ -25,6 +25,7 @@ export async function saveAuditRowsToDedicatedSheet(
     return { success: true, count: 0, sheetName };
   }
 
+  const spreadsheetId = getEffectiveSpreadsheetId();
   clearSheetsCache(sheetName);
   let existingData: SheetMatrix = [];
   try {
@@ -53,20 +54,27 @@ export async function saveAuditRowsToDedicatedSheet(
       sheetName,
       values: fullMatrix,
       rows: fullMatrix,
-      spreadsheetId: SPREADSHEET_ID
+      spreadsheetId
     });
 
     if (batchRes && batchRes.success && !batchRes.error) {
-      clearSheetsCache(sheetName);
-      return {
-        success: true,
-        count: consolidatedCount,
-        sheetName
-      };
-    }
-    if (batchRes?.error) {
+      const verify = await getSheetData(sheetName, true);
+      if (verify && verify.length > 1) {
+        clearSheetsCache(sheetName);
+        return {
+          success: true,
+          count: consolidatedCount,
+          sheetName
+        };
+      }
+      batchErrorMsg = 'setSheetData respondió OK pero la hoja no muestra filas al verificar (posible script desactualizado/permisos/Spreadsheet incorrecto).';
+      console.warn('[Sheets] ' + batchErrorMsg, { sheetName, spreadsheetId });
+    } else if (batchRes?.error) {
       batchErrorMsg = String(batchRes.error);
       console.warn('[Sheets] Error en setSheetData, intentando fallback fila a fila:', batchErrorMsg);
+    } else {
+      batchErrorMsg = 'setSheetData no confirmó éxito.';
+      console.warn('[Sheets] ' + batchErrorMsg, batchRes);
     }
   } catch (batchErr) {
     batchErrorMsg = batchErr instanceof Error ? batchErr.message : String(batchErr);
@@ -103,13 +111,21 @@ export async function saveAuditRowsToDedicatedSheet(
 
   if (successCount === 0) {
     throw new Error(
-      `No se pudo guardar en "${sheetName}" (0/${rowsToAppend.length} filas). ${lastAppendErr || batchErrorMsg || 'Actualiza y despliega nuevamente tu Google Apps Script.'}`
+      `No se pudo guardar en "${sheetName}" (0/${rowsToAppend.length} filas). ${lastAppendErr || batchErrorMsg || 'Actualiza y despliega nuevamente tu Google Apps Script (acceso: Cualquiera) y revisa el Spreadsheet ID.'}`
     );
   }
 
   if (successCount < rowsToAppend.length) {
     throw new Error(
       `Guardado parcial en "${sheetName}": se escribieron ${successCount} de ${rowsToAppend.length} filas. Reintenta para completar el respaldo.`
+    );
+  }
+
+  // Verificación final de lectura para evitar falsos positivos.
+  const verifyAfterAppend = await getSheetData(sheetName, true);
+  if (!verifyAfterAppend || verifyAfterAppend.length <= 1) {
+    throw new Error(
+      `El script respondió sin error, pero "${sheetName}" no muestra filas al verificar en el Spreadsheet ${spreadsheetId}. Revisa permisos/despliegue del Apps Script y el ID de hoja.`
     );
   }
 
