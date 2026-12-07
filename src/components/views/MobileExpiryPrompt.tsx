@@ -22,9 +22,11 @@ interface MobileExpiryPromptProps {
   yearsList: string[];
   tempYyyy: string;
   tempMm: string;
+  recentLots?: Array<{ mm: string; yyyy: string }>;
   onSelectYear: (year: string) => void;
   onSelectMonth: (month: string) => void;
   onSkip: () => void;
+  onUseLast?: () => void;
   onClose: () => void;
 }
 
@@ -34,9 +36,11 @@ export const MobileExpiryPrompt: React.FC<MobileExpiryPromptProps> = ({
   yearsList,
   tempYyyy,
   tempMm,
+  recentLots = [],
   onSelectYear,
   onSelectMonth,
   onSkip,
+  onUseLast,
   onClose,
 }) => {
   return (
@@ -84,7 +88,7 @@ export const MobileExpiryPrompt: React.FC<MobileExpiryPromptProps> = ({
       </div>
 
       <div className="mb-3">
-        <span className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 block">2. Selecciona Mes</span>
+        <span className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 block">2. Selecciona Mes {tempMm && tempYyyy ? <span className="text-blue-600 dark:text-blue-400">(seleccionado: {tempMm}/{tempYyyy})</span> : ''}</span>
         <div className="grid grid-cols-4 gap-1.5">
           {MONTHS_LIST.map(m => (
             <button
@@ -103,14 +107,28 @@ export const MobileExpiryPrompt: React.FC<MobileExpiryPromptProps> = ({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onSkip}
-        className="w-full py-3 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-      >
-        <Calendar className="w-4 h-4 text-slate-500" />
-        <span>Omitir Fecha (Sin Vencimiento)</span>
-      </button>
+      <div className="grid grid-cols-1 gap-2">
+        {onUseLast && tempMm && tempYyyy && (
+          <button
+            type="button"
+            onClick={onUseLast}
+            className="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>Usar lote seleccionado: {tempMm}/{tempYyyy}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onSkip}
+          className="w-full min-h-[44px] bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Calendar className="w-4 h-4 text-slate-500" />
+          <span>Omitir Fecha (Sin Vencimiento)</span>
+        </button>
+      </div>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 text-center">
+        {tempMm && tempYyyy ? 'Si este SKU tiene otro lote, cambia mes/año y confirma el lote seleccionado.' : 'Selecciona mes y año para continuar, o registra sin vencimiento.'}
+      </p>
     </div>
   );
 };

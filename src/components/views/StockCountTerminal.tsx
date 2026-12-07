@@ -15,7 +15,7 @@ import { BentoCountTerminal } from './BentoCountTerminal';
 import { MobileStockCountTerminal } from './MobileStockCountTerminal';
 import { buildMasterCatalogIndex } from '../../utils/referenceResolver';
 import { parseLocaleNumber } from '../../utils/pureCalculations';
-import { groupSkuEntries, getLastScannedItem, getReconciliationProviders, filterReconciliation, computeReconciliationMetrics, getPendingItems } from '../../utils/countAggregation';
+import { groupSkuEntries, getLastScannedItem, getReconciliationProviders, filterReconciliation, computeReconciliationMetrics, getPendingItems, getPendingItemsLite } from '../../utils/countAggregation';
 import { copyTextToClipboard } from '../../utils/exportUtils';
 import { executeThermalPrint } from '../../utils/ticketUtils';
 import { TicketPrintView } from './TicketPrintView';
@@ -214,6 +214,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   const [tempYyyy, setTempYyyy] = useState<string>('');
   
   const skuInputRef = useRef<HTMLInputElement>(null);
+  const recentScanRef = useRef<{ code: string; at: number } | null>(null);
 
   // Mobile / PDA camera scanner state
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
@@ -391,10 +392,42 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     }
   };
 
+  const getPendingCountForSession = (target: StockCountSession | null | undefined): number => {
+    if (!target) return 0;
+    // Ruta liviana para confirmaciones; evita reconciliación completa en móvil/conteo.
+    if (!target.requiereVencimiento && activeCampaign?.snapshotTeoricoActual && Object.keys(activeCampaign.snapshotTeoricoActual).length > 0) {
+      const liteMap = new Map<string, number>();
+      Object.values(activeCampaign.snapshotTeoricoActual).forEach(item => {
+        const sku = String(item.sku || '').trim();
+        if (sku) liteMap.set(sku, item.stockTeorico || 0);
+      });
+      // aplicar ajustes de movimiento de la sesión
+      for (const [key, adj] of Object.entries(target.ajustesMovimiento || {})) {
+        if (!Number.isFinite(adj as number) || adj === 0) continue;
+        const skuKey = key.length >= 13 ? key.slice(0, 13) : key;
+        const k = liteMap.has(key) ? key : (liteMap.has(skuKey) ? skuKey : key);
+        liteMap.set(k, (liteMap.get(k) || 0) + (adj as number));
+      }
+      return getPendingItemsLite(target, liteMap).length;
+    }
+    return getPendingItems(target, reconcileStockCountSession(target, sheetItems, headers, masterProducts, activeCampaign?.snapshotTeoricoActual)).length;
+  };
+
   // Finalizar sesión/mueble (funciona en BLIND y DOCUMENT) y pasar a Cuadratura (_AUDITORIA_INVENTARIO)
-  const handleFinalizeSession = (targetSessionId?: string) => {
+  const handleFinalizeSession = async (targetSessionId?: string) => {
     const targetId = targetSessionId || currentSession?.id;
     if (!targetId) return;
+    const target = sessions.find(s => s.id === targetId) || currentSession;
+    const units = target?.conteos.reduce((acc, c) => acc + c.cantidad, 0) || 0;
+    const skus = new Set((target?.conteos || []).map(c => c.sku)).size;
+    const pendingCount = getPendingCountForSession(target);
+    const ok = await confirm({
+      title: 'Finalizar mueble',
+      message: `Vas a cerrar "${target?.nombre || 'este mueble'}".\n\n• Unidades: ${units}\n• SKUs contados: ${skus}\n• Pendientes teóricos: ${pendingCount}\n\nPodrás revisar la cuadratura después, pero el mueble quedará marcado como cerrado.`,
+      confirmLabel: 'Finalizar mueble',
+      cancelLabel: 'Seguir contando'
+    });
+    if (!ok) return;
     const nowIso = new Date().toISOString();
     setSessions(prev => prev.map(s => (
       s.id === targetId
@@ -418,8 +451,18 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   };
 
   // Finalizar Mueble actual y pasar inmediatamente al Mueble N+1
-  const handleFinishFurnitureAndNext = () => {
+  const handleFinishFurnitureAndNext = async () => {
     if (!currentSession) return;
+    const units = currentSession.conteos.reduce((acc, c) => acc + c.cantidad, 0);
+    const skus = new Set(currentSession.conteos.map(c => c.sku)).size;
+    const pendingCount = getPendingCountForSession(currentSession);
+    const ok = await confirm({
+      title: 'Cerrar y abrir siguiente mueble',
+      message: `Se cerrará "${currentSession.nombre}" y se abrirá el siguiente mueble.\n\n• Unidades: ${units}\n• SKUs contados: ${skus}\n• Pendientes teóricos: ${pendingCount}`,
+      confirmLabel: 'Cerrar y continuar',
+      cancelLabel: 'Cancelar'
+    });
+    if (!ok) return;
     const nowIso = new Date().toISOString();
     
     // Mark current session as completed
@@ -628,6 +671,14 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     const cleanSku = code.trim();
     if (!cleanSku) return;
 
+    // Dedupe centralizado: evita doble conteo por doble canal/evento (cámara/HID) en ventana corta.
+    const now = Date.now();
+    const last = recentScanRef.current;
+    if (last && last.code === cleanSku && now - last.at < 900) {
+      return;
+    }
+    recentScanRef.current = { code: cleanSku, at: now };
+
     // Fetch product info from catalog or loaded ERP snapshot in O(1)
     const summary = masterCatalogIndex.getBySku(cleanSku);
     const snapItem = activeCampaign?.snapshotTeoricoActual?.[cleanSku];
@@ -635,15 +686,15 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     setSelectedProductDesc(finalDesc);
 
     if (currentSession.requiereVencimiento) {
+      // Mitigación de lote incorrecto: si ya hay vencimiento conocido, preseleccionarlo
+      // pero exigir confirmación (usar/cambiar) antes de registrar.
       const previousMatch = currentSession.conteos.find(c => c.sku === cleanSku && c.mm && c.yyyy);
+      setIsCameraScannerOpen(false);
+      setExpiryPromptSku(cleanSku);
+      setTempMm(previousMatch?.mm || '');
+      setTempYyyy(previousMatch?.yyyy || '');
       if (previousMatch) {
-        commitCountEntry(cleanSku, previousMatch.mm, previousMatch.yyyy, false);
-      } else {
-        // Close camera scanner and ask for expiration date prompt
-        setIsCameraScannerOpen(false);
-        setExpiryPromptSku(cleanSku);
-        setTempMm('');
-        setTempYyyy('');
+        showToast(`${cleanSku}: confirma lote ${previousMatch.mm}/${previousMatch.yyyy} o cámbialo.`, 'info');
       }
     } else {
       commitCountEntry(cleanSku, undefined, undefined, false);
@@ -786,11 +837,19 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     playBeep('skip');
   };
 
-  // Directly set total counted quantity for a specific SKU (mobile inline edit) and bubble it to row #1
+  // Ajuste de cantidad no destructivo: preserva trazabilidad/lotes.
+  // - Aumentar: agrega una entrada delta (conserva historial).
+  // - Disminuir: descuenta desde las lecturas más recientes sin tocar lotes anteriores.
+  // - Cero: elimina lecturas del SKU (acción explícita del usuario).
   const handleSetSkuQuantity = (sku: string, targetQty: number) => {
     if (!currentSession) return;
     const cleanQty = Math.max(0, Math.round(targetQty));
     if (!Number.isFinite(cleanQty)) return;
+
+    const currentEntries = currentSession.conteos.filter(c => c.sku === sku);
+    const currentTotal = currentEntries.reduce((sum, c) => sum + c.cantidad, 0);
+
+    if (cleanQty === currentTotal) return;
 
     if (cleanQty === 0) {
       setSessions(prev => prev.map(s => {
@@ -808,31 +867,60 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       return;
     }
 
-    const existingEntries = currentSession.conteos.filter(c => c.sku === sku);
-    if (existingEntries.length === 0) {
+    if (currentEntries.length === 0) {
       commitCountEntry(sku, undefined, undefined, false, cleanQty);
       return;
     }
 
-    const template = existingEntries[0];
-    const consolidated: StockCountEntry = {
-      ...template,
-      id: generateShortVcId(),
-      cantidad: cleanQty,
-      timestamp: new Date().toISOString()
-    };
+    if (cleanQty > currentTotal) {
+      const delta = cleanQty - currentTotal;
+      const template = currentEntries[0];
+      const adjustmentEntry: StockCountEntry = {
+        ...template,
+        id: generateShortVcId(),
+        cantidad: delta,
+        timestamp: new Date().toISOString()
+      };
+      setSessions(prev => prev.map(s => {
+        if (s.id === currentSession.id) {
+          return {
+            ...s,
+            lastUpdated: new Date().toISOString(),
+            conteos: [adjustmentEntry, ...s.conteos]
+          };
+        }
+        return s;
+      }));
+      playBeep('success');
+      showToast(`Ajuste +${delta} en ${sku} (total ${cleanQty})`, 'info');
+      return;
+    }
+
+    // Disminución no destructiva: consume desde lecturas más recientes.
+    let remainingToRemove = currentTotal - cleanQty;
+    const nextConteos: StockCountEntry[] = [];
+    for (const entry of currentSession.conteos) {
+      if (entry.sku !== sku || remainingToRemove <= 0) {
+        nextConteos.push(entry);
+        continue;
+      }
+      if (entry.cantidad > remainingToRemove) {
+        nextConteos.push({ ...entry, cantidad: entry.cantidad - remainingToRemove });
+        remainingToRemove = 0;
+      } else {
+        remainingToRemove -= entry.cantidad;
+        // se omite la entrada completa
+      }
+    }
 
     setSessions(prev => prev.map(s => {
       if (s.id === currentSession.id) {
-        return {
-          ...s,
-          lastUpdated: new Date().toISOString(),
-          conteos: [consolidated, ...s.conteos.filter(c => c.sku !== sku)]
-        };
+        return { ...s, lastUpdated: new Date().toISOString(), conteos: nextConteos };
       }
       return s;
     }));
-    playBeep('success');
+    playBeep('skip');
+    showToast(`Ajuste -${currentTotal - cleanQty} en ${sku} (total ${cleanQty})`, 'info');
   };
 
   // Remove all count entries for a specific SKU
@@ -854,23 +942,88 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     }
   };
 
+  // Completa pendientes con cantidad 0 (cierre de mueble / auditoría).
+  const handleCompletePendingWithZeros = async () => {
+    if (!currentSession) return;
+    // Se recalcula al momento de la acción (correctitud > micro-perf) porque cierra auditoría.
+    const reconciliationNow = reconcileStockCountSession(currentSession, sheetItems, headers, masterProducts, activeCampaign?.snapshotTeoricoActual);
+    const pendingNow = getPendingItems(currentSession, reconciliationNow);
+    const uncounted = pendingNow.filter(item => !currentSession.conteos.some(c => c.sku === item.sku));
+    if (uncounted.length === 0) {
+      showToast('No hay productos pendientes por completar con ceros', 'info');
+      return;
+    }
+    const ok = await confirm({
+      title: 'Completar pendientes con 0',
+      message: `Se registrarán ${uncounted.length} SKU(s) pendientes con cantidad 0 en "${currentSession.nombre}".\n\nÚsalo solo cuando confirmaste físicamente que no hay existencia. Esta acción queda registrada en el conteo.`,
+      confirmLabel: `Marcar ${uncounted.length} en 0`,
+      cancelLabel: 'Cancelar'
+    });
+    if (!ok) return;
+    const nowIso = new Date().toISOString();
+    const zeroEntries: StockCountEntry[] = uncounted.map(item => {
+      const summary = masterCatalogIndex.getBySku(item.sku);
+      const master = masterCatalogIndex.getRawBySku(item.sku);
+      return {
+        id: generateShortVcId(),
+        sku: item.sku,
+        descripcion: item.descripcion || summary?.name || 'Producto sin descripción',
+        cantidad: 0,
+        ubicacion: (countLocation || currentSession.ubicacion || '').trim() || undefined,
+        timestamp: nowIso,
+        rutProveedor: item.rutProveedor || summary?.provider,
+        politica: String(master?.POLITICA || master?.politica || item.politica || '30'),
+        diasRetiro: (master?.['DIAS RETIRO_VC'] || master?.dias_retiro || item.diasRetiro || '30'),
+        mundo: item.mundo || summary?.category,
+        pm: master?.PM !== undefined ? String(master.PM) : (master?.pm !== undefined ? String(master.pm) : undefined)
+      };
+    });
+    setSessions(prev => prev.map(s => {
+      if (s.id === currentSession.id) {
+        return { ...s, lastUpdated: nowIso, conteos: [...zeroEntries, ...s.conteos] };
+      }
+      return s;
+    }));
+    playBeep('skip');
+    showToast(`Se registraron ${uncounted.length} SKU(s) con cantidad 0`, 'success', 'Pendientes completados');
+  };
+
   // Update adjustment for stock in motion
   const handleUpdateAdjustment = (itemKey: string, value: number) => {
     if (!activeSessionId) return;
     setSessions(prev => prev.map(s => {
       if (s.id !== activeSessionId) return s;
-      const currentAdjustments = s.ajustesMovimiento || {};
+      const currentAdjustments = { ...(s.ajustesMovimiento || {}) };
+      if (!Number.isFinite(value) || value === 0) {
+        delete currentAdjustments[itemKey];
+      } else {
+        currentAdjustments[itemKey] = value;
+      }
       return {
         ...s,
-        ajustesMovimiento: {
-          ...currentAdjustments,
-          [itemKey]: value
-        }
+        lastUpdated: new Date().toISOString(),
+        ajustesMovimiento: currentAdjustments
       };
     }));
   };
 
-  // Theoretical map for high-speed comparisons (strictly suppressed in active BLIND sessions)
+  // Ajuste rápido de movimiento para un SKU (stock en movimiento durante auditoría).
+  const handleApplyMovementAdjust = (sku: string, value: number) => {
+    if (!currentSession) return;
+    const cleanSku = sku.trim();
+    if (!cleanSku) return;
+    if (!Number.isFinite(value)) {
+      showToast('Ajuste inválido. Usa números como -2 o 5.', 'warning');
+      return;
+    }
+    const rounded = Math.round(value);
+    handleUpdateAdjustment(cleanSku, rounded);
+    playBeep('skip');
+    showToast(`Ajuste de movimiento guardado para ${cleanSku}: ${rounded > 0 ? '+' : ''}${rounded}`, 'success');
+  };
+
+  // Theoretical map for high-speed comparisons (strictly suppressed in active BLIND sessions).
+  // Incluye ajustes de movimiento de la sesión para mostrar "teórico efectivo" durante el conteo.
   const theoreticalItemsMap = useMemo(() => {
     const map = new Map<string, number>();
     if (currentSession?.modo === 'BLIND' && currentSession?.estado !== 'COMPLETED') return map;
@@ -880,17 +1033,27 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         const cleanSku = String(item.sku || '').trim();
         if (cleanSku) map.set(cleanSku, item.stockTeorico || 0);
       });
-      return map;
+    } else {
+      sheetItems.forEach(item => {
+        const sku = String(item.SKU || item.sku || '').trim();
+        const qty = parseLocaleNumber(item.CANTIDAD || item.cantidad || item.STOCK || item.stock || 0, 0);
+        if (sku) {
+          map.set(sku, (map.get(sku) || 0) + qty);
+        }
+      });
     }
-    sheetItems.forEach(item => {
-      const sku = String(item.SKU || item.sku || '').trim();
-      const qty = parseLocaleNumber(item.CANTIDAD || item.cantidad || item.STOCK || item.stock || 0, 0);
-      if (sku) {
-        map.set(sku, (map.get(sku) || 0) + qty);
-      }
-    });
+
+    // Aplicar ajustes de movimiento de la sesión (ventas negativas / recepciones positivas).
+    const adjustments = currentSession?.ajustesMovimiento || {};
+    for (const [key, adj] of Object.entries(adjustments)) {
+      if (!Number.isFinite(adj as number) || adj === 0) continue;
+      // La clave puede ser CU_VC o SKU; para vista de conteo usamos SKU base cuando coincide.
+      const skuKey = key.length >= 13 ? key.slice(0, 13) : key;
+      const target = map.has(key) ? key : (map.has(skuKey) ? skuKey : key);
+      map.set(target, (map.get(target) || 0) + (adj as number));
+    }
     return map;
-  }, [sheetItems, currentSession?.modo, currentSession?.estado, currentSession?.requiereVencimiento, activeCampaign]);
+  }, [sheetItems, currentSession?.modo, currentSession?.estado, currentSession?.requiereVencimiento, currentSession?.ajustesMovimiento, activeCampaign]);
 
   // Bento & Mobile Fast Scan Commit Handler
   const handleCommitBentoScan = (sku: string, qty: number, mm?: string, yyyy?: string, isOmitted: boolean = false) => {
@@ -905,10 +1068,18 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
     }
   };
 
-  // Reconciled items for the active session (computed lazily in RESULTS & COUNTING views to optimize scan performance)
+  // Reconciled items for the active session.
+  // Mitigación perf: en conteo móvil (sin panel lateral de auditoría) evitamos reconciliación completa
+  // y usamos cálculo liviano de pendientes por SKU. Para cuadratura/desktop split se mantiene cálculo completo.
+  const needsFullReconciliation = !!currentSession && (
+    viewState === 'RESULTS' ||
+    (viewState === 'COUNTING' && !isBlind && !isMobile && showDesktopAuditSplit) ||
+    (viewState === 'COUNTING' && !!currentSession?.requiereVencimiento) // lotes/vencimiento requieren reconciliación por CU_VC
+  );
+
   const reconciliation = useMemo(() => {
     if (!currentSession) return [];
-    if (viewState !== 'RESULTS' && viewState !== 'COUNTING') return [];
+    if (!needsFullReconciliation) return [];
     return reconcileStockCountSession(
       currentSession,
       sheetItems,
@@ -916,7 +1087,7 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       masterProducts,
       activeCampaign?.snapshotTeoricoActual
     );
-  }, [currentSession, sheetItems, headers, masterProducts, viewState, activeCampaign]);
+  }, [currentSession, sheetItems, headers, masterProducts, activeCampaign, needsFullReconciliation]);
 
   // Unique list of suppliers found in current reconciliation session
   const reconciliationProviders = useMemo(() => getReconciliationProviders(reconciliation), [reconciliation]);
@@ -961,7 +1132,21 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
   const metrics = useMemo(() => computeReconciliationMetrics(reconciliation), [reconciliation]);
 
   // Pending items list for operational checklist
-  const pendingItems = useMemo(() => getPendingItems(currentSession, reconciliation), [currentSession, reconciliation]);
+  const pendingItems = useMemo(() => {
+    if (!currentSession) return [];
+    const base = needsFullReconciliation
+      ? getPendingItems(currentSession, reconciliation)
+      : getPendingItemsLite(currentSession, theoreticalItemsMap);
+
+    // Enriquecer descripción cuando viene de ruta liviana.
+    if (needsFullReconciliation) return base;
+    return base.map(item => {
+      if (item.descripcion) return item;
+      const summary = masterCatalogIndex.getBySku(item.sku);
+      const snap = activeCampaign?.snapshotTeoricoActual?.[item.sku];
+      return { ...item, descripcion: summary?.name || snap?.descripcion || '' };
+    });
+  }, [currentSession, reconciliation, needsFullReconciliation, theoreticalItemsMap, masterCatalogIndex, activeCampaign]);
 
   // Export reconciliation report to Excel
   const handleExportExcel = async (exportScope: 'FILTERED' | 'COUNTED_ONLY' | 'ALL' = 'FILTERED') => {
@@ -1184,6 +1369,13 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
                   onSelectSession={(id) => setActiveSessionId(id)}
                   activeLocation={countLocation || currentSession.ubicacion || currentSession.nombre}
                   onChangeLocation={(newLoc) => setCountLocation(newLoc)}
+                  isLocationLocked={isLocationLocked}
+                  onToggleLocationLock={() => {
+                    const nextLock = !isLocationLocked;
+                    setIsLocationLocked(nextLock);
+                    playBeep('skip');
+                    showToast(nextLock ? 'Ubicación fijada para el pistoleo' : 'Ubicación libre', 'info');
+                  }}
                   lastScannedItem={lastScannedItem}
                   onCommitScan={handleCommitBentoScan}
                   onIncrementSku={handleIncrementSkuQuantity}
@@ -1209,6 +1401,12 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
                   }}
                   onFinalizeSession={() => handleFinalizeSession(currentSession.id)}
                   onFinishFurnitureAndNext={handleFinishFurnitureAndNext}
+                  onRemoveSkuAllEntries={handleRemoveSkuAllEntries}
+                  onCompletePendingWithZeros={handleCompletePendingWithZeros}
+                  onApplyMovementAdjust={handleApplyMovementAdjust}
+                  lastCloudSyncDate={lastCloudSyncDate}
+                  isSyncingCloud={isSyncingCloud}
+                  onCloudSync={() => void handleCloudSync(false)}
                 />
               ) : (
                 <div className="flex-1 flex min-h-0 overflow-hidden">

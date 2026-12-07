@@ -194,3 +194,47 @@ export function getPendingItems(
     r.descripcion.toLowerCase().includes(term)
   );
 }
+
+/**
+ * Cálculo liviano para modo conteo (sin construir reconciliación completa).
+ * Usa teórico por SKU + conteos actuales; suficiente para KPIs y pendientes.
+ */
+export function getPendingItemsLite(
+  currentSession: StockCountSession | null,
+  theoreticalItemsMap: Map<string, number> | undefined,
+  search: string = ''
+): Array<{ sku: string; descripcion: string; teorico: number }> {
+  if (!currentSession || !theoreticalItemsMap || theoreticalItemsMap.size === 0) return [];
+
+  const countedBySku = new Map<string, number>();
+  const descBySku = new Map<string, string>();
+  for (const c of currentSession.conteos) {
+    const sku = String(c.sku || '').trim();
+    if (!sku) continue;
+    countedBySku.set(sku, (countedBySku.get(sku) || 0) + (Number(c.cantidad) || 0));
+    if (c.descripcion && !descBySku.has(sku)) descBySku.set(sku, c.descripcion);
+  }
+
+  const scope = currentSession.skuScope && currentSession.skuScope.length > 0
+    ? new Set(currentSession.skuScope.map(s => String(s).trim()).filter(Boolean))
+    : null;
+
+  const out: Array<{ sku: string; descripcion: string; teorico: number }> = [];
+  for (const [skuRaw, teoricoRaw] of theoreticalItemsMap.entries()) {
+    const sku = String(skuRaw || '').trim();
+    if (!sku) continue;
+    if (scope && !scope.has(sku)) continue;
+    const teorico = Number(teoricoRaw) || 0;
+    if (teorico <= 0) continue;
+    const contado = countedBySku.get(sku) || 0;
+    if (contado > 0) continue;
+    out.push({ sku, descripcion: descBySku.get(sku) || '', teorico });
+  }
+
+  // Si hay SKUs contados pero no presentes en mapa teórico (no catalogados/sin base), no son "pendientes";
+  // se mantienen fuera para que este listado sea estrictamente "pendientes teóricos".
+
+  if (!search.trim()) return out;
+  const term = search.toLowerCase().trim();
+  return out.filter(r => r.sku.toLowerCase().includes(term) || r.descripcion.toLowerCase().includes(term));
+}

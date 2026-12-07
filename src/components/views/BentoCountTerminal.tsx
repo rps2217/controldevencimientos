@@ -134,6 +134,7 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
   const [activeSideTab, setActiveSideTab] = useState<'RECENT' | 'PENDING'>('RECENT');
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [showNumpad, setShowNumpad] = useState<boolean>(false);
+  const [pendingExpiryQty, setPendingExpiryQty] = useState<number>(1);
 
   const [catalogSearchResults, setCatalogSearchResults] = useState<MasterProductSummary[]>([]);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
@@ -217,10 +218,12 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
 
     if (currentSession.requiereVencimiento) {
       const existing = currentSession.conteos.find(c => c.sku === cleanCode && c.mm && c.yyyy);
-      if (!existing) {
-        setExpiryPromptSku(cleanCode);
-        return;
-      }
+      // Mitigación lote incorrecto: siempre confirmar lote (preselecciona último si existe).
+      setPendingExpiryQty(qty);
+      setExpiryPromptSku(cleanCode);
+      setTempMm(existing?.mm || '');
+      setTempYyyy(existing?.yyyy || '');
+      return;
     }
 
     onCommitScan(cleanCode, qty);
@@ -675,28 +678,23 @@ export const BentoCountTerminal: React.FC<BentoCountTerminalProps> = ({
             {expiryPromptSku ? (
               <MobileExpiryPrompt
                 sku={expiryPromptSku}
-                quantity={multiplier}
+                quantity={pendingExpiryQty}
                 yearsList={yearsList}
                 tempYyyy={tempYyyy}
                 tempMm={tempMm}
                 onSelectYear={(y) => {
                   setTempYyyy(y);
-                  if (tempMm) {
-                    onCommitScan(expiryPromptSku, multiplier, tempMm, y);
-                    setExpiryPromptSku(null);
-                    triggerHaptic('success');
-                  }
                 }}
                 onSelectMonth={(m) => {
                   setTempMm(m);
-                  if (tempYyyy) {
-                    onCommitScan(expiryPromptSku, multiplier, m, tempYyyy);
-                    setExpiryPromptSku(null);
-                    triggerHaptic('success');
-                  }
                 }}
+                onUseLast={tempMm && tempYyyy ? () => {
+                  onCommitScan(expiryPromptSku, pendingExpiryQty, tempMm, tempYyyy);
+                  setExpiryPromptSku(null);
+                  triggerHaptic('success');
+                } : undefined}
                 onSkip={() => {
-                  onCommitScan(expiryPromptSku, multiplier, undefined, undefined);
+                  onCommitScan(expiryPromptSku, pendingExpiryQty, undefined, undefined);
                   setExpiryPromptSku(null);
                   triggerHaptic('success');
                 }}
