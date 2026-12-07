@@ -5,7 +5,7 @@ import { BarChart3, Layers, Store, Zap } from 'lucide-react';
 import { StockCountSession, StockCountEntry, InventoryItem, SheetRecord } from '../../types';
 import { generateCuVc, calculateLastDayOfMonthDateString, reconcileStockCountSession, buildVencimientosRowFromCount, buildAuditRowsFromSession, saveStockCountSessionsToStorageDebounced, flushStockCountSessionsToStorage, exportStockCountToExcel, generateShortVcId, playBeep, getOrCreateDeviceId } from '../../utils/stockCountUtils';
 import { loadCampaignsFromStorage, saveCampaignsToStorage } from '../../utils/campaignUtils';
-import { saveAuditRowsToDedicatedSheet, syncCampaignsWithCloud } from '../../lib/sheets';
+import { saveAuditRowsToDedicatedSheet, syncCampaignsWithCloud, getEffectiveSpreadsheetId, getSpreadsheetUrl } from '../../lib/sheets';
 import { LazyFallback } from '../common/LazyFallback';
 import { MobileCameraBarcodeScanner } from './MobileCameraBarcodeScanner';
 import { MobileErpSnapshotView } from './MobileErpSnapshotView';
@@ -1227,7 +1227,11 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
         return;
       }
 
-      showToast(`Guardando ${rowsToSave.length} registros en la hoja _AUDITORIA_INVENTARIO...`, 'info', 'Guardando');
+      const targetSpreadsheetId = getEffectiveSpreadsheetId();
+      const targetSpreadsheetUrl = getSpreadsheetUrl(targetSpreadsheetId);
+      console.info('[AuditSave] destino', { sheetName: '_AUDITORIA_INVENTARIO', spreadsheetId: targetSpreadsheetId, url: targetSpreadsheetUrl, rows: rowsToSave.length });
+
+      showToast(`Guardando ${rowsToSave.length} registros en _AUDITORIA_INVENTARIO...`, 'info', 'Guardando');
       const res = await saveAuditRowsToDedicatedSheet('_AUDITORIA_INVENTARIO', rowsToSave);
 
       // Mark session as COMPLETED
@@ -1243,7 +1247,11 @@ export const StockCountTerminal: React.FC<StockCountTerminalProps> = ({
       }));
 
       playBeep('success');
-      showToast(`¡Auditoría guardada exitosamente en la pestaña "${res.sheetName}" de Google Sheets! (La pestaña VENCIMIENTOS permanece intacta)`, 'success', 'Auditoría Guardada');
+      showToast(
+        `Se guardaron ${res.count} filas en "${res.sheetName}".\nSpreadsheet: ...${targetSpreadsheetId.slice(-8)}\nAbre: ${targetSpreadsheetUrl}`,
+        'success',
+        'Auditoría Guardada'
+      );
     } catch (e: unknown) {
       showToast(`Error al guardar en auditoría: ${getErrorMessage(e)}`, 'error');
     } finally {

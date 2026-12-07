@@ -10,6 +10,7 @@ import {
   FetchOptions,
   getScriptUrl,
   getSecurityToken,
+  getEffectiveSpreadsheetId,
   parseSheetRowIndex
 } from './sheetsTypes';
 
@@ -29,15 +30,7 @@ export async function fetchFromScript<T = ScriptResponse>(
   }
 
   // Intercept and inject dynamic Spreadsheet ID and Security Token
-  const customId = (() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
-    } catch {
-      return '';
-    }
-  })();
-  
-  const finalSpreadsheetId = customId.trim() ? customId.trim() : SPREADSHEET_ID;
+  const finalSpreadsheetId = getEffectiveSpreadsheetId();
   
   const finalPayload = {
     ...payload,

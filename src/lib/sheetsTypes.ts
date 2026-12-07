@@ -62,6 +62,19 @@ export function getScriptUrl(): string | null {
   return getEffectiveScriptUrl();
 }
 
+export function getEffectiveSpreadsheetId(): string {
+  try {
+    const customId = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
+    return customId.trim() ? customId.trim() : SPREADSHEET_ID;
+  } catch {
+    return SPREADSHEET_ID;
+  }
+}
+
+export function getSpreadsheetUrl(spreadsheetId: string = getEffectiveSpreadsheetId()): string {
+  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+}
+
 export function getSecurityToken(): string {
   try {
     return localStorage.getItem(STORAGE_KEYS.SECURITY_TOKEN) || '';

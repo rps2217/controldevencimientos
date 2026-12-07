@@ -13,7 +13,7 @@ import {
 } from '../../utils/campaignUtils';
 import { playBeep } from '../../utils/stockCountUtils';
 import { formatLocaleNumber, getErrorMessage } from '../../utils/pureCalculations';
-import { saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
+import { saveAuditRowsToDedicatedSheet, getEffectiveSpreadsheetId, getSpreadsheetUrl } from '../../lib/sheets';
 import {
   Search,
   Loader2,
@@ -139,10 +139,13 @@ export const MobileErpSnapshotView: React.FC<MobileErpSnapshotViewProps> = ({
     setIsSavingAudit(true);
     try {
       const rows = buildAuditRowsFromCampaignMatrix(matrix, activeCampaign);
+      const targetSpreadsheetId = getEffectiveSpreadsheetId();
+      const targetSpreadsheetUrl = getSpreadsheetUrl(targetSpreadsheetId);
+      console.info('[AuditSave] destino', { sheetName: '_AUDITORIA_INVENTARIO', spreadsheetId: targetSpreadsheetId, url: targetSpreadsheetUrl, rows: rows.length });
       const res = await saveAuditRowsToDedicatedSheet('_AUDITORIA_INVENTARIO', rows);
       playBeep('success');
       showToast(
-        `${res.count} registros respaldados en _AUDITORIA_INVENTARIO (sin tocar VENCIMIENTOS).`,
+        `${res.count} registros respaldados en _AUDITORIA_INVENTARIO.\nSpreadsheet: ...${targetSpreadsheetId.slice(-8)}\n${targetSpreadsheetUrl}`,
         'success',
         'Auditoría Guardada'
       );

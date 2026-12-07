@@ -3,7 +3,7 @@ import { Download, Plus, Store, RotateCcw, Zap, Database, Loader2, Scan, MoreVer
 import { InventoryCampaign, CampaignConsolidationMatrix, CampaignAuditRow, StockCountSession } from '../../types';
 import { computeCampaignConsolidationMatrix, markSkuAsClosedInCampaign, reopenSkuInCampaign, setCampaignManualSalesAdjustment, setCampaignBulkSalesAdjustments, exportCampaignReportToExcel, exportDiscrepanciesForRecountSheet, createNewCampaign, buildAuditRowsFromCampaignMatrix, validateShiftMovementsInCampaign } from '../../utils/campaignUtils';
 import { playBeep } from '../../utils/stockCountUtils';
-import { saveAuditRowsToDedicatedSheet } from '../../lib/sheets';
+import { saveAuditRowsToDedicatedSheet, getEffectiveSpreadsheetId, getSpreadsheetUrl } from '../../lib/sheets';
 import { formatLocaleNumber, getErrorMessage } from '../../utils/pureCalculations';
 import { resolveActiveCampaign, collectAllAuditRows, getAuditProviders, filterAuditRows, computeProviderProgress, getProviderPendingSkus } from '../../utils/campaignAggregation';
 import { CampaignQuickScanModal } from '../modals/CampaignQuickScanModal';
@@ -250,12 +250,15 @@ export const CampaignConsolidationDashboard: React.FC<CampaignConsolidationDashb
     setIsSavingToAuditSheet(true);
     try {
       const rows = buildAuditRowsFromCampaignMatrix(matrix, activeCampaign);
+      const targetSpreadsheetId = getEffectiveSpreadsheetId();
+      const targetSpreadsheetUrl = getSpreadsheetUrl(targetSpreadsheetId);
+      console.info('[AuditSave] destino', { sheetName: '_AUDITORIA_INVENTARIO', spreadsheetId: targetSpreadsheetId, url: targetSpreadsheetUrl, rows: rows.length });
       showToast(`Guardando ${rows.length} registros en la hoja _AUDITORIA_INVENTARIO...`, 'info', 'Guardando Auditoría');
       
       const res = await saveAuditRowsToDedicatedSheet('_AUDITORIA_INVENTARIO', rows);
       playBeep('success');
       showToast(
-        `¡Auditoría guardada exitosamente! ${res.count} registros respaldados en la pestaña "${res.sheetName}" de Google Sheets. (La pestaña VENCIMIENTOS no fue modificada).`,
+        `${res.count} registros guardados en "${res.sheetName}".\nSpreadsheet: ...${targetSpreadsheetId.slice(-8)}\n${targetSpreadsheetUrl}`,
         'success',
         'Auditoría Respaldada'
       );
