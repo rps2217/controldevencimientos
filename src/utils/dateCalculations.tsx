@@ -207,6 +207,8 @@ export function renderEventIcon(category: EventCategory, className = 'w-4 h-4') 
       return <Clock3 className={className} />;
     case 'CANJES':
       return <Tag className={className} />;
+    case 'MERMAS':
+      return <Trash2 className={className} />;
     case 'VENCIMIENTO':
     default:
       return <Clock className={className} />;

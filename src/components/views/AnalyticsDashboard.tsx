@@ -33,6 +33,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ items, h
     let devolucion = 0;
     let vencimientoCercano = 0;
     let canjes = 0;
+    let mermas = 0;
 
     items.forEach(item => {
       const cat = getEventCategory(item, headers);
@@ -44,6 +45,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ items, h
       if (cat === 'DEVOLUCION') devolucion++;
       if (cat === 'VENCIMIENTO_CERCANO') vencimientoCercano++;
       if (cat === 'CANJES') canjes++;
+      if (cat === 'MERMAS') mermas++;
     });
 
     return [
@@ -55,6 +57,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ items, h
       { name: 'Faltante Invent.', value: devolucion, color: '#f43f5e' }, // rose
       { name: 'Venc. Cercano', value: vencimientoCercano, color: '#6366f1' }, // indigo
       { name: 'Canjes', value: canjes, color: '#ec4899' }, // pink
+      { name: 'Mermas', value: mermas, color: '#f97316' }, // orange
     ].filter(d => d.value > 0);
   }, [items, headers]);
 

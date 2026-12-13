@@ -99,15 +99,13 @@ export const useInventoryBulkActions = ({
 
       let resolvedTipoEvento = values.tipo_evento;
       if (values.tipo_evento) {
-        const upper = values.tipo_evento.toUpperCase().trim();
-        if (EVENT_CATEGORIES[upper as EventCategory]) {
-          resolvedTipoEvento = EVENT_CATEGORIES[upper as EventCategory].name;
-        } else if (upper === 'DIFERENCIAS') {
-          resolvedTipoEvento = EVENT_CATEGORIES['DIFERENCIA'].name;
-        } else if (upper === 'MERMAS') {
-          resolvedTipoEvento = EVENT_CATEGORIES['AVERIA'].name;
-        } else if (upper === 'CALIDAD') {
-          resolvedTipoEvento = EVENT_CATEGORIES['DEVOLUCION'].name;
+        const trimmed = values.tipo_evento.trim();
+        const upper = trimmed.toUpperCase();
+        const catDef = EVENT_CATEGORIES[upper as EventCategory];
+        if (catDef) {
+          resolvedTipoEvento = catDef.rawCode || catDef.name;
+        } else {
+          resolvedTipoEvento = trimmed;
         }
       }
 

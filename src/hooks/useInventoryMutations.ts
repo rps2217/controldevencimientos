@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { InventoryItem, SheetConfig, SheetRecord, EventCategory } from '../types';
 import { appendRow, updateRow, deleteRow, clearSheetsCache } from '../lib/sheets';
-import { rowToObject, getErrorMessage, parseLocaleNumber, getCategoryFromEventValue } from '../utils/pureCalculations';
+import { rowToObject, getErrorMessage, parseLocaleNumber } from '../utils/pureCalculations';
 import { EVENT_CATEGORIES } from '../utils/dateCalculations';
 import { findColumnBySemantic } from '../utils/columnAliases';
 import { resolveItemIdentity } from '../utils/entityIdentityResolver';
@@ -115,8 +115,13 @@ export function useInventoryMutations({
       if (eventCol) {
         const userChoice = formData[eventCol]?.trim();
         if (userChoice) {
-          const normalized = getCategoryFromEventValue(userChoice);
-          mergedFormData[eventCol] = normalized || userChoice;
+          const upper = userChoice.toUpperCase() as EventCategory;
+          const exactCatDef = EVENT_CATEGORIES[upper];
+          if (exactCatDef) {
+            mergedFormData[eventCol] = upper === 'VENCIMIENTO' ? 'VENCIMIENTO' : (exactCatDef.rawCode || exactCatDef.name || userChoice);
+          } else {
+            mergedFormData[eventCol] = userChoice;
+          }
         } else if (selectedEventCategory) {
           mergedFormData[eventCol] = selectedEventCategory === 'VENCIMIENTO'
             ? 'VENCIMIENTO'
@@ -124,9 +129,9 @@ export function useInventoryMutations({
         }
       }
 
-      // Auto-generate ID_FRC for FRC sheets if empty
-      if (activeSheet.title === 'FRC') {
-        const idCol = findColumnBySemantic(headers, 'id');
+      // Auto-generate ID_FRC for FRC / incidence sheets if empty
+      if (tableCapabilities.has('incidencia') || /^frc/i.test(activeSheet.title.trim())) {
+        const idCol = headers.find(h => /^id_frc$/i.test(h.trim())) || (!tableCapabilities.has('vencimiento') ? findColumnBySemantic(headers, 'id') : undefined);
         if (idCol && !mergedFormData[idCol]) {
           mergedFormData[idCol] = crypto.randomUUID();
         }

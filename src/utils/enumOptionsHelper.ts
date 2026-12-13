@@ -45,7 +45,6 @@ export function getColumnEnumValues(
       'SOBRANTE INVENT.',
       'FALTANTE INVENT.',
       'MERMAS',
-      'TRANSPORTE',
       'VENCIMIENTO'
     ];
   }

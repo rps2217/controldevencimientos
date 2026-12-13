@@ -665,7 +665,6 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
     // vencimiento; en cualquier otro módulo cuentan todas (una fila sin código de
     // evento reconocido nunca se oculta por conteo).
     domainItemsCount: canExpire ? localMetrics.eventMetrics.vencimientos : localMetrics.eventMetrics.total,
-    eventMetrics: localMetrics.eventMetrics,
     pmMetrics: localMetrics.pmMetrics,
     eventResolutionMetrics: localMetrics.eventResolutionMetrics,
     frcBodValues: localMetrics.frcBodValues,

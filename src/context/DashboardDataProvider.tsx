@@ -39,7 +39,6 @@ export interface DashboardDataContextType {
   filteredItems: InventoryItem[];
   drainageReportItems?: InventoryItem[];
   pmMetrics?: Record<string, any>;
-  eventMetrics?: Record<string, any>;
   eventResolutionMetrics?: { pending?: number; completed?: number; total?: number };
   domainItemsCount?: number;
   tableCapabilities?: Set<TableCapability>;

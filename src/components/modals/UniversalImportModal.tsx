@@ -159,7 +159,7 @@ export const UniversalImportModal: React.FC<UniversalImportModalProps> = ({
     }
 
     try {
-      if (isFrcSheet || textToProcess.includes('\t') || textToProcess.split(/\r\n|\n/).length >= 2) {
+      if (isFrcSheet) {
         const frcResult = await processImport(textToProcess);
         if (!frcResult.error && frcResult.mappedRows.length > 0) {
           setParsedData({
