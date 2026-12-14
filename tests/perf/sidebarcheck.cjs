@@ -63,45 +63,45 @@ function req(method, p) {
   await send('Page.navigate', { url: URL_APP });
 
   // El dashboard exige montar: se espera a que aparezca el sidebar (lg:flex).
-  const TRIGGER = `[...document.querySelectorAll('button')].some(b=>/Colapsar men\u00fa|Expandir men\u00fa/.test(b.getAttribute('title')||''))`;
+  const TRIGGER = `[...document.querySelectorAll('button')].some(b=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((b.getAttribute('title')||'') + ' ' + (b.getAttribute('aria-label')||''))))`;
   let mounted = false;
   for (let i = 0; i < 120; i++) { if (await ev2(`!!(${TRIGGER})`)) { mounted = true; break; } await sleep(250); }
   if (!mounted) return die(1);
   await sleep(2000);
 
     const desktop = await ev2(`(() => {
-      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(x.getAttribute('title')||''));
-      return { collapseBtn: !!b, title: b && b.getAttribute('title') };
+      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||''))));
+      return { collapseBtn: !!b, title: b ? ((b.getAttribute('title')||'') + ' ' + (b.getAttribute('aria-label')||'')) : null };
     })()`);
     check('escritorio: existe el boton de colapso/expansion', desktop.collapseBtn, desktop);
 
     // Se fuerza el estado expandido y se comprueba que muestra la etiqueta.
     await ev2(`(() => {
-      const btn=()=>[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(x.getAttribute('title')||''));
-      if(btn() && btn().getAttribute('title')==='Expandir men\u00fa') btn().click();
+      const btn=()=>[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||''))));
+      if(btn() && (((btn().getAttribute('title')||'') + ' ' + (btn().getAttribute('aria-label')||''))).includes('Expandir')) btn().click();
       return true;
     })()`);
     await sleep(600);
     const expanded = await ev2(`(() => {
-      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(x.getAttribute('title')||''));
-      return { still: !!b, title: b && b.getAttribute('title'), label: [...document.querySelectorAll('p')].some(p=>p.textContent.trim()==='M\u00f3dulos') };
+      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||''))));
+      return { still: !!b, title: b ? ((b.getAttribute('title')||'') + ' ' + (b.getAttribute('aria-label')||'')) : null, label: [...document.querySelectorAll('p,span')].some(p=>p.textContent.trim()==='M\u00f3dulos') };
     })()`);
     check('escritorio: expandir muestra la etiqueta Modulos y el boton sigue',
-      expanded.still && expanded.title === 'Colapsar men\u00fa' && expanded.label, expanded);
+      expanded.still && expanded.title.includes('Colapsar') && expanded.label, expanded);
 
-    await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa/.test(x.getAttribute('title')||'')); b.click(); return true; })()`);
+    await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||'')))); b.click(); return true; })()`);
     await sleep(600);
     const collapsed = await ev2(`(() => {
-      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(x.getAttribute('title')||''));
-      return { still: !!b, title: b && b.getAttribute('title'), label: [...document.querySelectorAll('p')].some(p=>p.textContent.trim()==='M\u00f3dulos') };
+      const b=[...document.querySelectorAll('button')].find(x=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||''))));
+      return { still: !!b, title: b ? ((b.getAttribute('title')||'') + ' ' + (b.getAttribute('aria-label')||'')) : null, label: [...document.querySelectorAll('p,span')].some(p=>p.textContent.trim()==='M\u00f3dulos') };
     })()`);
     check('escritorio: colapsar oculta la etiqueta y el boton pasa a Expandir',
-      collapsed.still && collapsed.title === 'Expandir men\u00fa' && !collapsed.label, collapsed);
+      collapsed.still && collapsed.title.includes('Expandir') && !collapsed.label, collapsed);
 
-  await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Expandir men\u00fa/.test(x.getAttribute('title')||'')); if(b) b.click(); return true; })()`);
-  await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Expandir men\u00fa/.test(x.getAttribute('title')||'')); if(b) b.click(); return true; })()`);
+  await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||'')))); if(b) b.click(); return true; })()`);
+  await ev2(`(() => { const b=[...document.querySelectorAll('button')].find(x=>/Expandir men\u00fa/.test(((x.getAttribute('title')||'') + ' ' + (x.getAttribute('aria-label')||'')))); if(b) b.click(); return true; })()`);
   await sleep(600);
-  const nav = await ev2(`(() => { const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent!==null).find(x=>x.textContent.includes('Incidencias & FRC')); if(!b) return false; b.click(); return true; })()`);
+  const nav = await ev2(`(() => { const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent!==null).find(x=>x.textContent.includes('Incidencias')); if(!b) return false; b.click(); return true; })()`);
   await sleep(1500);
   const view = await ev2(`!![...document.querySelectorAll('button')].find(x=>x.className.includes('bg-blue-600')&&x.textContent.trim().includes('Incidencias'))`);
   check('escritorio: navegar resalta la vista activa', nav && view, { nav, view });
@@ -117,12 +117,12 @@ function req(method, p) {
   await sleep(1000);
   const drawer = await ev2(`(() => {
     const open=[...document.querySelectorAll('span')].some(s=>s.offsetParent!==null && s.textContent.includes('Men\u00fa de Navegaci\u00f3n'));
-    const collapse=[...document.querySelectorAll('button')].filter(b=>b.offsetParent!==null).find(b=>/Colapsar men\u00fa|Expandir men\u00fa/.test(b.getAttribute('title')||''));
+    const collapse=[...document.querySelectorAll('button')].filter(b=>b.offsetParent!==null).find(b=>/Colapsar men\u00fa|Expandir men\u00fa/.test(((b.getAttribute('title')||'') + ' ' + (b.getAttribute('aria-label')||''))));
     return { open, collapseHidden: !collapse };
   })()`);
   check('movil: drawer abre expandido y sin boton de colapso', hamburger && drawer.open && drawer.collapseHidden, { hamburger, ...drawer });
 
-  const mnav = await ev2(`(() => { const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent!==null).find(x=>x.textContent.includes('Incidencias & FRC')); if(!b) return false; b.click(); return true; })()`);
+  const mnav = await ev2(`(() => { const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent!==null).find(x=>x.textContent.includes('Incidencias')); if(!b) return false; b.click(); return true; })()`);
   await sleep(1200);
   const closed = await ev2(`![...document.querySelectorAll('span')].some(s=>s.offsetParent!==null && s.textContent.includes('Men\u00fa de Navegaci\u00f3n'))`);
   check('movil: navegar desde el drawer lo cierra (onNavigate)', mnav && closed, { mnav, closed });

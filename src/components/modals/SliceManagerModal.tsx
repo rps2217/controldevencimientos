@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { useConfirm } from '../common/ConfirmDialog';
 import { 
   X, Layers, Plus, Edit2, Trash2, Sparkles, Search, 
-  Eye, EyeOff, Shield, User, RotateCcw, Cloud, RefreshCw 
+  Eye, EyeOff, Shield, User, RotateCcw, Cloud, RefreshCw,
+  SlidersHorizontal, CalendarClock, Zap
 } from 'lucide-react';
-import { TableSlice } from '../../types';
+import { FilterBarConfig, TableSlice } from '../../types';
 import { SliceIcon } from '../slices/SliceIcon';
 import { SLICE_COLOR_CLASSES } from '../../utils/sliceRegistry';
+import { findColumnBySemantic } from '../../utils/columnAliases';
 
 interface SliceManagerModalProps {
   isOpen: boolean;
@@ -26,6 +28,9 @@ interface SliceManagerModalProps {
   onResetDefaultSlices?: () => void;
   onToggleSliceVisibility: (sliceId: string) => void;
   onSetBulkVisibility?: (sliceIds: string[], visible: boolean) => void;
+  filterBarConfig?: FilterBarConfig;
+  headers?: string[];
+  onSaveFilterBarConfig?: (partial: Partial<FilterBarConfig>) => void;
 }
 
 export const SliceManagerModal: React.FC<SliceManagerModalProps> = ({
@@ -44,11 +49,38 @@ export const SliceManagerModal: React.FC<SliceManagerModalProps> = ({
   onRestoreSlice,
   onResetDefaultSlices,
   onToggleSliceVisibility,
-  onSetBulkVisibility
+  onSetBulkVisibility,
+  filterBarConfig,
+  headers = [],
+  onSaveFilterBarConfig
 }) => {
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden' | 'trash'>('all');
+  const [activePanel, setActivePanel] = useState<'slices' | 'filtros'>('slices');
+
+  const horizonOffsets = filterBarConfig?.horizonOffsets?.length
+    ? [...filterBarConfig.horizonOffsets].sort((a, b) => a - b)
+    : [0, 1, 2, 3];
+  const chipsLimit = filterBarConfig?.quickChipsLimit ?? 4;
+  const providerOverride = filterBarConfig?.quickChipColumnByView?.[tableKey] ?? '';
+  const saveFilterBar = (partial: Partial<FilterBarConfig>) => {
+    onSaveFilterBarConfig?.(partial);
+  };
+
+  // Candidatas sensatas para los chips: la columna semántica de proveedor y
+  // coincidentes por nombre (sin pseudo-columnas internas).
+  const chipColumnCandidates = Array.from(new Set([
+    findColumnBySemantic(headers, 'proveedor'),
+    ...headers.filter((h) => !h.startsWith('_') && /proveedor|marca|laboratorio|fabricante|rut|mundo|^pm$/i.test(h)),
+  ].filter((v): v is string => typeof v === 'string' && headers.includes(v)))).slice(0, 8);
+
+  const pillButtonClass = (isActive: boolean) =>
+    `min-w-12 rounded-xl border px-4 py-2.5 text-sm font-bold transition-all cursor-pointer ${
+      isActive
+        ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+        : 'border-slate-200 bg-white text-slate-600 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+    }`;
 
   if (!isOpen) return null;
 
@@ -381,8 +413,155 @@ export const SliceManagerModal: React.FC<SliceManagerModalProps> = ({
           </button>
         </div>
 
+        {/* Pestañas: Slices o Filtros rápidos */}
+        {onSaveFilterBarConfig && (
+          <div className="flex items-center gap-2 border-b border-slate-200 px-6 py-3 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setActivePanel('slices')}
+              aria-pressed={activePanel === 'slices'}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all cursor-pointer ${
+                activePanel === 'slices'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Layers className="h-4 w-4" />
+              <span>Vistas (Slices)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePanel('filtros')}
+              aria-pressed={activePanel === 'filtros'}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all cursor-pointer ${
+                activePanel === 'filtros'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              <span>Filtros rápidos</span>
+            </button>
+          </div>
+        )}
+
+        {activePanel === 'filtros' && onSaveFilterBarConfig && (
+          <div className="flex-1 space-y-6 overflow-y-auto p-6">
+            <section className="space-y-3">
+              <div>
+                <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+                  <CalendarClock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  Horizonte de vencimiento
+                </h4>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Meses visibles en la barra de filtros. Al menos uno debe quedar activo.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {[0, 1, 2, 3, 4, 5].map((offset) => {
+                  const isActive = horizonOffsets.includes(offset);
+                  return (
+                    <button
+                      key={offset}
+                      type="button"
+                      aria-pressed={isActive}
+                      disabled={isActive && horizonOffsets.length === 1}
+                      onClick={() => {
+                        if (isActive && horizonOffsets.length === 1) return;
+                        saveFilterBar({
+                          horizonOffsets: isActive
+                            ? horizonOffsets.filter((o) => o !== offset)
+                            : [...horizonOffsets, offset].sort((a, b) => a - b),
+                        });
+                      }}
+                      className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                        isActive
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {offset === 0 ? 'Este mes' : '+' + offset + ' mes' + (offset > 1 ? 'es' : '')}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-3">
+              <div>
+                <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+                  <Zap className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  Chips rápidos
+                </h4>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  Atajos de un clic sobre la tabla (proveedor, responsable u origen según la hoja).
+                </p>
+              </div>
+              <div className="space-y-5">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Cantidad máxima visible
+                  </span>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {[0, 1, 2, 3, 4, 5, 6, 8].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={chipsLimit === n}
+                        onClick={() => saveFilterBar({ quickChipsLimit: n })}
+                        className={pillButtonClass(chipsLimit === n)}
+                      >
+                        {n === 0 ? 'Ocultos' : n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Columna para chips en esta vista ({getTableNameLabel(tableKey)})
+                  </span>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={!providerOverride}
+                      onClick={() => saveFilterBar({
+                        quickChipColumnByView: {
+                          ...(filterBarConfig?.quickChipColumnByView ?? {}),
+                          [tableKey]: '',
+                        },
+                      })}
+                      className={pillButtonClass(!providerOverride)}
+                    >
+                      Automático
+                    </button>
+                    {chipColumnCandidates.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        aria-pressed={providerOverride === h}
+                        onClick={() => saveFilterBar({
+                          quickChipColumnByView: {
+                            ...(filterBarConfig?.quickChipColumnByView ?? {}),
+                            [tableKey]: h,
+                          },
+                        })}
+                        className={pillButtonClass(providerOverride === h)}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                Los cambios se aplican al instante y se guardan en este dispositivo.
+              </p>
+            </section>
+          </div>
+        )}
+
         {/* Toolbar with Search, Visibility Filter Tabs and Action Buttons */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/40 dark:bg-slate-900/40">
+        <div className={`p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/40 dark:bg-slate-900/40 ${activePanel === 'filtros' ? 'hidden' : ''}`}>
           <div className="flex items-center gap-3 w-full sm:w-auto flex-1 flex-wrap">
             <div className="relative w-full sm:w-56">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -485,7 +664,7 @@ export const SliceManagerModal: React.FC<SliceManagerModalProps> = ({
         </div>
 
         {/* List of Slices */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className={`flex-1 overflow-y-auto p-6 space-y-6 ${activePanel === 'filtros' ? 'hidden' : ''}`}>
           {visibilityFilter === 'trash' ? (
             /* Trash / Deleted Slices View */
             <div className="space-y-3">

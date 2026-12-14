@@ -1,22 +1,32 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+import { visualizer } from 'rollup-plugin-visualizer';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const analyze = mode === 'analyze';
+
   return {
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'icon.svg',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+        ],
         manifest: {
           id: '/',
           name: 'Gestor de Vencimientos & Inventario',
           short_name: 'Vencimientos',
-          description: 'Gestión especializada de vencimientos, auditoría de inventario y terminal de pistoleo para farmacias y bodegas.',
+          description:
+            'Gestión especializada de vencimientos, auditoría de inventario y terminal de pistoleo para farmacias y bodegas.',
           theme_color: '#064e3b',
           background_color: '#0f172a',
           display: 'standalone',
@@ -32,7 +42,7 @@ export default defineConfig(() => {
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/pw-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
@@ -54,7 +64,7 @@ export default defineConfig(() => {
             '**/StockCountTerminal-*.js',
             '**/CampaignConsolidationDashboard-*.js',
             '**/xlsx-*.js',
-            '**/BluetoothPrinterModal-*.js'
+            '**/BluetoothPrinterModal-*.js',
           ],
           runtimeCaching: [
             {
@@ -103,49 +113,69 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-    ],
+      analyze && visualizer({ open: true, gzipSize: true, brotliSize: true, filename: 'bundle-stats.html' }),
+    ].filter(Boolean),
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, './src'),
       },
     },
     build: {
-      chunkSizeWarningLimit: 600,
+      chunkSizeWarningLimit: 500,
       rollupOptions: {
+        external: ['xlsx'],
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              if (id.includes('react-router') || id.includes('react-dom') || id.includes('/react/')) {
-                return 'vendor-react';
-              }
-              if (id.includes('lucide-react')) {
-                return 'vendor-icons';
-              }
-              if (id.includes('motion')) {
-                return 'vendor-motion';
-              }
-              if (id.includes('recharts') || id.includes('d3-')) {
-                return 'vendor-charts';
-              }
-              if (id.includes('zod')) {
-                return 'vendor-zod';
-              }
-              if (id.includes('@tanstack')) {
-                return 'vendor-virtual';
-              }
+              // Agrupar librerías principales en chunks separados para evitar chunks circulares
+              if (/react|react-dom|react-router/.test(id)) return 'vendor-react';
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+              if (id.includes('motion')) return 'vendor-motion';
+              if (id.includes('xlsx')) return 'vendor-xlsx';
+              if (id.includes('zod')) return 'vendor-zod';
+              if (id.includes('@tanstack')) return 'vendor-virtual';
+              if (id.includes('html5-qrcode') || id.includes('qrcode')) return 'vendor-qrcode';
+              // Los módulos de node_modules restantes se integran en el chunk principal
+              // para evitar chunks circulares entre vendor chunks
+              return null;
             }
-          }
-        }
-      }
+            // Vistas y modales pesados lazy-loaded por ruta
+            if (id.includes('AnalyticsDashboard')) return 'view-analytics';
+            if (id.includes('StockCountTerminal')) return 'view-stockcount';
+            if (id.includes('CampaignConsolidationDashboard')) return 'view-campaign';
+            if (id.includes('BluetoothPrinterModal')) return 'modal-bluetooth';
+            if (id.includes('UniversalImportModal')) return 'modal-import';
+            if (id.includes('ItemFormModal')) return 'modal-itemform';
+            if (id.includes('PmReportModal')) return 'modal-pmreport';
+            if (id.includes('SliceEditorModal') || id.includes('SliceManagerModal')) return 'modal-slices';
+            if (id.includes('FormatRulesManagerModal')) return 'modal-formatrules';
+            if (id.includes('GlobalConfigModal')) return 'modal-globalconfig';
+            if (id.includes('GmailDraftModal')) return 'modal-gmail';
+            if (id.includes('AutomationStudioModal')) return 'modal-automation';
+            if (id.includes('ErpSnapshotUploadModal')) return 'modal-erpsnapshot';
+            if (id.includes('SyncAuditModal')) return 'modal-syncaudit';
+            if (id.includes('TicketConfigModal')) return 'modal-ticketconfig';
+            if (id.includes('ColumnManagerModal')) return 'modal-columnmanager';
+            if (id.includes('CommandPaletteModal')) return 'modal-commandpalette';
+            if (id.includes('BulkEditModal')) return 'modal-bulkedit';
+            if (id.includes('BulkSalesAdjustmentModal')) return 'modal-bulksales';
+            if (id.includes('CampaignQuickScanModal')) return 'modal-campaignscan';
+            if (id.includes('MobilePistoleoTerminalModal')) return 'modal-pistoleo';
+            if (id.includes('OperationalTaskModal')) return 'modal-operational';
+            if (id.includes('QuickTransferModal')) return 'modal-quicktransfer';
+            if (id.includes('ScriptCodeModal')) return 'modal-scriptcode';
+            if (id.includes('WhatsAppModal')) return 'modal-whatsapp';
+            if (id.includes('BarcodeScannerModal')) return 'modal-barcode';
+          },
+        },
+      },
     },
     server: {
       port: 3000,
       host: '0.0.0.0',
       allowedHosts: true as const,
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify - file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

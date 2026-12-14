@@ -16,6 +16,11 @@ export const DashboardTableContainer: React.FC = () => {
   const collapseAllGroups = dashboard.collapseAllGroups;
 
   const isWorkerProcessing = dashboard.isWorkerProcessing ?? false;
+  // Hojas que no corresponden a un módulo canónico (metadata − VIEW_KEYS). Sin este
+  // selector, una hoja no canónica no tenía forma de abrirse desde la interfaz.
+  const otherSheets = dashboard.otherSheets ?? [];
+  const activeView = dashboard.activeView;
+  const setActiveView = dashboard.setActiveView;
 
   return (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden min-h-0 relative">
@@ -23,6 +28,29 @@ export const DashboardTableContainer: React.FC = () => {
       {isWorkerProcessing && (
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/20 overflow-hidden z-30">
           <div className="h-full bg-blue-600 dark:bg-blue-400 animate-pulse w-full" />
+        </div>
+      )}
+
+      {otherSheets.length > 0 && (
+        <div className="flex items-center gap-1.5 px-3 sm:px-6 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 overflow-x-auto no-scrollbar shrink-0">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
+            Otras hojas
+          </span>
+          {otherSheets.map((title) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => setActiveView?.(title)}
+              title={title}
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeView === title
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-700'
+              }`}
+            >
+              {title}
+            </button>
+          ))}
         </div>
       )}
 
@@ -74,9 +102,11 @@ export const DashboardTableContainer: React.FC = () => {
           )}
         </div>
         
-        <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-mono">
-          <span>▲/▼ Navegar · Enter Seleccionar</span>
-        </div>
+        {(dashboard.selectedRowIds?.length ?? 0) === 0 && (
+          <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500 xl:flex">
+            <span>Clic en una fila para ver el detalle</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,15 +1,13 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { Sidebar } from '../navigation/Sidebar';
-import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
 
 export const DashboardMobileDrawer: React.FC = () => {
-  const dashboard = useDashboard();
   const modalsActions = useModalsActions();
   const modalsState = useModalsState();
 
-  const isOpen = modalsState.isMobileMenuOpen && !dashboard.isZenMode;
+  const isOpen = modalsState.isMobileMenuOpen;
   const onClose = () => modalsActions.setIsMobileMenuOpen?.(false);
 
   if (!isOpen) return null;

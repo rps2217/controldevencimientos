@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Bot, Play, CheckCircle2, ShieldCheck, Zap, ToggleLeft, ToggleRight, Sparkles, Activity } from 'lucide-react';
+import { X, Bot, Play, CheckCircle2, ShieldCheck, Zap, Sparkles, Activity } from 'lucide-react';
 import { AutomationBotRule, DEFAULT_AUTOMATION_BOTS, BotExecutionLogEntry, evaluateAutomationBots } from '../../utils/appSheetAutomationEngine';
 import { InventoryItem } from '../../types';
 

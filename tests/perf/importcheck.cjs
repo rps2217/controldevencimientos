@@ -64,7 +64,7 @@ function httpReq(method, urlPath) {
   const out = [];
 
   // ---------- CAMBIO A VISTA EVENTOS (donde vive la ingesta FRC) ----------
-  const navOk = await ev(clickText('Incidencias & FRC'));
+  const navOk = await ev(clickText('Incidencias'));
   // En modo demo (sin SCRIPT_URL) el fetch agota su timeout (~6s) antes de caer al
   // dataset de la vista. La ingesta usa `activeSheet`, que solo pasa a FRC cuando
   // la vista asienta; importar antes escribiria en la hoja equivocada.
@@ -78,7 +78,9 @@ function httpReq(method, urlPath) {
   out.push({ paso: 'cambiar a vista Incidencias & FRC', nav: navOk, vistaEventos: inEvents, ok: navOk && inEvents });
 
   // ---------- ABRIR MODAL DE IMPORTACION ----------
-  const opened = await ev(clickText('Importar FRC|Importar masivamente'));
+  const toolsOpened = await ev(`(() => { const b=document.querySelector('[aria-label="Abrir menú de herramientas"]'); if(!b) return false; b.click(); return true; })()`);
+  await sleep(500);
+  const opened = await ev(clickText('Importar Excel / CSV'));
   await sleep(800);
   const modalOpen = await ev(`document.body.innerText.includes('Copiar y Pegar') && !!document.querySelector('textarea')`);
   out.push({ paso: 'abrir modal de importacion', boton: opened, modalAbierto: modalOpen, ok: opened && modalOpen });

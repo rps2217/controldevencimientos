@@ -1,4 +1,5 @@
 import { formatDisplayDate } from './pureCalculations';
+import { loadXLSX } from './xlsxLoader';
 import { SheetRecord, VirtualColumnDataContext } from '../types';
 
 /**
@@ -10,13 +11,13 @@ export async function exportToExcel(
   headers: string[], 
   items: SheetRecord[], 
   sheetName = 'Inventario',
-  _virtualColumns?: any[],
+  _virtualColumns?: unknown[],
   _allData?: VirtualColumnDataContext,
   columnLabelsMap?: Record<string, string>
 ) {
   if (!items || !items.length) return;
 
-  const XLSX = await import('xlsx');
+  const XLSX = await loadXLSX();
 
   const exportHeaders = [...headers];
 

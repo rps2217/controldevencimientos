@@ -122,9 +122,13 @@ function req(method, p) {
   await ev2(`(() => { const c = document.querySelector('thead input[type=checkbox]'); if (c) c.click(); })()`);
   await sleep(700);
 
+  // Varias acciones son solo icono y WhatsApp/Gmail viven en el menu "Mas".
+  await ev2(`(() => { const b = [...document.querySelectorAll('button')].find(x => /Más acciones/.test(x.title || '')); if (b) b.click(); })()`);
+  await sleep(500);
   const bulk = await ev2(`(() => {
-    const txt = document.body.innerText || '';
-    return { whatsapp: /WhatsApp/i.test(txt), gmail: /Gmail/i.test(txt), excel: /Excel/i.test(txt) };
+    const label = b => ((b.textContent || '') + ' ' + (b.title || '') + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+    const all = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(label).join(' | ');
+    return { whatsapp: /whatsapp/.test(all), gmail: /gmail|correo/.test(all), excel: /excel/.test(all) };
   })()`);
   push('detecta acciones por capacidad (telefono/email) en la hoja generica',
     !!bulk && bulk.whatsapp && bulk.gmail && bulk.excel, bulk);

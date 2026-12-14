@@ -1,17 +1,7 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { 
-  Sparkles, CheckCircle, AlertTriangle, Play, X, Key, Tag, 
-  Link2, Search, ExternalLink, ChevronDown, ChevronUp, Pin, 
-  HelpCircle, Copy, Maximize2, Minimize2, Check, BookOpen, 
-  Layers, Database, ArrowRight, MessageSquare
-} from 'lucide-react';
-import { SheetConfig, SpreadsheetMetadata, SheetProperties, ColumnSchema, SheetRecord } from '../../../types';
-import { 
-  validateFormulaDetailed, 
-  evaluateAppSheetFormula, 
-  FormulaEvaluationContext,
-  DetailedFormulaValidation
-} from '../../../utils/appSheetFormulaEngine';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { Sparkles, Play, X, Key, Tag, Link2, Search, ExternalLink, ChevronDown, ChevronUp, HelpCircle, Maximize2, Minimize2, Check, BookOpen, Database } from 'lucide-react';
+import { SheetConfig, SheetProperties, SheetRecord } from '../../../types';
+import { validateFormulaDetailed, FormulaEvaluationContext, DetailedFormulaValidation } from '../../../utils/appSheetFormulaEngine';
 
 interface ExpressionAssistantModalProps {
   isOpen: boolean;
@@ -26,7 +16,7 @@ interface ExpressionAssistantModalProps {
   tableHeaders: string[];
   products?: SheetRecord[];
   policies?: SheetRecord[];
-  sampleItems?: any[];
+  sampleItems?: SheetRecord[];
 }
 
 export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> = ({
@@ -125,7 +115,7 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
   };
 
   // Resolve headers/schema for any table
-  const getTableColumns = (tblTitle: string): { name: string; type: string; isKey: boolean; isLabel: boolean; isRef: boolean }[] => {
+  const getTableColumns = useCallback((tblTitle: string): { name: string; type: string; isKey: boolean; isLabel: boolean; isRef: boolean }[] => {
     const tableSchema = sheetConfig.schema?.[tblTitle] || {};
     let cols: string[] = Object.keys(tableSchema);
     
@@ -166,18 +156,18 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
         isRef
       };
     });
-  };
+  }, [sheetConfig, tableName, tableHeaders, products, policies]);
 
   // Other available tables (excluding active table)
   const otherTables = useMemo(() => {
     return availableSheets.filter(s => {
-      const t = (s as any).properties?.title || s.title;
+      const t = (s as SheetProperties & { properties?: { title?: string } }).properties?.title || s.title;
       return t !== tableName;
     });
   }, [availableSheets, tableName]);
 
   // Standard Examples / Function Library
-  const FUNCTION_EXAMPLES = [
+  const FUNCTION_EXAMPLES = useMemo(() => [
     {
       category: 'Fechas & Vencimientos',
       name: 'EOMONTH',
@@ -332,7 +322,7 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
       example: 'INDEX(SPLIT([CODIGO], "-"), 1)',
       desc: 'Obtiene el elemento en la posición especificada de una lista o texto dividido.'
     }
-  ];
+  ], []);
 
   const functionCategories = [
     'Todas',
@@ -359,7 +349,7 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
     if (!columnFilterQuery.trim()) return all;
     const q = columnFilterQuery.toLowerCase();
     return all.filter(c => c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q));
-  }, [tableName, columnFilterQuery, tableHeaders, sheetConfig.schema]);
+  }, [tableName, columnFilterQuery, getTableColumns]);
 
   if (!isOpen) return null;
 
@@ -625,7 +615,7 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
               </span>
 
               {otherTables.map((sheet) => {
-                const title = (sheet as any).properties?.title || sheet.title;
+                const title = (sheet as SheetProperties & { properties?: { title?: string } }).properties?.title || sheet.title;
                 const isExpanded = Boolean(expandedTables[title]);
                 const cols = getTableColumns(title);
 

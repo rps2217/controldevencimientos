@@ -26,39 +26,6 @@
     --color-slate-50:  #fafafa;
   }
 
-  /* Variant 3: Verde Nórdico / Descanso Visual Ergónomico (Sage & Forest Dark) */
-  html.dark.theme-sage {
-    background-color: #0b1614 !important;
-    color: #ecfdf5;
-    --color-slate-950: #0b1614;
-    --color-slate-900: #132420;
-    --color-slate-800: #1d3630;
-    --color-slate-700: #2d5248;
-    --color-slate-600: #3d7165;
-    --color-slate-500: #529285;
-    --color-slate-400: #71b8ab;
-    --color-slate-300: #a7f3d0;
-    --color-slate-200: #d1fae5;
-    --color-slate-100: #ecfdf5;
-    --color-slate-50:  #f0fdf4;
-  }
-
-  /* Variant 4: Ámbar Cálido / Anti-Luz Azul para Turnos Nocturnos (Warm Amber / Sepia) */
-  html.dark.theme-amber {
-    background-color: #14110d !important;
-    color: #fef3c7;
-    --color-slate-950: #14110d;
-    --color-slate-900: #1f1b14;
-    --color-slate-800: #2d261e;
-    --color-slate-700: #42392c;
-    --color-slate-600: #5c4f3d;
-    --color-slate-500: #7d6b50;
-    --color-slate-400: #a6916a;
-    --color-slate-300: #d4c398;
-    --color-slate-200: #fde68a;
-    --color-slate-100: #fef3c7;
-    --color-slate-50:  #fffbeb;
-  }
 }
 
 @layer components {
@@ -72,6 +39,50 @@
 
   .app-button {
     @apply px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+}
+
+/* Foco visible claro para navegación por teclado (botones y enlaces) */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid rgb(37 99 235);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Concepto tablet: en dispositivos táctiles, todo botón e input mide al
+   menos 44px de alto (objetivo táctil recomendado) y los campos usan 16px
+   para evitar el zoom automático en iOS. No afecta al layout con mouse.
+   Se excluyen los switches (w-9) para no deformar su píldora. */
+@media (pointer: coarse) {
+  button:not([class~="w-9"]) {
+    min-height: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    flex-shrink: 0;
+    height: 22px;
+    width: 22px;
   }
 }
 
@@ -148,3 +159,11 @@
   }
 }
 
+
+/* Animaciones de entrada (antes motion/react en ConfirmDialog y toasts) */
+@keyframes app-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes app-dialog-in { from { opacity: 0; transform: translateY(12px) scale(0.95) } to { opacity: 1; transform: translateY(0) scale(1) } }
+@keyframes app-toast-in { from { opacity: 0; transform: translateY(20px) scale(0.95) } to { opacity: 1; transform: translateY(0) scale(1) } }
+.animate-app-fade { animation: app-fade-in 0.15s ease-out }
+.animate-app-dialog { animation: app-dialog-in 0.15s ease-out }
+.animate-app-toast { animation: app-toast-in 0.2s ease-out }

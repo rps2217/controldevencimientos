@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { parseFrcPasteData, COLUMNAS_OBJETIVO_FRC } from '../src/utils/universalImporter';
+import { parseFrcPasteData } from '../src/utils/universalImporter';
 
 describe('Importador FRC y Mapeador de Sinónimos', () => {
   it('procesa pegado horizontal (tabular separado por tabulaciones)', () => {

@@ -17,12 +17,6 @@ import { UiSettingsProvider } from '../src/context/UiSettingsContext';
 import { ViewConfigControlDrawer } from '../src/components/drawers/ViewConfigControlDrawer';
 import { DashboardTopNav } from '../src/components/navigation/DashboardTopNav';
 import { DashboardPageHeader } from '../src/components/navigation/DashboardPageHeader';
-import { ShiftMissionsBar } from '../src/components/dashboard/ShiftMissionsBar';
-import { CampaignMatrixTable } from '../src/components/campaign/CampaignMatrixTable';
-import { CampaignProviderProgress } from '../src/components/campaign/CampaignProviderProgress';
-import { CampaignLocationProgress } from '../src/components/campaign/CampaignLocationProgress';
-import { computeCampaignConsolidationMatrix } from '../src/utils/campaignUtils';
-import { computeProviderProgress, getProviderPendingSkus } from '../src/utils/campaignAggregation';
 import { useTableGrouping } from '../src/hooks/useTableGrouping';
 import { TicketConfigModal } from '../src/components/modals/TicketConfigModal';
 import { useTicketPrinting } from '../src/hooks/useTicketPrinting';
@@ -35,7 +29,6 @@ import {
   setDemoEntry,
 } from '../src/utils/appStorage';
 import { ROLLOS } from '../src/utils/labelMediaProfile';
-import { useHardwareBarcodeScanner } from '../src/hooks/useHardwareBarcodeScanner';
 import { ScopedErrorBoundary } from '../src/components/common/ScopedErrorBoundary';
 import { DashboardFilterPanels } from '../src/components/views/DashboardFilterPanels';
 import { GlobalConfigModal } from '../src/components/modals/GlobalConfigModal';
@@ -43,7 +36,7 @@ import { ItemDetailStatusBanner } from '../src/components/drawers/itemDetail/Ite
 import { useDashboardData } from '../src/context/DashboardDataProvider';
 import { useDashboardUI } from '../src/context/DashboardUIProvider';
 import { mergeCloudConfigs } from '../src/utils/dashboardConfigUtils';
-import type { SheetConfig, CampaignAuditRow, CampaignConsolidationMatrix, ViewTicketSettings, InventoryItem, InventoryCampaign, StockCountSession } from '../src/types';
+import type { SheetConfig, ViewTicketSettings, InventoryItem } from '../src/types';
 
 let passed = 0;
 let failed = 0;
@@ -208,210 +201,6 @@ async function testGroupingRestoredWhenConfigArrivesLate() {
 
   await view.unmount();
 }
-async function testPostCorteBadgeRenders() {
-  console.log('\n--- 5. El badge POST-CORTE se pinta sólo en las filas marcadas ---');
-
-  const rowBase: CampaignAuditRow = {
-    sku: 'SKU-A',
-    descripcion: 'Producto A',
-    proveedor: 'Proveedor',
-    stockTeorico: 100,
-    stockFisicoTotal: 100,
-    ventaRegistrada: 0,
-    ajusteManualVenta: 0,
-    stockTeoricoEfectivo: 100,
-    diferenciaNeta: 0,
-    estadoGlobal: 'VALIDADO_OK',
-    conteoPosteriorAlCorte: true,
-    esCerrado: false,
-    sesionesDondeAparece: []
-  };
-
-  const matrix = {
-    campaignId: 'c1', nombreCampana: 'Inv', fechaCalculo: '2026-09-19T00:00:00.000Z',
-    corte: { fechaCorte: '2026-09-10T09:00:00.000Z', skusConLecturaPosterior: ['SKU-A'], skusPendientesDeConteo: [] },
-    totalSkusTeoricos: 1, porcentajeCobertura: 100,
-    cuadradosCount: 1, discrepanciasCount: 0, nuncaPistoleadosCount: 0, hallazgosCount: 0,
-    totalFisicoContado: 100, totalTeoricoEsperado: 100, diferenciaNetaTotal: 0,
-    cuadrados: [rowBase], discrepancias: [], nuncaPistoleados: [], hallazgos: [],
-    resumenPorUbicacion: []
-  } as unknown as CampaignConsolidationMatrix;
-
-  const props = {
-    matrix,
-    displayedRows: [rowBase],
-    providerList: [],
-    matrixFilter: 'ALL' as const,
-    searchTerm: '',
-    selectedProvider: '',
-    onMatrixFilterChange: () => {},
-    onSearchTermChange: () => {},
-    onSelectedProviderChange: () => {},
-    onQuickScan: () => {},
-    onExportDiscrepancies: () => {},
-    onLaunchTargetedRecount: () => {},
-    onToggleCloseSku: () => {},
-    onUpdateSalesAdjustment: () => {}
-  };
-
-  const conMarca = await mount(<CampaignMatrixTable {...props} />);
-  assert(conMarca.text().includes('POST-CORTE'),
-    'la fila marcada muestra el badge POST-CORTE en la tabla real', conMarca.text().slice(0, 120));
-  await conMarca.unmount();
-
-  const sinMarca = await mount(
-    <CampaignMatrixTable {...props} displayedRows={[{ ...rowBase, conteoPosteriorAlCorte: false }]} />
-  );
-  assert(!sinMarca.text().includes('POST-CORTE'),
-    'una fila sin la marca no muestra el badge (badge vivo, no decorativo)');
-  await sinMarca.unmount();
-}
-
-async function testIconoCoherenteConEstado() {
-  console.log('\n--- 6. El icono de fila sigue a estadoGlobal, no a diferenciaNeta ---');
-
-  // Un SKU del ERP con stock 0 y cero lecturas tiene diferenciaNeta 0, pero NO está
-  // validado: es NUNCA_PISTOLEADO. El icono verde "Validado / Cuadrado" contradecía
-  // al KPI rojo para el mismo SKU.
-  const rowNunca: CampaignAuditRow = {
-    sku: 'SKU-CERO',
-    descripcion: 'Sin stock',
-    proveedor: '',
-    stockTeorico: 0,
-    stockFisicoTotal: 0,
-    ventaRegistrada: 0,
-    ajusteManualVenta: 0,
-    stockTeoricoEfectivo: 0,
-    diferenciaNeta: 0,
-    estadoGlobal: 'NUNCA_PISTOLEADO',
-    conteoPosteriorAlCorte: false,
-    esCerrado: false,
-    sesionesDondeAparece: []
-  };
-
-  const matrix = {
-    campaignId: 'c1', nombreCampana: 'Inv', fechaCalculo: '2026-09-19T00:00:00.000Z',
-    corte: { fechaCorte: null, skusConLecturaPosterior: [], skusPendientesDeConteo: [] },
-    totalSkusTeoricos: 1, porcentajeCobertura: 0,
-    cuadradosCount: 0, discrepanciasCount: 0, nuncaPistoleadosCount: 1, hallazgosCount: 0,
-    totalFisicoContado: 0, totalTeoricoEsperado: 0, diferenciaNetaTotal: 0,
-    cuadrados: [], discrepancias: [], nuncaPistoleados: [rowNunca], hallazgos: [],
-    resumenPorUbicacion: []
-  } as unknown as CampaignConsolidationMatrix;
-
-  const props = {
-    matrix,
-    displayedRows: [rowNunca],
-    providerList: [],
-    matrixFilter: 'ALL' as const,
-    searchTerm: '',
-    selectedProvider: '',
-    onMatrixFilterChange: () => {},
-    onSearchTermChange: () => {},
-    onSelectedProviderChange: () => {},
-    onQuickScan: () => {},
-    onExportDiscrepancies: () => {},
-    onLaunchTargetedRecount: () => {},
-    onToggleCloseSku: () => {},
-    onUpdateSalesAdjustment: () => {}
-  };
-
-  const view = await mount(<CampaignMatrixTable {...props} />);
-  const html = view.container.innerHTML;
-  assert(!html.includes('Validado / Cuadrado'),
-    'un SKU NUNCA_PISTOLEADO con diferencia 0 NO muestra el check verde de validado');
-  assert(html.includes('Nunca Pistoleado'),
-    'muestra el icono rojo de nunca pistoleado, coherente con el KPI');
-  await view.unmount();
-}
-
-async function testProviderPanelFiltra() {
-  console.log('\n--- 7. El panel por proveedor se pinta y filtra la matriz ---');
-
-  const providers = [
-    { proveedor: 'Lab Norte', totalSkus: 2, contados: 2, cuadrados: 1, discrepancias: 1,
-      porContar: 0, hallazgos: 0, cobertura: 100, totalTeorico: 150, totalFisico: 140 },
-    { proveedor: 'Lab Centro', totalSkus: 1, contados: 0, cuadrados: 0, discrepancias: 0,
-      porContar: 1, hallazgos: 0, cobertura: 0, totalTeorico: 30, totalFisico: 0 }
-  ];
-
-  let elegido = '';
-  const view = await mount(
-    <CampaignProviderProgress
-      providers={providers}
-      selectedProvider="ALL"
-      onSelectProvider={(p) => { elegido = p; }}
-    />
-  );
-  const texto = view.text();
-  assert(texto.includes('Lab Norte') && texto.includes('Lab Centro'),
-    'el panel lista los proveedores de la campana', texto.slice(0, 100));
-  assert(texto.includes('100%') && texto.includes('0%'),
-    'el panel muestra la cobertura de cada proveedor');
-  assert(texto.includes('1 por contar'),
-    'el panel destaca cuanto falta por contar, no solo el porcentaje');
-
-  const botones = view.container.querySelectorAll('button');
-  assert(botones.length === 2, 'hay un boton por proveedor');
-  (botones[1] as HTMLButtonElement).click();
-  await view.run(() => {});
-  assert(elegido === 'Lab Centro',
-    'tocar un proveedor lo selecciona para filtrar la matriz (no es un panel decorativo)');
-  await view.unmount();
-}
-
-async function testProviderPanelLanzaConteo() {
-  console.log('\n--- 8. El panel por proveedor lanza un conteo acotado ---');
-
-  const providers = [
-    { proveedor: 'Lab Norte', totalSkus: 2, contados: 2, cuadrados: 2, discrepancias: 0,
-      porContar: 0, hallazgos: 0, cobertura: 100, totalTeorico: 150, totalFisico: 150 },
-    { proveedor: 'Lab Centro', totalSkus: 1, contados: 0, cuadrados: 0, discrepancias: 0,
-      porContar: 4, hallazgos: 0, cobertura: 0, totalTeorico: 30, totalFisico: 0 }
-  ];
-
-  let lanzado = '';
-  const view = await mount(
-    <CampaignProviderProgress
-      providers={providers}
-      selectedProvider="ALL"
-      onSelectProvider={() => {}}
-      onStartCount={(p) => { lanzado = p; }}
-    />
-  );
-
-  // Solo el proveedor con pendientes ofrece arrancar el conteo: uno ya completo no
-  // debe mostrar un boton que iniciaria una sesion vacia.
-  const botones = Array.from(view.container.querySelectorAll('button'));
-  const botonesContar = botones.filter(b => (b.textContent || '').includes('Contar'));
-  assert(botonesContar.length === 1,
-    'solo el proveedor con pendientes ofrece lanzar el conteo', String(botones.length));
-
-  (botonesContar[0] as HTMLButtonElement).click();
-  await view.run(() => {});
-  assert(lanzado === 'Lab Centro',
-    'el boton Contar entrega el proveedor exacto para acotar la sesion');
-
-  // El boton de contar no debe seleccionar al proveedor: son acciones distintas.
-  await view.unmount();
-
-  // Sin `onStartCount` el panel no inventa el boton (YAGNI: no siempre se puede lanzar).
-  const sinLanzador = await mount(
-    <CampaignProviderProgress
-      providers={providers}
-      selectedProvider="ALL"
-      onSelectProvider={() => {}}
-    />
-  );
-  const sinContar = Array.from(sinLanzador.container.querySelectorAll('button'))
-    .filter(b => (b.textContent || '').includes('Contar'));
-  assert(sinContar.length === 0,
-    'sin handler de conteo el panel no muestra el boton Contar');
-  await sinLanzador.unmount();
-}
-
-
-
 async function testSelectorPapelUnificado() {
   console.log('\n--- 9. Ancho de Papel agrupa ticket continuo y rollo troquelado ---');
 
@@ -521,138 +310,6 @@ async function testImpresionEtiquetaRespetaConfig() {
   await new Promise(r => setTimeout(r, 4200));
 }
 
-async function testLocationProgressPanel() {
-  console.log('\n--- 11. Barrido Físico por Mueble / Ubicación (resumenPorUbicacion) ---');
-
-  const locations = [
-    { ubicacion: 'Mueble 1 - Analgésicos', sesionesCount: 2, skusContados: 15, totalUnidades: 120 },
-    { ubicacion: 'Góndola Central', sesionesCount: 1, skusContados: 8, totalUnidades: 45 },
-  ];
-
-  let selected = 'ALL';
-  const view = await mount(
-    <CampaignLocationProgress
-      locations={locations}
-      selectedLocation={selected}
-      onSelectLocation={(loc) => { selected = loc; }}
-    />
-  );
-
-  const text = view.container.textContent || '';
-  assert(text.includes('Mueble 1 - Analgésicos'), 'el panel lista el primer mueble');
-  assert(text.includes('Góndola Central'), 'el panel lista el segundo mueble');
-  assert(text.includes('165 unids contadas'), 'muestra el total de unidades contadas');
-  assert(text.includes('2 sesiones'), 'muestra el conteo de sesiones por mueble');
-
-  // Pulsar una ubicación invoca onSelectLocation
-  const btn = view.container.querySelector('button');
-  assert(!!btn, 'cada ubicación tiene un botón seleccionable');
-  btn?.click();
-  assert(selected === 'Mueble 1 - Analgésicos', 'pulsar un mueble lo selecciona para filtrar la matriz', selected);
-
-  await view.unmount();
-}
-
-async function testFullFlowContarCycle() {
-  console.log('\n--- 12. Ciclo Completo Campaña ↔ Terminal ("Contar") ---');
-
-  const camp: InventoryCampaign = {
-    id: 'camp-test-e2e',
-    nombre: 'Campaña Farmacia',
-    local: 'Central',
-    fechaInicio: '2026-09-01T00:00:00.000Z',
-    fechaActualizacion: '2026-09-01T00:00:00.000Z',
-    estado: 'ACTIVA',
-    snapshotTeoricoActual: {
-      'SKU-101': { sku: 'SKU-101', descripcion: 'Paracetamol', proveedor: 'Lab Norte', stockTeorico: 100, fechaCarga: '2026-09-01' },
-      'SKU-102': { sku: 'SKU-102', descripcion: 'Ibuprofeno', proveedor: 'Lab Norte', stockTeorico: 50, fechaCarga: '2026-09-01' },
-      'SKU-201': { sku: 'SKU-201', descripcion: 'Amoxicilina', proveedor: 'Lab Sur', stockTeorico: 30, fechaCarga: '2026-09-01' },
-    },
-    historialSnapshots: [],
-    sessionIds: [],
-    itemsValidadosCerrados: {},
-    ajustesVentaManual: {}
-  };
-
-  // 1. Matriz inicial sin sesiones: Lab Norte tiene 2 pendientes, 0% cobertura
-  const mInitial = computeCampaignConsolidationMatrix(camp, []);
-  const progInitial = computeProviderProgress(mInitial);
-  const labNorteInitial = progInitial.find(p => p.proveedor === 'Lab Norte')!;
-  assert(labNorteInitial.porContar === 2, 'Lab Norte arranca con 2 SKUs por contar', labNorteInitial.porContar);
-  assert(labNorteInitial.cobertura === 0, 'Lab Norte arranca con 0% de cobertura', labNorteInitial.cobertura);
-
-  // 2. Extraer SKUs pendientes para acotar la sesión (skuScope)
-  const pendingSkus = getProviderPendingSkus(mInitial, 'Lab Norte');
-  assert(pendingSkus.length === 2 && pendingSkus.includes('SKU-101') && pendingSkus.includes('SKU-102'),
-    'getProviderPendingSkus extrae exactamente los SKUs pendientes del proveedor', pendingSkus);
-
-  // 3. Crear sesión acotada al proveedor y simular registro físico de SKU-101 (100 u.)
-  const sessionNorte: StockCountSession = {
-    id: 'ses-norte-1',
-    nombre: 'Lab Norte - Conteo (2 SKUs)',
-    modo: 'DOCUMENT',
-    requiereVencimiento: false,
-    hojaOrigen: 'main',
-    estado: 'COMPLETED',
-    fechaInicio: '2026-09-02T10:00:00.000Z',
-    ubicacion: 'Lab Norte',
-    conteos: [
-      { id: 'c1', sku: 'SKU-101', descripcion: 'Paracetamol', cantidad: 100, timestamp: '2026-09-02T10:05:00.000Z' }
-    ],
-    skuScope: pendingSkus,
-    deviceId: 'test'
-  };
-
-  // 4. Re-consolidar matriz de campaña con la nueva sesión
-  const mAfter = computeCampaignConsolidationMatrix(camp, [sessionNorte]);
-  const skuA = [...mAfter.cuadrados, ...mAfter.discrepancias].find(r => r.sku === 'SKU-101')!;
-  assert(skuA.estadoGlobal === 'VALIDADO_OK', 'SKU-101 pasa a estado VALIDADO_OK tras el conteo físico', skuA.estadoGlobal);
-  assert(skuA.stockFisicoTotal === 100, 'SKU-101 registra 100 unidades físicas contadas', skuA.stockFisicoTotal);
-  assert(skuA.diferenciaNeta === 0, 'SKU-101 tiene diferencia neta 0', skuA.diferenciaNeta);
-
-  // 5. Verificar que el progreso del proveedor aumentó a 50% de cobertura y 1 pendiente
-  const progAfter = computeProviderProgress(mAfter);
-  const labNorteAfter = progAfter.find(p => p.proveedor === 'Lab Norte')!;
-  assert(labNorteAfter.cobertura === 50, 'la cobertura de Lab Norte sube a 50%', labNorteAfter.cobertura);
-  assert(labNorteAfter.porContar === 1, 'los pendientes de Lab Norte bajan de 2 a 1', labNorteAfter.porContar);
-  assert(labNorteAfter.contados === 1, 'Lab Norte tiene 1 SKU contado de 2', labNorteAfter.contados);
-}
-
-function TestScannerConsumer({ onScan }: { onScan: (code: string) => void }) {
-  useHardwareBarcodeScanner({
-    enabled: true,
-    onScan,
-    minBarcodeLength: 3,
-    maxIntervalMs: 50,
-  });
-  return <div>Scanner Active</div>;
-}
-
-async function testHardwareBarcodeScanner() {
-  console.log('\n--- 13. Lector Físico de Códigos de Barra (Hardware Laser / USB HID) ---');
-
-  const scans: string[] = [];
-  await mount(<TestScannerConsumer onScan={(code) => scans.push(code)} />);
-
-  // Simular ráfaga de escáner (< 50ms entre caracteres) seguida de Enter
-  const chars = ['7', '8', '0', '1', '2', '3', '4'];
-  for (const char of chars) {
-    window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: char, bubbles: true }));
-  }
-  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-
-  assert(scans.length === 1, 'una ráfaga con Enter dispara exactamente un escaneo', scans.length);
-  assert(scans[0] === '7801234', 'el código de barras capturado coincide con la ráfaga', scans[0]);
-
-  // Simular código demasiado corto (< minBarcodeLength 3)
-  scans.length = 0;
-  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: '1', bubbles: true }));
-  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: '2', bubbles: true }));
-  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-
-  assert(scans.length === 0, 'códigos menores a la longitud mínima se descartan', scans.length);
-}
-
 function BrokenComponent(): React.ReactElement {
   throw new Error('Error simulado en módulo secundario');
 }
@@ -745,11 +402,10 @@ async function testTopNavGroupedToolsMenu() {
   await view.unmount();
 }
 
-async function testPageHeaderProgressiveFiltersAndShift() {
-  console.log('\n--- 16. Cabecera unificada: Filtros progresivos y botón Turno ---');
+async function testPageHeaderProgressiveFilters() {
+  console.log('\n--- 16. Cabecera unificada: Filtros progresivos (sin botón Turno) ---');
 
   let filtersToggled: boolean | undefined;
-  let shiftToggled: boolean | undefined;
 
   const ctx = makeContext({
     activeView: 'main',
@@ -759,8 +415,6 @@ async function testPageHeaderProgressiveFiltersAndShift() {
     pmMetrics: { total: 10, retireNow: 2, drainage: 3, upcoming: 1, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
     areFiltersVisible: false,
     setAreFiltersVisible: (next: React.SetStateAction<boolean>) => { filtersToggled = typeof next === 'function' ? next(false) : next; },
-    isShiftMissionsOpen: false,
-    setIsShiftMissionsOpen: (next: React.SetStateAction<boolean>) => { shiftToggled = typeof next === 'function' ? next(false) : next; },
   });
 
   const view = await mount(
@@ -779,57 +433,12 @@ async function testPageHeaderProgressiveFiltersAndShift() {
 
   assert(!!filtrosBtn && (filtrosBtn.textContent || '').includes('2'),
     'el botón Filtros muestra el contador de filtros activos (2)', filtrosBtn?.textContent);
-  assert(!!turnoBtn && (turnoBtn.textContent || '').includes('5'),
-    'el botón Turno suma críticos (retireNow 2 + drainage 3 = 5)', turnoBtn?.textContent);
+  assert(!turnoBtn,
+    'la cabecera ya no muestra el botón Turno (función eliminada por ruido visual)', turnoBtn?.textContent);
 
   if (filtrosBtn) await view.run(() => { filtrosBtn.click(); });
-  if (turnoBtn) await view.run(() => { turnoBtn.click(); });
 
   assert(filtersToggled === true, 'pulsar Filtros invoca setAreFiltersVisible(true)', filtersToggled);
-  assert(shiftToggled === true, 'pulsar Turno invoca setIsShiftMissionsOpen(true)', shiftToggled);
-
-  await view.unmount();
-}
-
-async function testShiftMissionsBarMetricsAndDomain() {
-  console.log('\n--- 17. ShiftMissionsBar: suma pmMetrics.drainage y filtra en minúsculas ---');
-
-  let appliedRadarFilter: string[] = [];
-  const ctx = makeContext({
-    activeView: 'main',
-    isShiftMissionsOpen: true,
-    tableCapabilities: new Set(['vencimiento']),
-    pmMetrics: { total: 12, retireNow: 2, drainage: 4, upcoming: 2, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
-    visibleTableSlices: [],
-    setPmRadarFilter: (updater: React.SetStateAction<string[]>) => {
-      appliedRadarFilter = typeof updater === 'function' ? updater(appliedRadarFilter) : updater;
-    },
-  });
-
-  const view = await mount(
-    <ModalsProvider>
-      <DashboardProvider value={ctx}>
-        <ShiftMissionsBar />
-      </DashboardProvider>
-    </ModalsProvider>
-  );
-
-  const text = view.text();
-  assert(text.includes('6 críticos'),
-    'suma retireNow (2) + drainage (4) = 6 críticos (fix del bug drainagePm)', text);
-  assert(!text.includes('Traspasos FRC'),
-    'en vista solo de vencimientos no muestra la tarjeta ajena de Traspasos FRC');
-
-  const filterBtn = Array.from(view.container.querySelectorAll('button'))
-    .find(b => (b.textContent || '').trim() === 'Filtrar');
-  if (filterBtn) {
-    await view.run(() => { filterBtn.click(); });
-  }
-  assert(
-    appliedRadarFilter.includes('retire_now') && appliedRadarFilter.includes('drainage'),
-    'el filtro de respaldo usa claves minúsculas compatibles con matchesPmRadarFilter',
-    appliedRadarFilter
-  );
 
   await view.unmount();
 }
@@ -958,15 +567,15 @@ async function testDashboardContextSplitIsolation() {
   });
 
   const UiSpy = React.memo(() => {
-    const { isShiftMissionsOpen } = useDashboardUI();
+    const { isSummaryView } = useDashboardUI();
     uiRenders++;
-    return <div data-testid="ui-spy">{isShiftMissionsOpen ? 'open' : 'closed'}</div>;
+    return <div data-testid="ui-spy">{isSummaryView ? 'open' : 'closed'}</div>;
   });
 
   const dataSlice = makeContext({ headers: HEADERS });
   const filterSlice = makeContext({ searchTerm: '' });
-  const uiSlice1 = makeContext({ isShiftMissionsOpen: false });
-  const uiSlice2 = makeContext({ isShiftMissionsOpen: true });
+  const uiSlice1 = makeContext({ isSummaryView: false });
+  const uiSlice2 = makeContext({ isSummaryView: true });
 
   const view = await mount(
     <DashboardProvider dataValue={dataSlice} filterValue={filterSlice} uiValue={uiSlice1}>
@@ -1097,19 +706,11 @@ async function main() {
   await testGroupingDirectionToggle();
   await testDrawerClosedRendersNothing();
   await testGroupingRestoredWhenConfigArrivesLate();
-  await testPostCorteBadgeRenders();
-  await testIconoCoherenteConEstado();
-  await testProviderPanelFiltra();
-  await testProviderPanelLanzaConteo();
   await testSelectorPapelUnificado();
   await testImpresionEtiquetaRespetaConfig();
-  await testLocationProgressPanel();
-  await testFullFlowContarCycle();
-  await testHardwareBarcodeScanner();
   await testScopedErrorBoundary();
   await testTopNavGroupedToolsMenu();
-  await testPageHeaderProgressiveFiltersAndShift();
-  await testShiftMissionsBarMetricsAndDomain();
+  await testPageHeaderProgressiveFilters();
   await testDashboardFilterPanelsOrthogonal();
   await testGlobalConfigModalInitialTab();
   await testMergeCloudConfigsOperationalTasks();

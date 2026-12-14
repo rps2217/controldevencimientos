@@ -1,5 +1,5 @@
 import { TableSlice, InventoryItem, TableCapability, TableCapabilitySetting, SheetConfig } from '../types';
-import { getItemStatus, getEventCategory, getItemResolutionStatus } from './dateCalculations';
+import { getEventCategory, getItemResolutionStatus } from './dateCalculations';
 import { findColumnBySemantic, KnownFieldSemantic } from './columnAliases';
 import { 
   isExpiryDomainItem, 

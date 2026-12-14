@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Package, X, Edit2, Trash2, Copy, Barcode as BarcodeIcon, ChevronLeft, ChevronRight, Maximize2, Minimize2, Bluetooth,
-  PanelRight, PanelBottom, AppWindow, Rows, ChevronDown, GripHorizontal, Minus
+import {
+  X, Edit2, Trash2, Copy, Barcode as BarcodeIcon, ChevronLeft, ChevronRight, Maximize2, Minimize2, Bluetooth, MoreHorizontal,
+  PanelRight, PanelBottom, AppWindow, Rows, GripHorizontal, Minus, Check
 } from 'lucide-react';
 import { InventoryItem } from '../../../types';
 import { DetailDrawerPosition } from '../../../utils/appStorage';
@@ -29,11 +29,18 @@ interface ItemDetailHeaderProps {
   dragHandleProps?: any;
 }
 
+/**
+ * Cabecera de la ficha de detalle, despejada:
+ * - Visible: SKU, navegación entre registros (compacta), Editar, Eliminar
+ *   y Cerrar (botón grande y notorio).
+ * - En el menú "Más acciones": imprimir Bluetooth/código de barras, copiar,
+ *   minimizar, expandir y ubicación de la ficha. El modo (vencimiento /
+ *   incidencia) ya lo muestra el banner de estado del cuerpo.
+ */
 export const ItemDetailHeader: React.FC<ItemDetailHeaderProps> = ({
   product,
   title,
   sku,
-  detailMode,
   onEdit,
   onCopy,
   onDeleteRow,
@@ -51,247 +58,224 @@ export const ItemDetailHeader: React.FC<ItemDetailHeaderProps> = ({
   onToggleMinimize,
   dragHandleProps
 }) => {
-  const [isLayoutMenuOpen, setIsLayoutMenuOpen] = useState(false);
-  const layoutMenuRef = useRef<HTMLDivElement>(null);
+  const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (layoutMenuRef.current && !layoutMenuRef.current.contains(e.target as Node)) {
-        setIsLayoutMenuOpen(false);
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setIsActionsMenuOpen(false);
       }
     };
-    if (isLayoutMenuOpen) {
+    if (isActionsMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
-  }, [isLayoutMenuOpen]);
+  }, [isActionsMenuOpen]);
+
+  const closeMenu = () => setIsActionsMenuOpen(false);
+
+  const menuItemClass =
+    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700';
+
+  const positionOptions: { id: DetailDrawerPosition; label: string; desc: string; icon: React.ReactNode }[] = [
+    { id: 'right', label: 'Panel Lateral', desc: 'Predeterminado', icon: <PanelRight className="h-4 w-4 shrink-0 text-blue-500" /> },
+    { id: 'bottom', label: 'Muelle Inferior', desc: 'Dock en 3 columnas', icon: <PanelBottom className="h-4 w-4 shrink-0 text-indigo-500" /> },
+    { id: 'floating', label: 'Ventana Flotante', desc: 'Arrastrable (PiP)', icon: <AppWindow className="h-4 w-4 shrink-0 text-amber-500" /> },
+    { id: 'inline', label: 'En Fila (Acordeón)', desc: 'Dentro de la tabla', icon: <Rows className="h-4 w-4 shrink-0 text-emerald-500" /> },
+  ];
+
   return (
-    <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-2.5 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
-      {/* Top Row: Package Icon, SKU, Mode & Row Badges (Left) + Stepper & Actions (Right) */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
-          {dragHandleProps && (
-            <div
-              {...dragHandleProps}
-              className="p-1 -ml-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing rounded select-none"
-              title="Arrastrar ventana flotante"
-            >
-              <GripHorizontal className="w-4 h-4" />
-            </div>
-          )}
-          <div className="w-7 h-7 rounded-xl bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-800">
-            <Package className="w-3.5 h-3.5" />
+    <div className="flex shrink-0 flex-col gap-2 border-b border-slate-200 bg-slate-50/50 px-4 pb-3.5 pt-3 dark:border-slate-800 dark:bg-slate-900/50">
+      <div className="flex flex-wrap items-center gap-2">
+        {dragHandleProps && (
+          <div
+            {...dragHandleProps}
+            className="-ml-1 cursor-grab select-none rounded p-1 text-slate-400 hover:text-slate-600 active:cursor-grabbing dark:hover:text-slate-200"
+            title="Arrastrar ventana flotante"
+          >
+            <GripHorizontal className="h-4 w-4" />
           </div>
-          {sku && sku !== '-' && (
-            <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 shrink-0">
-              SKU: {sku}
-            </span>
-          )}
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded shrink-0">
-            {detailMode}
+        )}
+
+        {sku && sku !== '-' && (
+          <span className="shrink-0 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 font-mono text-xs font-bold text-blue-600 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-400">
+            SKU: {sku}
           </span>
-          {typeof product._rowIndex === 'number' && product._rowIndex > 0 && (
-            <span className="text-[11px] text-slate-400 font-mono">
-              Fila #{product._rowIndex}
-            </span>
-          )}
-        </div>
+        )}
 
-        {/* Record Stepper & Action Buttons */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {totalCount !== undefined && totalCount > 0 && (
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700/80 text-xs shrink-0">
-              <button
-                onClick={onNavigatePrev}
-                disabled={!onNavigatePrev}
-                className="p-1 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-30 disabled:hover:text-slate-600 dark:disabled:hover:text-slate-300 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                title="Registro anterior (Flecha Arriba / Izquierda)"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="px-1 font-mono font-bold text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                {currentIndex || 1} / {totalCount}
-              </span>
-              <button
-                onClick={onNavigateNext}
-                disabled={!onNavigateNext}
-                className="p-1 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 disabled:opacity-30 disabled:hover:text-slate-600 dark:disabled:hover:text-slate-300 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                title="Siguiente registro (Flecha Abajo / Derecha)"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <div className="flex items-center gap-1">
-            {onPrintBluetooth && (
-              <button
-                onClick={() => onPrintBluetooth(product)}
-                className="p-1.5 text-indigo-700 dark:text-indigo-300 bg-indigo-600/10 border border-indigo-200 dark:border-indigo-800 rounded-xl hover:bg-indigo-600 hover:text-white transition-colors cursor-pointer"
-                title="Imprimir etiqueta en Marklife P15 (Bluetooth BLE)"
-              >
-                <Bluetooth className="w-4 h-4" />
-              </button>
-            )}
-            {onPrintBarcode && sku && sku !== '-' && (
-              <button
-                onClick={() => onPrintBarcode(product)}
-                className="p-1.5 text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-700 hover:text-white transition-colors cursor-pointer"
-                title="Imprimir código de barras del SKU en formato ticket"
-              >
-                <BarcodeIcon className="w-4 h-4" />
-              </button>
-            )}
+        {totalCount !== undefined && totalCount > 0 && (
+          <div className="flex items-center text-slate-500 dark:text-slate-400">
             <button
-              onClick={() => onEdit(product)}
-              className="p-1.5 text-blue-700 dark:text-blue-300 bg-blue-600/10 border border-blue-200 dark:border-blue-800 rounded-xl hover:bg-blue-600 hover:text-white transition-colors cursor-pointer"
-              title="Editar registro"
+              type="button"
+              onClick={onNavigatePrev}
+              disabled={!onNavigatePrev}
+              className="rounded-lg p-2 transition-colors hover:bg-slate-200/70 hover:text-blue-600 disabled:opacity-30 dark:hover:bg-slate-700 dark:hover:text-blue-400"
+              title="Registro anterior (Flecha Arriba / Izquierda)"
+              aria-label="Registro anterior"
             >
-              <Edit2 className="w-4 h-4" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
-            {onCopy && (
-              <button
-                onClick={() => onCopy(product)}
-                className="p-1.5 text-blue-700 dark:text-blue-300 bg-blue-600/10 border border-blue-200 dark:border-blue-800 rounded-xl hover:bg-blue-600 hover:text-white transition-colors cursor-pointer"
-                title="Copiar y editar registro"
-              >
-                <Copy className="w-4 h-4" />
-              </button>
-            )}
-            {onDeleteRow && (
-              <button
-                onClick={() => {
-                  onDeleteRow(product);
-                  onClose();
-                }}
-                className="p-1.5 text-rose-600 dark:text-rose-400 bg-rose-600/10 border border-rose-200 dark:border-rose-800 rounded-xl hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
-                title="Eliminar registro"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-            {onToggleMinimize && (
-              <button
-                type="button"
-                onClick={onToggleMinimize}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
-                title="Minimizar a píldora flotante"
-                aria-label="Minimizar"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-            )}
-            {onChangePosition && !isExpandedHorizontal && (
-              <div className="relative" ref={layoutMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsLayoutMenuOpen(!isLayoutMenuOpen)}
-                  className={`p-1.5 rounded-xl border transition-all cursor-pointer hidden sm:flex items-center gap-1 ${
-                    position !== 'right'
-                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800 shadow-2xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                  }`}
-                  title="Cambiar disposición de la ficha (Lateral, Muelle, Flotante, En Fila)"
-                  aria-label="Cambiar modo de vista de detalle"
-                >
-                  {position === 'bottom' && <PanelBottom className="w-4 h-4" />}
-                  {position === 'right' && <PanelRight className="w-4 h-4" />}
-                  {position === 'floating' && <AppWindow className="w-4 h-4" />}
-                  {position === 'inline' && <Rows className="w-4 h-4" />}
-                  <ChevronDown className="w-3 h-3 opacity-60" />
-                </button>
+            <span className="whitespace-nowrap px-0.5 font-mono text-xs font-bold text-slate-600 dark:text-slate-300">
+              {currentIndex || 1} / {totalCount}
+            </span>
+            <button
+              type="button"
+              onClick={onNavigateNext}
+              disabled={!onNavigateNext}
+              className="rounded-lg p-2 transition-colors hover:bg-slate-200/70 hover:text-blue-600 disabled:opacity-30 dark:hover:bg-slate-700 dark:hover:text-blue-400"
+              title="Siguiente registro (Flecha Abajo / Derecha)"
+              aria-label="Siguiente registro"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
-                {isLayoutMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 p-1.5 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onEdit(product)}
+            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700"
+            title="Editar registro"
+          >
+            <Edit2 className="h-3.5 w-3.5" />
+            <span>Editar</span>
+          </button>
+
+          {onDeleteRow && (
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteRow(product);
+                onClose();
+              }}
+              className="rounded-lg p-2.5 text-rose-500 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
+              title="Eliminar registro"
+              aria-label="Eliminar registro"
+            >
+              <Trash2 className="h-4.5 w-4.5" />
+            </button>
+          )}
+
+          <div className="relative" ref={actionsMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsActionsMenuOpen(!isActionsMenuOpen)}
+              className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-300 dark:hover:bg-slate-700"
+              title="Más acciones"
+              aria-label="Más acciones"
+              aria-expanded={isActionsMenuOpen}
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+
+            {isActionsMenuOpen && (
+              <div className="animate-in fade-in zoom-in-95 absolute right-0 top-full z-50 mt-1.5 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl duration-150 dark:border-slate-700 dark:bg-slate-800">
+                {onPrintBluetooth && (
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    title="Imprimir etiqueta en Marklife P15 (Bluetooth BLE)"
+                    onClick={() => { onPrintBluetooth(product); closeMenu(); }}
+                  >
+                    <Bluetooth className="h-4 w-4 shrink-0 text-indigo-500" />
+                    <span>Imprimir etiqueta (Bluetooth)</span>
+                  </button>
+                )}
+                {onPrintBarcode && sku && sku !== '-' && (
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    title="Imprimir código de barras del SKU en formato ticket"
+                    onClick={() => { onPrintBarcode(product); closeMenu(); }}
+                  >
+                    <BarcodeIcon className="h-4 w-4 shrink-0 text-slate-500" />
+                    <span>Imprimir código de barras</span>
+                  </button>
+                )}
+                {onCopy && (
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    title="Copiar y editar registro"
+                    onClick={() => { onCopy(product); closeMenu(); }}
+                  >
+                    <Copy className="h-4 w-4 shrink-0 text-blue-500" />
+                    <span>Copiar y editar</span>
+                  </button>
+                )}
+                {onToggleExpand && (
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    title={isExpandedHorizontal ? 'Cambiar a panel acoplado' : 'Expandir a pantalla completa (Ficha Técnica en 3 columnas)'}
+                    onClick={() => { onToggleExpand(); closeMenu(); }}
+                  >
+                    {isExpandedHorizontal
+                      ? <Minimize2 className="h-4 w-4 shrink-0 text-slate-500" />
+                      : <Maximize2 className="h-4 w-4 shrink-0 text-slate-500" />}
+                    <span>{isExpandedHorizontal ? 'Cambiar a panel acoplado' : 'Expandir a pantalla completa'}</span>
+                  </button>
+                )}
+                {onToggleMinimize && (
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    title="Minimizar a píldora flotante"
+                    aria-label="Minimizar"
+                    onClick={() => { onToggleMinimize(); closeMenu(); }}
+                  >
+                    <Minus className="h-4 w-4 shrink-0 text-slate-500" />
+                    <span>Minimizar</span>
+                  </button>
+                )}
+
+                {onChangePosition && !isExpandedHorizontal && (
+                  <>
+                    <div className="mx-1 my-1.5 h-px bg-slate-100 dark:bg-slate-700" />
+                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                       Ubicación de Ficha
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => { onChangePosition('right'); setIsLayoutMenuOpen(false); }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
-                        position === 'right'
-                          ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <PanelRight className="w-4 h-4 shrink-0 text-blue-500" />
-                      <div className="flex flex-col">
-                        <span>Panel Lateral</span>
-                        <span className="text-[10px] text-slate-400 font-normal">Predeterminado</span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { onChangePosition('bottom'); setIsLayoutMenuOpen(false); }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
-                        position === 'bottom'
-                          ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <PanelBottom className="w-4 h-4 shrink-0 text-indigo-500" />
-                      <div className="flex flex-col">
-                        <span>Muelle Inferior</span>
-                        <span className="text-[10px] text-slate-400 font-normal">Dock en 3 columnas</span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { onChangePosition('floating'); setIsLayoutMenuOpen(false); }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
-                        position === 'floating'
-                          ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <AppWindow className="w-4 h-4 shrink-0 text-amber-500" />
-                      <div className="flex flex-col">
-                        <span>Ventana Flotante</span>
-                        <span className="text-[10px] text-slate-400 font-normal">Arrastrable (PiP)</span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { onChangePosition('inline'); setIsLayoutMenuOpen(false); }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
-                        position === 'inline'
-                          ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <Rows className="w-4 h-4 shrink-0 text-emerald-500" />
-                      <div className="flex flex-col">
-                        <span>En Fila (Acordeón)</span>
-                        <span className="text-[10px] text-slate-400 font-normal">Dentro de la tabla</span>
-                      </div>
-                    </button>
-                  </div>
+                    {positionOptions.map((option) => {
+                      const isActive = position === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          className={menuItemClass + (isActive ? ' bg-blue-50 dark:bg-blue-950/70' : '')}
+                          title="Cambiar disposición de la ficha (Lateral, Muelle, Flotante, En Fila)"
+                          aria-label="Cambiar modo de vista de detalle"
+                          onClick={() => { onChangePosition(option.id); closeMenu(); }}
+                        >
+                          {option.icon}
+                          <span className="flex flex-col">
+                            <span className={isActive ? 'font-bold text-blue-600 dark:text-blue-400' : ''}>{option.label}</span>
+                            <span className="text-[10px] font-normal text-slate-400">{option.desc}</span>
+                          </span>
+                          {isActive && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-blue-500" />}
+                        </button>
+                      );
+                    })}
+                  </>
                 )}
               </div>
             )}
-            {onToggleExpand && (
-              <button
-                onClick={onToggleExpand}
-                className="p-1.5 text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-blue-600 hover:text-white transition-colors cursor-pointer hidden sm:block"
-                title={isExpandedHorizontal ? "Cambiar a panel acoplado" : "Expandir a pantalla completa (Ficha Técnica en 3 columnas)"}
-              >
-                {isExpandedHorizontal ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
-            )}
-            <button 
-              onClick={onClose} 
-              className="p-1.5 text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
-              title="Cerrar (Esc)"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-md transition-colors hover:bg-rose-600 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-rose-600 dark:hover:text-white"
+            title="Cerrar (Esc)"
+            aria-label="Cerrar"
+          >
+            <X className="h-5 w-5" strokeWidth={2.5} />
+          </button>
         </div>
       </div>
 
-      {/* Dedicated Full Item Description Row (Unclipped, wraps naturally) */}
-      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base leading-snug break-words" title={title}>
+      <h3 className="break-words text-base font-extrabold leading-snug text-slate-900 dark:text-slate-100 sm:text-lg" title={title}>
         {title}
       </h3>
     </div>

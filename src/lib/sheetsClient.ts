@@ -1,7 +1,7 @@
 import type { SheetMetadata } from '../types';
 import { getErrorMessage } from '../utils/pureCalculations';
 import { fetchWithTimeout } from './http';
-import { STORAGE_KEYS } from '../utils/appStorage';
+
 import {
   SPREADSHEET_ID,
   SheetRow,

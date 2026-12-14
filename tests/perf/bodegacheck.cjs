@@ -88,19 +88,11 @@ function req(method, p) {
   // chip de slice "Radar PM (Drenaje)" contiene esa cadena y daria un falso positivo
   // en cualquier hoja. Se cuentan los botones-filtro reales del radar.
   const SENALES = `{
-    colEstado: /Estado \\/ Radar PM/i.test(document.body.innerText || ''),
-    radarPM: document.querySelectorAll('button[title^="Clic: Filtrar"]').length >= 5,
+    colEstado: /Estado( \\/ Radar PM)?/i.test([...document.querySelectorAll('thead th')].map(t => t.textContent || '').join(' ')),
     chipCanje: /Canje Proveedor/i.test(document.body.innerText || '')
   }`;
 
-  // El panel de tarjetas/filtros arranca OCULTO (areFiltersVisible=false). Sin abrirlo
-  // el Radar PM nunca se monta y cualquier asercion mediria un falso positivo.
-  const abrirPanelFiltros = async () => {
-    await ev2(`(() => { const t = document.querySelector('[title="Abrir Panel Lateral de Control, Densidad y Vistas"]'); if (t) t.click(); })()`);
-    await sleep(1200);
-    await ev2(`(() => { const s = [...document.querySelectorAll('span')].find(x => (x.textContent || '').trim() === 'Mostrar Tarjetas KPI'); if (s) { const b = (s.closest('div') || {}).querySelector && s.closest('div').querySelector('button'); if (b) b.click(); } })()`);
-    await sleep(1500);
-  };
+
 
   // 1. Bodega_Sur: hoja no canonica CON columnas de vencimiento.
   const bodega = boton('Bodega_Sur');
@@ -108,7 +100,6 @@ function req(method, p) {
   push('"Bodega_Sur" aparece en Otras Pestanas', enOtras === true, enOtras);
   await ev2(`(() => { const b = ${bodega}; if (b) b.click(); })()`);
   await sleep(3500);
-  await abrirPanelFiltros();
 
   const cargaBodega = await ev2(`(() => { const t = document.body.innerText || ''; return { tieneFila: /Producto bodega sur/.test(t), sku: /S-2000/.test(t) }; })()`);
   push('"Bodega_Sur" carga sus filas', !!cargaBodega && cargaBodega.tieneFila && cargaBodega.sku, cargaBodega);
@@ -116,23 +107,8 @@ function req(method, p) {
   const sensBodega = await ev2(`(${SENALES})`);
   push('"Bodega_Sur" muestra la columna de estado del Radar PM',
     !!sensBodega && sensBodega.colEstado, sensBodega);
-  push('"Bodega_Sur" muestra las tarjetas del Radar PM (Drenaje)',
-    !!sensBodega && sensBodega.radarPM, sensBodega);
   push('"Bodega_Sur" muestra el slice de Canje Proveedor',
     !!sensBodega && sensBodega.chipCanje, sensBodega);
-
-  // 1b. El filtro del Radar PM debe estar CABLEADO, no solo visible. En Bodega_Sur
-  // "Canje Proveedor" cuenta 0, asi que pulsarlo debe vaciar la tabla; si el hook
-  // siguiera gateado por `activeView === 'main'`, la tarjeta quedaria muerta y las
-  // filas seguirian ahi.
-  const tarjetaCanje = `[...document.querySelectorAll('button')].find(x => (x.getAttribute('title') || '').startsWith('Clic: Filtrar Canje Proveedor'))`;
-  const hayTarjetaCanje = await ev2(`!!(${tarjetaCanje})`);
-  await ev2(`(() => { const b = ${tarjetaCanje}; if (b) b.click(); })()`);
-  await sleep(1500);
-  const trasFiltro = await ev2(`(() => { const t = document.body.innerText || ''; return { filas: /Producto bodega sur/.test(t), sKuVacias: /S-2000/.test(t) }; })()`);
-  push('"Bodega_Sur" filtra de verdad al pulsar el Radar PM (Canje=0 vacia la tabla)',
-    hayTarjetaCanje === true && !!trasFiltro && !trasFiltro.filas && !trasFiltro.sKuVacias,
-    { hayTarjetaCanje, trasFiltro });
 
   // 2. Clientes: hoja SIN dominio. Nada de lo anterior debe aparecer.
   const clientes = boton('Clientes');

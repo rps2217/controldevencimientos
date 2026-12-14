@@ -1,9 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  Flame, X, CheckCircle2, CheckCheck, Copy, Download, Building2, 
-  MessageSquare, Briefcase, FileText, Search, Printer, 
-  Mail, ShieldAlert, Truck, Layers, UserCheck
-} from 'lucide-react';
+import { X, CheckCircle2, CheckCheck, Copy, Download, MessageSquare, FileText, Search, Printer, Mail, Layers } from 'lucide-react';
 import { InventoryItem } from '../../types';
 import { getItemStatus, formatDisplayDate, formatLocaleNumber, parseLocaleNumber } from '../../utils/dateCalculations';
 import { findColumnBySemantic } from '../../utils/columnAliases';

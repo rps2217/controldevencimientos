@@ -1,21 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  X, 
-  Bluetooth, 
-  Printer, 
-  CheckCircle2, 
-  AlertCircle, 
-  Battery, 
-  RefreshCw, 
-  Sparkles, 
-  Info, 
-  Smartphone, 
-  Sliders,
-  Check,
-  Play,
-  Barcode,
-  Tag
-} from 'lucide-react';
+import { X, Bluetooth, Printer, CheckCircle2, AlertCircle, Battery, RefreshCw, Info, Sliders, Check, Play, Barcode, Tag } from 'lucide-react';
 import { useBluetoothPrinter } from '../../hooks/useBluetoothPrinter';
 import { ROLLOS, findRoll, evaluateFit, fitQuality, FIT_QUALITY_LABEL } from '../../utils/labelMediaProfile';
 import { InventoryItem } from '../../types';

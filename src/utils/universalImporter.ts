@@ -1,6 +1,7 @@
 import { findColumnBySemantic, KnownFieldSemantic, normalizeHeaderString, FIELD_PATTERNS } from './columnAliases';
 import { rowToObject } from './pureCalculations';
 import { SheetRecord } from '../types';
+import { loadXLSX } from './xlsxLoader';
 
 export const DICCIONARIO_SINONIMOS_FRC: Record<string, string[]> = {
   "FRC_N": ["FOLIO", "FRC_N", "N° FRC", "Folio Único", "NUMERO FRC", "FRC"],
@@ -24,10 +25,9 @@ export const COLUMNAS_OBJETIVO_FRC = [
 /**
  * Limpieza estricta de cadenas de texto (remueve indicadores visuales de Looker Studio, acentos y mayúsculas)
  */
-export function limpiarTexto(texto: any): string {
+export function limpiarTexto(texto: unknown): string {
   if (texto === undefined || texto === null) return "";
-  return texto
-    .toString()
+  return String(texto)
     .replace(/[▼▲▶◀•▪🔹]/gu, "")
     .trim()
     .toUpperCase()
@@ -324,7 +324,7 @@ function toCellString(cell: unknown): string {
  * Universal Excel / Binary Spreadsheet parser using XLSX
  */
 export async function parseExcelBuffer(buffer: ArrayBuffer): Promise<ParsedSpreadsheetResult> {
-  const XLSX = await import('xlsx');
+  const XLSX = await loadXLSX();
   const uint8 = new Uint8Array(buffer);
   const workbook = XLSX.read(uint8, { type: 'array', cellDates: true, dense: true });
   const sheetName = workbook.SheetNames[0];

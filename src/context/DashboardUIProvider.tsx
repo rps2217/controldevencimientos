@@ -1,8 +1,12 @@
 import React, { createContext, useContext } from 'react';
-import { EventCategory, InventoryItem } from '../types';
+import { EventCategory, FilterBarConfig, InventoryItem } from '../types';
 import type { ConnectionHealthStatus } from '../hooks/useOfflineSync';
 import type { DetailDrawerPosition } from '../utils/appStorage';
-import type { OfflineMutation } from '../db/indexedDbService';
+import type { OfflineMutation, AuditLogEntry } from '../db/indexedDbService';
+import type { ManageableColumn } from '../hooks/useColumnManager';
+import type { DisplayRow } from '../features/inventory/hooks/useInventoryFiltering';
+import type { GmailDraftPreset } from './ModalsContext';
+import type { VirtualItem } from '@tanstack/react-virtual';
 
 export interface DashboardUIContextType {
   activeView: string;
@@ -22,12 +26,12 @@ export interface DashboardUIContextType {
   lastHealthCheck?: Date | null;
   healthErrorMessage?: string | null;
   scriptSupportsAtomicSave?: boolean | null;
-  offlineQueue?: any[];
-  auditLog?: any[];
-  failedMutations?: any[];
+  offlineQueue?: OfflineMutation[];
+  auditLog?: AuditLogEntry[];
+  failedMutations?: OfflineMutation[];
   failedCount?: number;
   lastCachedAt?: string | null;
-  testConnectionHealth?: () => Promise<any>;
+  testConnectionHealth?: () => Promise<{ success: boolean; latencyMs: number; status: ConnectionHealthStatus; error?: string }>;
   syncQueue?: () => Promise<{ success: boolean; count: number; errors: string[] }>;
   removeMutation?: (id: string) => Promise<void>;
   discardMutation?: (id: string) => Promise<OfflineMutation | null>;
@@ -46,24 +50,22 @@ export interface DashboardUIContextType {
   onSelectRow?: (rowIndex: number, selected: boolean) => void;
   onSelectGroupRows?: (rowIndexes: number[], selected: boolean) => void;
   onClickItem?: (item: InventoryItem) => void;
-  isZenMode?: boolean;
-  setIsZenMode?: React.Dispatch<React.SetStateAction<boolean>>;
   isInlineEditMode?: boolean;
   setIsInlineEditMode?: React.Dispatch<React.SetStateAction<boolean>>;
   tableDensity?: 'comfortable' | 'compact' | 'ultra';
-  setTableDensity?: React.Dispatch<React.SetStateAction<'comfortable' | 'compact' | 'ultra'>>;
+  setTableDensity?: (density: 'comfortable' | 'compact' | 'ultra') => void;
   detailDrawerPosition?: DetailDrawerPosition;
   setDetailDrawerPosition?: React.Dispatch<React.SetStateAction<DetailDrawerPosition>>;
+  filterBarConfig?: FilterBarConfig;
+  setFilterBarConfig?: (partial: Partial<FilterBarConfig>) => void;
   isSummaryView?: boolean;
   handleToggleSummaryView?: () => void;
   areFiltersVisible?: boolean;
   setAreFiltersVisible?: React.Dispatch<React.SetStateAction<boolean>>;
-  isShiftMissionsOpen?: boolean;
-  setIsShiftMissionsOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   isWorkerProcessing?: boolean;
   isRelationalActive?: boolean;
   hiddenColumns?: Record<string, string[]>;
-  allManageableColumns?: any[];
+  allManageableColumns?: ManageableColumn[];
   toggleVisibility?: (col: string) => void;
   moveColumn?: (colId: string, direction: 'up' | 'down') => void;
   showAllColumns?: () => void;
@@ -87,8 +89,8 @@ export interface DashboardUIContextType {
   setDraggedCol?: React.Dispatch<React.SetStateAction<string | null>>;
   dragOverCol?: string | null;
   setDragOverCol?: React.Dispatch<React.SetStateAction<string | null>>;
-  virtualRows?: any[];
-  paginatedDisplayRows?: any[];
+  virtualRows?: VirtualItem[];
+  paginatedDisplayRows?: DisplayRow[];
   paddingTop?: number;
   paddingBottom?: number;
   toggleGroupCollapse?: (groupKey: string) => void;
@@ -116,7 +118,7 @@ export interface DashboardUIContextType {
   isCopyEnabled?: boolean;
   onOpenQuickTraspaso?: (item: InventoryItem) => void;
   onOpenWhatsApp?: (item: InventoryItem) => void;
-  onOpenEmail?: (item: InventoryItem, preset?: any) => void;
+  onOpenEmail?: (item: InventoryItem, preset?: GmailDraftPreset) => void;
 }
 
 const DashboardUIContext = createContext<DashboardUIContextType | undefined>(undefined);

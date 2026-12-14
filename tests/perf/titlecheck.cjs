@@ -118,8 +118,12 @@ function req(method, p) {
       return true;
     })()`);
     await sleep(700);
-    const hayBoton = await ev2(`!!${boton('Imprimir Ticket')} && ![...document.querySelectorAll('button')].find(x => (x.textContent||'').trim()==='Imprimir Ticket').disabled`);
-    await ev2(`(() => { const b = ${boton('Imprimir Ticket')}; if (b) b.click(); })()`);
+    // La barra masiva abre un menu de impresion: "Imprimir" -> "Ticket Termico Estandar".
+    const imprimir = `[...document.querySelectorAll('button')].find(x => /^Imprimir/.test(((x.textContent || '').trim() + ' ' + (x.getAttribute('title') || '')).trim()))`;
+    const hayBoton = await ev2(`!!(${imprimir})`);
+    await ev2(`(() => { const b = ${imprimir}; if (b) b.click(); })()`);
+    await sleep(500);
+    await ev2(`(() => { const o = [...document.querySelectorAll('button')].find(x => /Ticket T[Éé]rmico Est[Áá]ndar/i.test(x.textContent || '')); if (o) o.click(); })()`);
     await sleep(600);
     const titulos = await ev2(`JSON.stringify(window.__printTitles)`);
     return { sel, hayBoton, titulos: JSON.parse(titulos || '[]') };

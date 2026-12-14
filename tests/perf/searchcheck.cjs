@@ -84,7 +84,7 @@ function httpReq(method, urlPath) {
   await sleep(900);
   const beforeClearBtn = await ev(ROWS);
   const clicked = await ev(`(() => {
-    const b = [...document.querySelectorAll('button')].find(x => x.title === 'Limpiar todos los filtros aplicados');
+    const b = [...document.querySelectorAll('button')].find(x => /^Limpiar (todos los )?filtros$/.test(x.title || ''));
     if (!b) return false;
     b.click();
     return true;

@@ -1,8 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  Sparkles, Code2, UploadCloud, Cloud, Sliders, CheckCircle2, Loader2, 
-  TableProperties, ShieldCheck, AlertTriangle, Database
-} from 'lucide-react';
+import { Code2, UploadCloud, Cloud, Sliders, CheckCircle2, Loader2, ShieldCheck, AlertTriangle, Database } from 'lucide-react';
 import { SheetConfig, SpreadsheetMetadata, SheetProperties, SheetRecord } from '../../types';
 import { SchemaHealthAudit } from './SchemaHealthAudit';
 import { AppSheetColumnStudio } from './AppSheetColumnStudio';

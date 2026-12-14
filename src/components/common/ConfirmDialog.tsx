@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, X } from 'lucide-react';
 
 export interface ConfirmOptions {
@@ -42,23 +41,15 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <AnimatePresence>
-        {options && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+      {options && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-app-fade"
             onClick={() => settle(false)}
           >
-            <motion.div
+            <div
               role="alertdialog"
               aria-modal="true"
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ duration: 0.15 }}
-              className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+              className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-app-dialog"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex items-start gap-4 p-5">
@@ -96,10 +87,9 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   {options.confirmLabel ?? 'Confirmar'}
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
     </ConfirmContext.Provider>
   );
 };

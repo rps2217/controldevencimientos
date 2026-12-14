@@ -4,13 +4,12 @@ import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useDashboardFilter } from '../../context/DashboardFilterProvider';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
+import { buildProviderNameMap, resolveProviderDisplay } from '../../utils/providerNameMap';
 
-const MONTH_HORIZON_OPTIONS: { offset: number; label: string; title: string }[] = [
-  { offset: 0, label: 'Este mes', title: 'Productos que vencen en el mes en curso' },
-  { offset: 1, label: '+1 mes', title: 'Productos con vencimiento el próximo mes' },
-  { offset: 2, label: '+2 meses', title: 'Productos con vencimiento en 2 meses' },
-  { offset: 3, label: '+3 meses', title: 'Productos con vencimiento en 3 meses' },
-];
+const horizonLabel = (offset: number) =>
+  offset === 0 ? 'Este mes' : '+' + offset + ' mes' + (offset > 1 ? 'es' : '');
+const horizonTitle = (offset: number) =>
+  offset === 0 ? 'Productos que vencen en el mes en curso' : offset === 1 ? 'Productos que vencen el próximo mes' : 'Productos con vencimiento en +' + offset + ' meses';
 
 /**
  * Barra de filtros ortogonales (no duplicados por Slices):
@@ -20,7 +19,7 @@ const MONTH_HORIZON_OPTIONS: { offset: number; label: string; title: string }[] 
  * - Resumen y limpieza rápida de filtros activos de columna / slice
  */
 export const DashboardFilterPanels: React.FC = () => {
-  const { tableCapabilities: caps, activeSheet } = useDashboardData();
+  const { tableCapabilities: caps, activeSheet, products } = useDashboardData();
   const {
     quickChips = [],
     activeQuickChip = null,
@@ -41,10 +40,22 @@ export const DashboardFilterPanels: React.FC = () => {
     eventResolutionFilter = [],
     clearAllFilters,
   } = useDashboardFilter();
-  const { areFiltersVisible = false, activeView } = useDashboardUI();
+  const { areFiltersVisible = false, activeView, filterBarConfig } = useDashboardUI();
   const modalsActions = useModalsActions();
 
   const canExpire = caps?.has('vencimiento') ?? false;
+
+  const providerNameMap = React.useMemo(
+    () => buildProviderNameMap(products),
+    [products],
+  );
+
+  // Horizonte configurable en el Administrador de Vistas (pestaña Filtros rápidos)
+  const configuredOffsets = filterBarConfig?.horizonOffsets;
+  const horizonOptions = (configuredOffsets && configuredOffsets.length > 0
+    ? [...configuredOffsets].sort((a, b) => a - b)
+    : [0, 1, 2, 3]
+  ).map((offset) => ({ offset, label: horizonLabel(offset), title: horizonTitle(offset) }));
   const canLogEvents = caps?.has('incidencia') ?? false;
 
   if (!areFiltersVisible) return null;
@@ -61,7 +72,7 @@ export const DashboardFilterPanels: React.FC = () => {
     eventResolutionFilter.length > 0;
 
   return (
-    <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 shrink-0 px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2.5 text-xs overflow-x-auto no-scrollbar transition-all">
+    <div className="flex shrink-0 items-center justify-between gap-2.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.05)] backdrop-blur-xs transition-all no-scrollbar dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-none sm:px-6">
 
       {/* ORTHOGONAL EXPIRY HORIZON FILTER */}
       {canExpire && activeSheet && setDynamicMonthFilter && (
@@ -71,7 +82,7 @@ export const DashboardFilterPanels: React.FC = () => {
             <span className="hidden sm:inline">Horizonte</span>
           </span>
 
-          {MONTH_HORIZON_OPTIONS.map(opt => {
+          {horizonOptions.map(opt => {
             const active = dynamicMonthFilter.includes(opt.offset);
             return (
               <button
@@ -84,7 +95,7 @@ export const DashboardFilterPanels: React.FC = () => {
                   );
                 }}
                 title={`${opt.title} (Ctrl/Cmd+clic para acumular meses)`}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-2 rounded-lg text-sm font-semibold transition-all shrink-0 cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-200/80 dark:hover:bg-slate-700'
@@ -126,7 +137,7 @@ export const DashboardFilterPanels: React.FC = () => {
                 key={val}
                 type="button"
                 onClick={(e) => setFrcBodFilter((prev: string[]) => handleFilterToggle(prev, val, e.ctrlKey || e.metaKey))}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-2 rounded-lg text-sm font-semibold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-200/80 dark:hover:bg-slate-700'
@@ -144,21 +155,21 @@ export const DashboardFilterPanels: React.FC = () => {
       {quickChips.length > 0 && activeView !== 'schema' && activeView !== 'analytics' && (
         <div className="flex items-center gap-1.5 shrink-0 pl-2 border-l border-slate-200 dark:border-slate-800">
           <span className="text-[11px] font-semibold text-slate-400 hidden lg:inline whitespace-nowrap">
-            Rápidos
+            {canExpire ? 'Proveedor' : 'Rápidos'}
           </span>
           {quickChips.map((chip: string, idx: number) => (
             <button
               type="button"
               key={idx}
               onClick={() => setActiveQuickChip(activeQuickChip === chip ? null : chip)}
-              className={`text-xs px-2.5 py-1 rounded-lg font-semibold transition-colors shrink-0 cursor-pointer whitespace-nowrap max-w-[140px] truncate ${
+              className={`text-sm px-3 py-2 rounded-lg font-semibold transition-colors shrink-0 cursor-pointer whitespace-nowrap max-w-[160px] truncate ${
                 activeQuickChip === chip
                   ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-xs'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
-              title={chip}
+              title={resolveProviderDisplay(chip, providerNameMap) !== chip ? resolveProviderDisplay(chip, providerNameMap) + ' (RUT ' + chip + ')' : chip}
             >
-              {chip}
+              {resolveProviderDisplay(chip, providerNameMap)}
             </button>
           ))}
         </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  ChevronDown, Barcode as BarcodeIcon, Sparkles, AppWindow, X 
+  ChevronDown, Barcode as BarcodeIcon, Sparkles, X 
 } from 'lucide-react';
 import { InventoryItem, EventCategory, SheetRecord, FormatRule } from '../../types';
 import { getItemStatus } from '../../utils/dateCalculations';
@@ -442,7 +442,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
           onToggleMinimize={() => setIsMinimized(true)}
           dragHandleProps={{ onMouseDown: handleStartDragFloating }}
         />
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
           {expandedRelatedContext ? (
             <RelatedRecordsTableContent
               title={expandedRelatedContext.title}
@@ -494,11 +494,11 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
               )}
 
               {sku && sku !== '-' && (
-                <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs">
+                <div className="border-b border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setShowBarcode(!showBarcode)}
-                    className="w-full p-3 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="flex w-full items-center justify-between py-3 text-sm font-bold text-slate-700 transition-colors hover:text-blue-600 dark:text-slate-200 dark:hover:text-blue-400"
                   >
                     <span className="flex items-center gap-2">
                       <BarcodeIcon className="w-4 h-4 text-indigo-500" />
@@ -677,11 +677,11 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
               )}
 
               {sku && sku !== '-' && (
-                <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs">
+                <div className="border-b border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setShowBarcode(!showBarcode)}
-                    className="w-full p-3 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="flex w-full items-center justify-between py-3 text-sm font-bold text-slate-700 transition-colors hover:text-blue-600 dark:text-slate-200 dark:hover:text-blue-400"
                   >
                     <span className="flex items-center gap-2">
                       <BarcodeIcon className="w-4 h-4 text-indigo-500" />
@@ -735,7 +735,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
             </div>
           </div>
         ) : (
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
             {/* Format Rules Pill */}
             {formatResult && formatResult.matchingRules.length > 0 && (
               <div className="p-3 rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/40 flex items-center justify-between text-xs flex-wrap gap-2">
@@ -776,11 +776,11 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
 
             {/* Barcode Section */}
             {sku && sku !== '-' && (
-              <div className="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xs">
+              <div className="border-b border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setShowBarcode(!showBarcode)}
-                  className="w-full p-3 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="flex w-full items-center justify-between py-3 text-sm font-bold text-slate-700 transition-colors hover:text-blue-600 dark:text-slate-200 dark:hover:text-blue-400"
                 >
                   <span className="flex items-center gap-2">
                     <BarcodeIcon className="w-4 h-4 text-indigo-500" />
@@ -798,7 +798,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
             )}
 
             {/* AppSheet Technical Fields List */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-4 bg-white dark:bg-slate-900/60 shadow-xs">
+            <div>
               <ItemDetailFieldsGrid
                 product={product}
                 productKeys={productKeys}

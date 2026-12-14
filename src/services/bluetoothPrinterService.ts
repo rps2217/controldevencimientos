@@ -11,6 +11,57 @@ import { InventoryItem } from '../types';
 import { encodeCode128, codesToBinaryString } from '../utils/barcodeGenerator';
 import { formatDisplayDate } from '../utils/pureCalculations';
 
+/**
+ * Tipos mínimos de Web Bluetooth: `lib.dom` de TypeScript aún no los incluye.
+ * Solo se declara lo que este servicio realmente usa.
+ */
+interface BluetoothCharacteristicLike {
+  properties: { write?: boolean; writeWithoutResponse?: boolean; notify?: boolean };
+  writeValue(value: BufferSource): Promise<void>;
+  writeValueWithResponse?(value: BufferSource): Promise<void>;
+  writeValueWithoutResponse?(value: BufferSource): Promise<void>;
+  startNotifications(): Promise<BluetoothCharacteristicLike>;
+  addEventListener(type: 'characteristicvaluechanged', listener: (event: Event) => void): void;
+}
+
+interface BluetoothServiceLike {
+  getCharacteristic(uuid: string | number): Promise<BluetoothCharacteristicLike>;
+  getCharacteristics(): Promise<BluetoothCharacteristicLike[]>;
+}
+
+interface BluetoothServerLike {
+  connected: boolean;
+  connect(): Promise<BluetoothServerLike>;
+  disconnect(): void;
+  getPrimaryService(uuid: string | number): Promise<BluetoothServiceLike>;
+  getPrimaryServices(): Promise<BluetoothServiceLike[]>;
+}
+
+interface BluetoothDeviceLike {
+  name?: string;
+  gatt?: BluetoothServerLike;
+  addEventListener(type: 'gattserverdisconnected', listener: () => void): void;
+}
+
+interface BluetoothNavigator {
+  requestDevice(options: {
+    filters?: Array<{ namePrefix?: string }>;
+    acceptAllDevices?: boolean;
+    optionalServices?: Array<string | number>;
+  }): Promise<BluetoothDeviceLike>;
+}
+
+/** Fila heterogénea de la planilla que se imprime en una etiqueta. */
+export interface BluetoothLabelItem {
+  sku: string;
+  descripcion?: string;
+  fechaVc?: string;
+  lote?: string;
+  cantidad?: string | number;
+  ubicacion?: string;
+  [key: string]: unknown;
+}
+
 // Constantes de servicios BLE para Marklife P15 y compatibles
 export const MARKLIFE_PRIMARY_SERVICE = 0xff00;
 export const MARKLIFE_PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
@@ -61,10 +112,10 @@ export interface BluetoothPrinterStatus {
 export type StatusListener = (status: BluetoothPrinterStatus) => void;
 
 class BluetoothPrinterService {
-  private device: any | null = null;
-  private server: any | null = null;
-  private writeCharacteristic: any | null = null;
-  private notifyCharacteristic: any | null = null;
+  private device: BluetoothDeviceLike | null = null;
+  private server: BluetoothServerLike | null = null;
+  private writeCharacteristic: BluetoothCharacteristicLike | null = null;
+  private notifyCharacteristic: BluetoothCharacteristicLike | null = null;
   private listeners: Set<StatusListener> = new Set();
 
   private status: BluetoothPrinterStatus = {
@@ -112,7 +163,7 @@ class BluetoothPrinterService {
     try {
       this.updateStatus({ isConnecting: true, error: null });
 
-      const navBluetooth = (navigator as any).bluetooth;
+      const navBluetooth = (navigator as Navigator & { bluetooth?: BluetoothNavigator }).bluetooth;
       if (!navBluetooth) {
         throw new Error('Bluetooth no disponible en este dispositivo.');
       }
@@ -165,11 +216,12 @@ class BluetoothPrinterService {
       this.device.addEventListener('gattserverdisconnected', this.handleDisconnected.bind(this));
 
       // Conexión GATT
+      if (!device.gatt) throw new Error('El dispositivo no expone el servidor GATT.');
       const server = await device.gatt.connect();
       this.server = server;
 
       // Buscar servicio primario 0xFF00 o fallbacks
-      let service: any = null;
+      let service: BluetoothServiceLike | null = null;
       try {
         service = await server.getPrimaryService(MARKLIFE_PRIMARY_SERVICE);
       } catch {
@@ -189,7 +241,7 @@ class BluetoothPrinterService {
       }
 
       // Buscar característica de escritura
-      let writeChar: any = null;
+      let writeChar: BluetoothCharacteristicLike | null = null;
 
       if (service) {
         try {
@@ -197,7 +249,7 @@ class BluetoothPrinterService {
         } catch {
           try {
             const characteristics = await service.getCharacteristics();
-            writeChar = characteristics.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+            writeChar = characteristics.find((c) => c.properties.write || c.properties.writeWithoutResponse) ?? null;
           } catch {
             // Ignorar y continuar a fallback amplio
           }
@@ -211,7 +263,7 @@ class BluetoothPrinterService {
           for (const s of allServices) {
             try {
               const characteristics = await s.getCharacteristics();
-              const found = characteristics.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+              const found = characteristics.find((c) => c.properties.write || c.properties.writeWithoutResponse);
               if (found) {
                 service = s;
                 writeChar = found;
@@ -234,12 +286,12 @@ class BluetoothPrinterService {
 
       // Intentar suscribirse a notificaciones (batería / estado)
       try {
-        const notifyChar = await service.getCharacteristic(MARKLIFE_NOTIFY_CHAR_UUID);
+        const notifyChar = await service?.getCharacteristic(MARKLIFE_NOTIFY_CHAR_UUID);
         if (notifyChar && notifyChar.properties.notify) {
           this.notifyCharacteristic = notifyChar;
           await notifyChar.startNotifications();
-          notifyChar.addEventListener('characteristicvaluechanged', (e: any) => {
-            const val = e.target?.value;
+          notifyChar.addEventListener('characteristicvaluechanged', (event: Event) => {
+            const val = (event.target as { value?: DataView } | null)?.value;
             if (val && val.byteLength > 2) {
               // Decodificar estado de batería si está presente
               const b = val.getUint8(1);
@@ -261,8 +313,8 @@ class BluetoothPrinterService {
       });
 
       return true;
-    } catch (err: any) {
-      const errMsg = err?.message || 'Error al conectar con la impresora Bluetooth';
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'Error al conectar con la impresora Bluetooth';
       this.updateStatus({
         isConnected: false,
         isConnecting: false,
@@ -304,15 +356,7 @@ class BluetoothPrinterService {
    * como Modo Responsivo a la selección de columnas del ticket.
    */
   public generateLabelCanvas(
-    item: {
-      sku: string;
-      descripcion?: string;
-      fechaVc?: string;
-      lote?: string;
-      cantidad?: string | number;
-      ubicacion?: string;
-      [key: string]: any;
-    }, 
+    item: BluetoothLabelItem, 
     roll: LabelMedia,
     options?: MarklifeLabelOptions
   ): HTMLCanvasElement {
@@ -354,7 +398,7 @@ class BluetoothPrinterService {
 
   private drawRotatedLabelContent(
     ctx: CanvasRenderingContext2D,
-    item: { sku: string; descripcion?: string; fechaVc?: string; lote?: string; cantidad?: string | number; [key: string]: any },
+    item: BluetoothLabelItem,
     w: number,
     h: number,
     options?: MarklifeLabelOptions
@@ -465,7 +509,7 @@ class BluetoothPrinterService {
 
   private drawStandardLabelContent(
     ctx: CanvasRenderingContext2D,
-    item: { sku: string; descripcion?: string; fechaVc?: string; lote?: string; cantidad?: string | number; [key: string]: any },
+    item: BluetoothLabelItem,
     w: number,
     h: number,
     options?: MarklifeLabelOptions
@@ -654,8 +698,8 @@ class BluetoothPrinterService {
             await this.writeCharacteristic.writeValueWithoutResponse(chunk);
             sent = true;
           }
-        } catch (err: any) {
-          throw new Error(`Error al transmitir paquete BLE (offset ${offset}/${total}): ${err?.message || err}`);
+        } catch (err) {
+          throw new Error(`Error al transmitir paquete BLE (offset ${offset}/${total}): ${err instanceof Error ? err.message : String(err)}`);
         }
       }
 
@@ -669,14 +713,7 @@ class BluetoothPrinterService {
    * Imprime una etiqueta individual.
    */
   public async printLabel(
-    item: {
-      sku: string;
-      descripcion?: string;
-      fechaVc?: string;
-      lote?: string;
-      cantidad?: string | number;
-      [key: string]: any;
-    }, 
+    item: BluetoothLabelItem, 
     rollId = '12x40',
     options?: MarklifeLabelOptions
   ): Promise<boolean> {
@@ -699,10 +736,10 @@ class BluetoothPrinterService {
         lastPrintTimestamp: Date.now(),
       });
       return true;
-    } catch (err: any) {
+    } catch (err) {
       this.updateStatus({
         isPrinting: false,
-        error: err?.message || 'Error durante la transmisión de impresión.',
+        error: err instanceof Error ? err.message : 'Error durante la transmisión de impresión.',
       });
       return false;
     }

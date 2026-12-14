@@ -9,6 +9,7 @@ import { AppModulesPanel } from '../settings/AppModulesPanel';
 import { useUiSettings } from '../../context/UiSettingsContext';
 import { useModalsActions } from '../../context/ModalsContext';
 import {
+  demoItemsKey,
   isDemoMode,
   STORAGE_KEYS,
   setDemoEntry,
@@ -73,10 +74,10 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
 
   const handleResetDemoData = () => {
     try {
-      localStorage.removeItem('app_demo_items_main');
-      localStorage.removeItem('app_demo_items_events');
-      localStorage.removeItem('app_demo_items_products');
-      localStorage.removeItem('app_demo_items_policies');
+      localStorage.removeItem(demoItemsKey('main'));
+      localStorage.removeItem(demoItemsKey('events'));
+      localStorage.removeItem(demoItemsKey('products'));
+      localStorage.removeItem(demoItemsKey('policies'));
     } catch (err) {
       console.warn('LocalStorage error:', err);
     }

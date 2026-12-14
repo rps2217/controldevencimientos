@@ -1,9 +1,5 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { 
-  Database, Key, Tag, Edit3, Search, Sparkles, RefreshCw, 
-  CheckSquare, Square, X, ChevronRight, 
-  Eye, EyeOff, Lock, Layers, Zap, Plus, Trash2
-} from 'lucide-react';
+import React, { useState, useMemo, useCallback } from 'react';
+import { Database, Key, Edit3, Search, Sparkles, RefreshCw, CheckSquare, Square, X, ChevronRight, Eye, EyeOff, Lock, Layers, Zap, Plus, Trash2 } from 'lucide-react';
 import { 
   SheetConfig, SpreadsheetMetadata, SheetProperties, 
   ColumnSchema, ColumnType, SheetRecord
@@ -177,35 +173,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     }
   };
 
-  // Sample row for live formula testing contextual to the selected sheet
-  const sampleRow = useMemo(() => {
-    const title = selectedSheet.title;
-    if (title === sheetConfig.products || /catalogo|product/i.test(title)) {
-      if (products && products.length > 0) return products[0];
-      return SAMPLE_PRODUCTS[0];
-    }
-    if (title === sheetConfig.policies || /pol[ií]tic|canje/i.test(title)) {
-      if (policies && policies.length > 0) return policies[0];
-      return SAMPLE_POLICIES[0];
-    }
-    if (sampleItems && sampleItems.length > 0) {
-      return sampleItems[0];
-    }
-    // Create a mock sample row from current tableHeaders
-    const mock: Record<string, any> = {};
-    tableHeaders.forEach(h => {
-      if (/sku/i.test(h)) mock[h] = '2000210';
-      else if (/mm|mes/i.test(h)) mock[h] = '12';
-      else if (/yyyy|a[nñ]o/i.test(h)) mock[h] = '2026';
-      else if (/fecha_vc|venc/i.test(h)) mock[h] = '2026-12-31';
-      else if (/dias/i.test(h)) mock[h] = '30';
-      else if (/cant|stock/i.test(h)) mock[h] = '50';
-      else if (/prov|rut/i.test(h)) mock[h] = 'LABORATORIO CHILE';
-      else if (/evento/i.test(h)) mock[h] = 'TRANSPORTE';
-      else mock[h] = 'Ejemplo';
-    });
-    return mock;
-  }, [selectedSheet.title, sheetConfig, products, policies, sampleItems, tableHeaders]);
 
   // Filtered sheets based on search
   const filteredSheets = useMemo(() => {
@@ -231,7 +198,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
   }, [tableHeaders, columnSearchQuery, sheetConfig.schema, selectedSheet.title]);
 
   // Helper to get schema for a column with defaults
-  const getColSchema = (header: string): ColumnSchema => {
+  const getColSchema = useCallback((header: string): ColumnSchema => {
     const currentTable = selectedSheet.title;
     const current = sheetConfig.schema?.[currentTable]?.[header];
     if (current) return current;
@@ -255,7 +222,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
       initialValue: '',
       refTable: /sku/i.test(header) ? (sheetConfig.products || '') : ''
     };
-  };
+  }, [selectedSheet.title, sheetConfig]);
 
   // Table schema metrics summary (AppSheet stats)
   const schemaStats = useMemo(() => {
@@ -273,7 +240,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     });
 
     return { requiredCount, searchableCount, formulaCount, scannableCount };
-  }, [tableHeaders, sheetConfig.schema, selectedSheet.title]);
+  }, [tableHeaders, getColSchema]);
 
   // Update a single property on a column
   const updateColumnProperty = <K extends keyof ColumnSchema>(

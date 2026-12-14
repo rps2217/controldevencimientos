@@ -101,41 +101,47 @@ function req(method, p) {
     !!base && !base.retiro && !base.canje, base);
 
   // 2. Abrir la configuracion y entrar a la pestana de modulos.
-  const abrirConfig = boton('Configuración');
-  const hayConfig = await ev2(`!!(${abrirConfig})`);
-  await ev2(`(() => { const b = ${abrirConfig}; if (b) b.click(); })()`);
+  // La configuracion se abre desde Herramientas -> "Configuración Global".
+  const toolsBtn = `document.querySelector('[aria-label="Abrir menú de herramientas"]')`;
+  const hayConfig = await ev2(`!!(${toolsBtn})`);
+  await ev2(`(() => { const b = ${toolsBtn}; if (b) b.click(); })()`);
+  await sleep(500);
+  await ev2(`(() => { const b = [...document.querySelectorAll('button')].find(x => /Configuración Global/.test(x.textContent || '')); if (b) b.click(); })()`);
   await sleep(1200);
 
-  const pestana = boton('Módulos de la Hoja');
+  // El boton de pestana incluye etiqueta + descripcion: no sirve el match exacto.
+  const pestana = `[...document.querySelectorAll('button')].find(x => /Capacidades de Hoja/.test(x.textContent || ''))`;
   const hayPestana = await ev2(`!!(${pestana})`);
   await ev2(`(() => { const b = ${pestana}; if (b) b.click(); })()`);
   await sleep(800);
 
   // El panel debe declarar que la hoja no tiene semantica de dominio: es la
   // explicacion que ve el usuario de por que no hay modulos.
+  // La deteccion por capacidad puede reconocer 'catalogo' en una hoja de Clientes;
+  // lo que importa es que el panel liste la tabla y sus capacidades.
   const panel = await ev2(`(() => {
     const txt = document.body.innerText || '';
-    return { sinSemantica: /Sin semántica de dominio/i.test(txt), tabla: /Clientes/.test(txt) };
+    return { tabla: /Clientes/.test(txt), vencimientoRow: /Vencimientos y Retiro/.test(txt) };
   })()`);
-  push('el panel reporta "Sin semántica de dominio" para la hoja generica',
-    hayConfig === true && hayPestana === true && !!panel && panel.sinSemantica, panel);
+  push('el panel lista las capacidades de la hoja generica',
+    hayConfig === true && hayPestana === true && !!panel && panel.tabla && panel.vencimientoRow, { hayConfig, hayPestana, ...panel });
 
   // 3. Forzar "Vencimientos y Retiro" (Incluir) y aplicar.
   //    Se localiza la tarjeta por su etiqueta, no por indice, para no depender del orden.
   const forzarVenc = `(() => {
     const label = [...document.querySelectorAll('span')].find(s => (s.textContent || '').trim() === 'Vencimientos y Retiro');
-    if (!label) return false;
+    if (!label) return { label: false, incluir: false };
     let p = label;
     for (let i = 0; i < 8; i++) {
       p = p.parentElement;
       if (!p) break;
       const b = [...p.querySelectorAll('button')].find(x => (x.textContent || '').trim() === 'Incluir');
-      if (b) { b.click(); return true; }
+      if (b) { b.click(); return { label: true, incluir: true }; }
     }
-    return false;
+    return { label: true, incluir: false };
   })()`;
   const forzado = await ev2(forzarVenc);
-  push('se puede forzar la capacidad de vencimiento desde el panel', forzado === true, forzado);
+  push('se puede forzar la capacidad de vencimiento desde el panel', !!forzado && forzado.incluir === true, forzado);
   await sleep(600);
 
   const aplicar = boton('Aplicar y Recargar');
@@ -158,7 +164,10 @@ function req(method, p) {
     !!persistido && persistido.enabled === true, persistido);
 
   // 5. Reversible: Restablecer a Auto devuelve la hoja a deteccion automatica.
-  await ev2(`(() => { const b = ${abrirConfig}; if (b) b.click(); })()`);
+  // Reabrir la configuracion (Aplicar y Recargar pudo cerrarla).
+  await ev2(`(() => { const b = ${toolsBtn}; if (b) b.click(); })()`);
+  await sleep(500);
+  await ev2(`(() => { const b = [...document.querySelectorAll('button')].find(x => /Configuración Global/.test(x.textContent || '')); if (b) b.click(); })()`);
   await sleep(1200);
   await ev2(`(() => { const b = ${pestana}; if (b) b.click(); })()`);
   await sleep(800);

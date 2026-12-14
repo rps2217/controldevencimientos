@@ -77,6 +77,21 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     ...(primary.tableBulkActions || {})
   };
 
+  // Non-destructive Merge for Table Groupings: sin esto, el spread completo
+  // dejaba la agrupación de todas las tablas en manos de la config ganadora
+  // y un merge tardío revertía la columna elegida por el usuario.
+  const mergedGroupings = {
+    ...(secondary.tableGroupings || {}),
+    ...(primary.tableGroupings || {})
+  };
+
+
+  // Idem para columnas fijas por tabla: gana la config primaria por tabla,
+  // la secundaria rellena las tablas que la primaria no define.
+  const mergedStickyColumns = (secondary.stickyColumns || primary.stickyColumns)
+    ? { ...(secondary.stickyColumns || {}), ...(primary.stickyColumns || {}) }
+    : undefined;
+
   // Non-destructive Merge for Operational Shift Tasks & Daily Completion Map
   const taskMap = new Map<string, NonNullable<SheetConfig['operationalTasks']>[number]>();
   (secondary.operationalTasks || []).forEach(t => {
@@ -102,6 +117,8 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     deletedSliceIds: mergedDeletedIds,
     schema: mergedSchema,
     tableBulkActions: mergedBulk,
+    tableGroupings: mergedGroupings,
+    ...(mergedStickyColumns ? { stickyColumns: mergedStickyColumns } : {}),
     ...(mergedTasks ? { operationalTasks: mergedTasks } : {}),
     ...(mergedCompletedDates ? { operationalTasksCompletedDates: mergedCompletedDates } : {}),
     updatedAt: new Date(Math.max(localTime, remoteTime, Date.now())).toISOString()

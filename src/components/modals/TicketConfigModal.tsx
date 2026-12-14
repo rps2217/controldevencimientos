@@ -284,7 +284,7 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
         setBleSuccessMsg('¡Etiqueta de prueba enviada con éxito a la Marklife P15!');
         setTimeout(() => setBleSuccessMsg(null), 4000);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al imprimir prueba Marklife:', err);
     }
   };
@@ -304,7 +304,7 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
         setBleSuccessMsg(`¡${count} etiquetas impresas exitosamente en la Marklife P15!`);
         setTimeout(() => setBleSuccessMsg(null), 4500);
       }
-    } catch (err: any) {
+    } catch (err) {
       setBleProgress(null);
       console.error('Error al imprimir lote en Marklife:', err);
     }

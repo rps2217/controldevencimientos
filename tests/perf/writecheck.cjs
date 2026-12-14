@@ -70,8 +70,9 @@ function httpReq(method, urlPath) {
     i.dispatchEvent(new Event('input', { bubbles: true }));
     return i.value;
   })()`;
-  const ROWS = `document.querySelectorAll('[data-index]').length`;
-  const ROW_TEXTS = `[...document.querySelectorAll('[data-index]')].map(r => r.innerText).join('\\n')`;
+  // La tabla virtualiza solo con muchas filas: [data-index] no existe en el modo plano.
+  const ROWS = `document.querySelectorAll('tbody tr:not([aria-hidden])').length`;
+  const ROW_TEXTS = `[...document.querySelectorAll('tbody tr:not([aria-hidden])')].map(r => r.innerText).join('\\n')`;
   const setField = (name, value) => `(() => {
     const el = document.querySelector('input[name=' + JSON.stringify(${JSON.stringify(name)}) + '], textarea[name=' + JSON.stringify(${JSON.stringify(name)}) + ']');
     if (!el) return false;
@@ -110,7 +111,7 @@ function httpReq(method, urlPath) {
   await ev(setField('DESCRIPCION', 'Creado contra backend vivo'));
   await ev(setField('CANTIDAD', '7'));
   await sleep(200);
-  const submitted = await ev(clickText('Guardar en Sheet|Actualizar Fila'));
+  const submitted = await ev(clickText('Guardar en Sheet|Actualizar Fila|Guardar y Cerrar'));
   await sleep(2000);
   await ev(SEARCH(SKU)); await sleep(1000);
   const creadoVisible = await ev(ROWS);
@@ -124,14 +125,14 @@ function httpReq(method, urlPath) {
   out.push({ paso:'CREATE (persiste tras recargar)', filas:creadoTrasRecarga, ok: creadoTrasRecarga === 1 });
 
   // ---------- EDITAR ----------
-  const rowOpened = await ev(`(() => { const r = document.querySelector('[data-index]'); if (!r) return false; r.click(); return true; })()`);
+  const rowOpened = await ev(`(() => { const r = document.querySelector('tbody tr:not([aria-hidden])'); if (!r) return false; r.click(); return true; })()`);
   await sleep(900);
   const editClicked = await ev(clickText('Editar registro'));
   await sleep(900);
   const NEW_DESC = 'EDITADO CONTRA BACKEND VIVO';
   await ev(setField('DESCRIPCION', NEW_DESC));
   await sleep(200);
-  const submitEdit = await ev(clickText('Actualizar Fila|Guardar en Sheet'));
+  const submitEdit = await ev(clickText('Actualizar Fila|Guardar en Sheet|Guardar y Cerrar'));
   await sleep(2000);
   await ev(SEARCH(SKU)); await sleep(1000);
   const trasEdit = await ev(ROW_TEXTS);
@@ -145,7 +146,7 @@ function httpReq(method, urlPath) {
              vista: editTrasRecarga.replace(/\s+/g,' ').slice(0,110) });
 
   // ---------- ELIMINAR ----------
-  const rowOpened2 = await ev(`(() => { const r = document.querySelector('[data-index]'); if (!r) return false; r.click(); return true; })()`);
+  const rowOpened2 = await ev(`(() => { const r = document.querySelector('tbody tr:not([aria-hidden])'); if (!r) return false; r.click(); return true; })()`);
   await sleep(900);
   const delClicked = await ev(clickText('^Eliminar$|Eliminar registro'));
   await sleep(600);

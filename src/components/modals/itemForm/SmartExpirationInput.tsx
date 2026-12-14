@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Calendar, Clock, Sparkles, CheckCircle2, AlertTriangle, Flame, ShieldAlert,
-  ArrowRight, Plus, Minus, Tag
-} from 'lucide-react';
+import { Calendar, Clock, Sparkles, CheckCircle2, AlertTriangle, Flame, ShieldAlert, Plus, Minus, Tag } from 'lucide-react';
 import { parseAnyDate, formatDisplayDate, formatInputDate, getEndOfMonthDateForYm } from '../../../utils/dateCalculations';
 import { ResolvedItemPolicyInfo } from '../../../utils/referenceResolver';
 import { extractCuVcFromRow } from '../../../utils/cuVcConsolidator';

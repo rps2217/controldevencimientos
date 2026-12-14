@@ -80,7 +80,25 @@ function serialToLocalDate(ms: number): Date | null {
  * - Month/Year: MM/YYYY, MM-YYYY, YYYY-MM (evaluates to last day of the month)
  * - Native Date objects or timestamps
  */
+// Caché acotada de parseo: las mismas fechas se parsean cientos de veces por
+// render (métricas, agrupación, celdas). Guarda timestamps y devuelve clones.
+const parseAnyDateCache = new Map<string, number | null>();
+const PARSE_ANY_DATE_CACHE_LIMIT = 4000;
+
 export function parseAnyDate(dateVal: unknown): Date | null {
+  if (typeof dateVal === 'string' || typeof dateVal === 'number') {
+    const key = String(dateVal);
+    const hit = parseAnyDateCache.get(key);
+    if (hit !== undefined) return hit === null ? null : new Date(hit);
+    const parsed = parseAnyDateUncached(dateVal);
+    if (parseAnyDateCache.size >= PARSE_ANY_DATE_CACHE_LIMIT) parseAnyDateCache.clear();
+    parseAnyDateCache.set(key, parsed ? parsed.getTime() : null);
+    return parsed;
+  }
+  return parseAnyDateUncached(dateVal);
+}
+
+function parseAnyDateUncached(dateVal: unknown): Date | null {
   if (dateVal === null || dateVal === undefined) return null;
   if (dateVal instanceof Date) {
     if (isNaN(dateVal.getTime())) return null;

@@ -10,6 +10,7 @@ import { OfflineMutation, AuditLogEntry, indexedDbService } from '../../db/index
 import { ConnectionHealthStatus } from '../../hooks/useOfflineSync';
 import { getErrorMessage } from '../../utils/pureCalculations';
 import { isFailedMutation } from '../../utils/offlineQueueUtils';
+import { filterMutationQueue, filterAuditLog, buildMutationCopyPayload, QueueFilter, AuditStatusFilter } from '../../utils/syncAuditLogic';
 
 interface SyncAuditModalProps {
   isOpen: boolean;
@@ -60,10 +61,10 @@ export const SyncAuditModal: React.FC<SyncAuditModalProps> = ({
   showToast,
 }) => {
   const [activeTab, setActiveTab] = useState<'queue' | 'audit' | 'storage'>('queue');
-  const [queueFilter, setQueueFilter] = useState<'all' | 'conflicts' | 'pending'>('all');
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [isTestingPing, setIsTestingPing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'synced' | 'failed' | 'discard'>('all');
+  const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>('all');
   const [copiedAudit, setCopiedAudit] = useState(false);
   
   // Conflict Resolution Dialog States
@@ -92,15 +93,10 @@ export const SyncAuditModal: React.FC<SyncAuditModalProps> = ({
   }, [offlineQueue]);
 
   // If there are conflicts and user opens the modal, default to 'all' or show the conflicts prominently
-  const filteredQueue = useMemo(() => {
-    if (queueFilter === 'conflicts') {
-      return failedMutations;
-    }
-    if (queueFilter === 'pending') {
-      return offlineQueue.filter(m => !isFailedMutation(m));
-    }
-    return offlineQueue;
-  }, [offlineQueue, queueFilter, failedMutations]);
+  const filteredQueue = useMemo(
+    () => filterMutationQueue(offlineQueue, queueFilter),
+    [offlineQueue, queueFilter]
+  );
 
   const handleTestPing = async () => {
     setIsTestingPing(true);
@@ -136,17 +132,7 @@ export const SyncAuditModal: React.FC<SyncAuditModalProps> = ({
   };
 
   const handleCopyMutationData = (item: OfflineMutation) => {
-    const dataToCopy = {
-      id: item.id,
-      tipoOperacion: item.type,
-      hoja: item.sheetTitle,
-      identificadorClave: item.entityKey || item.keyValue,
-      filaIndice: item.rowIndex,
-      creadoEl: new Date(item.createdAt).toISOString(),
-      reintentos: item.attempts,
-      ultimoError: item.lastError,
-      datosRegistro: item.values
-    };
+    const dataToCopy = buildMutationCopyPayload(item);
     navigator.clipboard.writeText(JSON.stringify(dataToCopy, null, 2));
     showToast('Datos completos del registro copiados al portapapeles', 'success');
   };
@@ -234,22 +220,10 @@ export const SyncAuditModal: React.FC<SyncAuditModalProps> = ({
     }
   };
 
-  const filteredAuditLog = useMemo(() => {
-    return auditLog.filter(entry => {
-      if (statusFilter !== 'all') {
-        if (statusFilter === 'discard' && entry.action !== 'discard') return false;
-        if (statusFilter !== 'discard' && entry.status !== statusFilter) return false;
-      }
-      if (!searchTerm.trim()) return true;
-      const q = searchTerm.toLowerCase();
-      return (
-        entry.description.toLowerCase().includes(q) ||
-        entry.sheetTitle.toLowerCase().includes(q) ||
-        (entry.entityKey && entry.entityKey.toLowerCase().includes(q)) ||
-        (entry.errorMessage && entry.errorMessage.toLowerCase().includes(q))
-      );
-    });
-  }, [auditLog, statusFilter, searchTerm]);
+  const filteredAuditLog = useMemo(
+    () => filterAuditLog(auditLog, statusFilter, searchTerm),
+    [auditLog, statusFilter, searchTerm]
+  );
 
   const handleCopyAudit = () => {
     const jsonStr = JSON.stringify(auditLog, null, 2);

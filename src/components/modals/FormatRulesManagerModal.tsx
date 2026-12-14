@@ -1,20 +1,6 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Paintbrush, 
-  Plus, 
-  Trash2, 
-  Edit2, 
-  RotateCcw, 
-  Check, 
-  AlertCircle, 
-  Sparkles, 
-  Eye,
-  Sliders,
-  Layers,
-  ArrowRight
-} from 'lucide-react';
-import { FormatRule, FormatRuleOperator, SheetConfig } from '../../types';
+import { X, Paintbrush, Plus, Trash2, Edit2, RotateCcw, Check, Eye } from 'lucide-react';
+import { FormatRule, FormatRuleOperator } from '../../types';
 import { 
   DEFAULT_BUILT_IN_FORMAT_RULES, 
   AVAILABLE_FORMAT_RULE_ICONS, 

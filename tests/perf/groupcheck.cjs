@@ -112,7 +112,7 @@ function req(method, p) {
   // Observable 1: pie de tabla con "Agrupado en N grupos (COLUMNA)".
   const pie = await ev2(`(() => {
     const el = [...document.querySelectorAll('div,span')].find(x =>
-      x.offsetParent !== null && /Agrupado en \\d+ grupos/i.test(x.textContent || '') && (x.textContent || '').length < 120
+      x.offsetParent !== null && /\\d+ grupos \\([^)]+\\)/i.test(x.textContent || '') && (x.textContent || '').length < 120
     );
     return el ? el.textContent.trim() : null;
   })()`);
@@ -121,7 +121,7 @@ function req(method, p) {
   // Observable 2: cabeceras de grupo con el rotulo "COLUMNA:".
   const cabeceras = await ev2(`(() => {
     const rotulo = [...document.querySelectorAll('span')].filter(x =>
-      x.offsetParent !== null && (x.textContent || '').trim() === ${JSON.stringify(COLUMNA + ':')}
+      x.offsetParent !== null && (x.textContent || '').trim().startsWith(${JSON.stringify(COLUMNA + ':')})
     ).length;
     return rotulo;
   })()`);
@@ -132,13 +132,12 @@ function req(method, p) {
   // suelta de una fila plana: si no, la aserción pasa aunque la agrupacion este off.
   const valores = await ev2(`(() => {
     const rotulo = [...document.querySelectorAll('span')].find(x =>
-      x.offsetParent !== null && (x.textContent || '').trim() === ${JSON.stringify(COLUMNA + ':')}
+      x.offsetParent !== null && (x.textContent || '').trim().startsWith(${JSON.stringify(COLUMNA + ':')})
     );
     if (!rotulo) return null;
-    const cont = rotulo.parentElement;
-    const valores = [...cont.querySelectorAll('span')].map(s => (s.textContent || '').trim())
-      .filter(t => t && t !== ${JSON.stringify(COLUMNA + ':')});
-    return valores;
+    const texto = (rotulo.textContent || '').trim();
+    const valor = texto.slice(${JSON.stringify(COLUMNA + ':')}.length).trim();
+    return valor ? [valor] : [];
   })()`);
   const cabeceraReal = Array.isArray(valores) && valores.some(v => /^Proveedor \d$/.test(v));
   push('la cabecera de grupo muestra un valor real de la columna', cabeceraReal, valores);

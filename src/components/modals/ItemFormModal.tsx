@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { X, Loader2, Plus, Sparkles, CheckCircle2, RotateCcw } from 'lucide-react';
+import { X, Loader2, Plus, Sparkles, CheckCircle2 } from 'lucide-react';
 import { SheetProperties, InventoryItem, EventCategory, SheetConfig, ColumnSchema, SheetRecord } from '../../types';
 import { 
   EVENT_CATEGORIES, 
@@ -63,7 +63,6 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   formData,
   formErrors,
   selectedEventCategory,
-  onSelectEventCategory,
   onChange,
   onSave,
   isSaving,

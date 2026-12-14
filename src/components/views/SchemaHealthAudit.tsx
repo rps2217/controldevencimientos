@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { AlertTriangle, CheckCircle2, Wand2, Download, Upload, Activity, ShieldAlert, RefreshCw, Trash2, Key } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Wand2, Download, Upload, Activity } from 'lucide-react';
 import { SheetConfig, SpreadsheetMetadata, ColumnSchema } from '../../types';
 import { validateFormulaDetailed, normalizeToken } from '../../utils/appSheetFormulaEngine';
 

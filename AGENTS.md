@@ -471,7 +471,7 @@ sin el arreglo, `ok:false` y el arnés sale `exit 1`).
 |---|---|
 | `npm run verify` | `tsc --noEmit && eslint src tests && npm test`. Gate estático + unitario. |
 | `npm run verify:all` | `verify` + `build` + `test:e2e`. Gate completo antes de dar algo por cerrado. |
-| `npm run test:e2e` | Arranca el build de producción y corre los 29 arneses de integridad (`tests/perf/run.cjs`). |
+| `npm run test:e2e` | Arranca el build de producción y corre los 21 arneses de integridad (`tests/perf/run.cjs`). |
 | `npm test` | `tsx test-modules.ts && tsx tests/components.test.tsx && tsx tests/xlsx.test.ts`. |
 | `npm run dev` | Vite. En este entorno el puerto 3000 suele estar ocupado: usar `--port 3001`. |
 | `npm run build` | Build de producción. |
@@ -529,7 +529,7 @@ sin el arreglo, `ok:false` y el arnés sale `exit 1`).
 > al tocar fechas conviene correr `TZ=America/Santiago npm test`. Ver ROADMAP §30.
 
 Son pruebas de comportamiento, no solo de milisegundos. **Puerta unificada**:
-`npm run test:e2e` arranca el preview y corre los 29 arneses que cubren integridad de
+`npm run test:e2e` arranca el preview y corre los 21 arneses que cubren integridad de
 datos y navegación; devuelve código distinto de cero si alguno falla. El binario de Chrome
 se toma de `CHROME_BIN` o de las rutas habituales (`/usr/bin/chromium`, `google-chrome`,
 etc.).
@@ -550,21 +550,14 @@ falso que levanta el propio runner.
 | `bulkcheck.cjs` | sí | Edición y eliminación masivas (rutas de pérdida de datos). |
 | `sidebarcheck.cjs` | sí | El sidebar resuelve datos del contexto y props solo de comportamiento (colapso y drawer móvil). |
 | `scannercheck.cjs` | sí | Ciclo de vida del lector de cámara con dispositivo falso: arranque real, cierre sin fugas y reapertura. |
-| `countcheck.cjs` | sí | El debounce de 300 ms no pierde la última lectura al descargar la página. |
-| `scopeguardcheck.cjs` | sí | En una sesión acotada, un SKU fuera de `skuScope` se guarda pero avisa «Fuera del alcance» en vez de un éxito verde. Discriminante: el caso ajeno usa un SKU **catalogado**, para no confundirse con «no catalogado» (mutación verificada). |
-| `blindcheck.cjs` | sí | En BLIND no se filtra el stock del ERP a la pantalla (par discriminante con DOCUMENT). |
-| `campaigncheck.cjs` | sí | Matriz de consolidación de campaña: clasificación de los 4 estados, filtros, búsqueda acumulada y ajuste de venta persistido (12 verificaciones). |
 | `printcheck.cjs` | sí | Vista de impresión: el ticket solo monta con un registro pendiente (5 aserciones). |
 | `titlecheck.cjs` | sí | Título del ticket por columnas (Fase 7 Hallazgo 1): una hoja no canónica de catálogo imprime «CATÁLOGO DE PRODUCTOS», no su nombre de pestaña. Discriminante (verificado por mutación). Requiere el backend falso. |
 | `detailcheck.cjs` | sí | Master-detail del panel lateral: la tabla sigue viva con el panel abierto y el detalle se actualiza sin cerrarse. |
 | `democheck.cjs` | sí | Bug latente de `headers`/`activeSheet` obsoletos en modo demo: guardia directa de la causa raíz en `useInventoryData`. |
-| `demoentrycheck.cjs` | sí | Puerta de demostración del onboarding: sin sembrar `SCRIPT_URL`, el arranque limpio muestra el onboarding, el botón «Explorar con datos de demostración» entra al dashboard con datos, la elección sobrevive a la recarga y sigue existiendo la salida a configurar la URL (7 verificaciones, discriminante por mutación). |
 | `domaincheck.cjs` | sí | Partición de dominio (`VENC. CERC.` es evento FRC, no vencimiento): siembra una hoja mixta (vencimientos puros + códigos FRC) y exige que el radar no aloje ninguno de esos códigos, que su píldora «Todas» coincida con sus filas visibles, y que `VENC. CERC.` reaparezca en FRC con su propia píldora coherente (discriminante por mutación del gate). |
 | `genericcheck.cjs` | sí | Modo genérico (Fase 7 paso 3): una hoja sin dominio carga sus filas, no arrastra slices ni el terminal de conteo, y conserva las bulk actions por capacidad. Requiere el backend falso. |
 | `bodegacheck.cjs` | sí | Gateo de UI de dominio por capacidad (Fase 7 paso 3b): una hoja no canónica con columnas de vencimiento recibe el módulo; una sin dominio no. Requiere el backend falso. |
 | `capabilitycheck.cjs` | sí | Corrección manual de capacidades (Fase 7 paso 4): tri-estado `auto`/`enabled`/`disabled` persistido y reversible. Requiere el backend falso. |
-| `genericpersonalitycheck.cjs` | sí | El núcleo decide por columnas, no por pestaña (Fase 7 paso 5): chips de filtro rápido por capacidad. Requiere el backend falso. |
-| `catalogpersonalitycheck.cjs` | sí | Personalidad de catálogo por columnas (Fase 7 paso 6): una hoja de productos no canónica recibe sus chips; la canónica conserva el suyo; una sin dominio no inventa ninguno. Requiere el backend falso. |
 | `modals.cjs` | no | Abrir modales: commits, long tasks y encabezado visible. |
 | `profile.cjs` | no | Renders reales de tabla/fila (tecleo). |
 
@@ -660,15 +653,22 @@ PR. Node 22. Sin secrets. El job `e2e` usa el Google Chrome preinstalado del run
    (`campaignUtils.ts`, `countAggregation.ts`); Fase 6 sacó `html5-qrcode` del chunk de
    arranque (457 → 355 KB gzip). **No añadir `manualChunks` sin medir antes.**
    Método y siguiente corte en «Punto de arranque» de `ROADMAP.md`.
-6. **Deuda `any` de `src`: CERRADA (2026-09-19)**. Queda **1** `any` declarado, la firma
-   de índice de `SheetRecord` (`types.ts`), deliberada por la heterogeneidad de columnas
+6. **Deuda `any` de `src`: CERRADA (2026-09-19)**. Queda **1** `any` declarado en la
+   firma de índice de `SheetRecord`, deliberada por la heterogeneidad de columnas
    (invariante §6.5); su cierre a unión produjo ~15 errores en cascada y se revirtió. No
    reabrir sin un síntoma real. Detalle y barrido por archivo en `ROADMAP.md`.
 
 ### Estado vigente (Fase 8 + corte de ticket)
 
-El gate hoy: `tsc` 0 · `eslint` 0 errores (10 warnings preexistentes) · **417 unitarias** ·
-**30 de componente** · **18 de hoja de cálculo** · `build` 0 · **E2E: 29 arneses OK** · 0
+> **Módulo de conteo retirado (2026-12-13).** Se eliminaron los terminales de conteo
+> (escritorio, móvil y Bento), la consolidación de campaña y su matriz, la importación de
+> snapshots ERP y la agregación de conteo/campañas, junto con sus pruebas y 5 arneses E2E.
+> Se conservan la capa de datos (`stockCountUtils`, persistencia en IndexedDB,
+> `sheetsCampaignSync`) y los tipos. Las secciones de este documento que describen esos
+> flujos son **históricas**.
+
+El gate hoy: `tsc` 0 · `eslint` 0 errores (0 warnings) · **348 unitarias** ·
+**50 de componente** · **19 de hoja de cálculo** · `build` 0 · **E2E: 21 arneses** · 0
 dependencias nuevas. Las secciones «Auditoría Ponytail» en `ROADMAP.md` son la fuente; esta
 lista es el resumen accionable.
 

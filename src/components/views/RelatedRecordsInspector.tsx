@@ -1,22 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  X, 
-  Building2, 
-  Package, 
-  ShieldAlert, 
-  Clock, 
-  Layers, 
-  Search, 
-  Plus, 
-  Copy, 
-  ExternalLink, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Truck, 
-  FileText,
-  Calendar,
-  Filter
-} from 'lucide-react';
+import { X, Building2, Package, Layers, Search, Plus, Copy, Truck, Filter } from 'lucide-react';
 import { 
   InventoryItem, 
   SheetRecord, 

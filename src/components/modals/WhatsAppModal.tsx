@@ -4,6 +4,21 @@ import { findPhoneColumn } from '../../utils/columnAliases';
 import { formatPhoneNumber } from '../../utils/pureCalculations';
 import type { InventoryItem } from '../../types';
 
+type TemplateType = 'vencimiento' | 'canje' | 'incidencia';
+
+function buildTemplateMessage(templateType: TemplateType, contact: InventoryItem | undefined, name: string): string {
+  const sku = contact?.SKU || contact?.sku || '';
+  const desc = contact?.DESCRIPCION || contact?.descripcion || 'producto';
+  const cant = contact?.CANTIDAD || contact?.cantidad || '';
+  if (templateType === 'vencimiento') {
+    return `Estimado/a ${name}, le contactamos respecto al producto ${desc} (SKU: ${sku}). Favor coordinar retiro preventivo de ${cant} unidades.`;
+  }
+  if (templateType === 'canje') {
+    return `Hola ${name}, requerimos gestionar el canje con proveedor para ${desc} (SKU: ${sku}, Cantidad: ${cant}). Quedamos atentos a la confirmación de retiro.`;
+  }
+  return `Estimado/a, reportamos incidencia operacional referente a ${desc} (SKU: ${sku}). Se solicita revisión urgente de este registro.`;
+}
+
 interface WhatsAppModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -43,28 +58,19 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
   const currentName = nameColumn && currentContact ? String(currentContact[nameColumn] || 'Contacto') : 'Contacto';
 
   // Quick message template generator
-  const applyTemplate = (templateType: 'vencimiento' | 'canje' | 'incidencia') => {
-    const sku = currentContact?.SKU || currentContact?.sku || '';
-    const desc = currentContact?.DESCRIPCION || currentContact?.descripcion || 'producto';
-    const cant = currentContact?.CANTIDAD || currentContact?.cantidad || '';
-
-    if (templateType === 'vencimiento') {
-      setMessageText(`Estimado/a ${currentName}, le contactamos respecto al producto ${desc} (SKU: ${sku}). Favor coordinar retiro preventivo de ${cant} unidades.`);
-    } else if (templateType === 'canje') {
-      setMessageText(`Hola ${currentName}, requerimos gestionar el canje con proveedor para ${desc} (SKU: ${sku}, Cantidad: ${cant}). Quedamos atentos a la confirmación de retiro.`);
-    } else if (templateType === 'incidencia') {
-      setMessageText(`Estimado/a, reportamos incidencia operacional referente a ${desc} (SKU: ${sku}). Se solicita revisión urgente de este registro.`);
-    }
+  const applyTemplate = (templateType: TemplateType) => {
+    setMessageText(buildTemplateMessage(templateType, currentContact, currentName));
   };
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedContactIndex(0);
-      if (validContacts.length > 0 && !messageText) {
-        applyTemplate('vencimiento');
-      }
+    if (!isOpen) return;
+    setSelectedContactIndex(0);
+    if (validContacts.length > 0) {
+      const first = validContacts[0];
+      const firstName = nameColumn ? String(first[nameColumn] || 'Contacto') : 'Contacto';
+      setMessageText(prev => prev || buildTemplateMessage('vencimiento', first, firstName));
     }
-  }, [isOpen, validContacts]);
+  }, [isOpen, validContacts, nameColumn]);
 
   const handleSendWhatsApp = (contactItem?: InventoryItem) => {
     const targetItem = contactItem || currentContact;

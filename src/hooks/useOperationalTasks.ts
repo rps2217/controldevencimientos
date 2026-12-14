@@ -107,7 +107,7 @@ export function useOperationalTasks(options?: UseOperationalTasksOptions) {
     }
   }, [cloudCompletedDates]);
 
-  // Mantener sincronizados múltiples consumidores montados (ShiftMissionsBar + Calendario)
+  // Mantener sincronizados múltiples consumidores montados (Calendario)
   useEffect(() => {
     const handleExternalSync = (ev: Event) => {
       const detail = (ev as CustomEvent<{ tasks: OperationalTask[]; completedDates: Record<string, boolean> }>).detail;

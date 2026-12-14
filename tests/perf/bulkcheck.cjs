@@ -61,10 +61,11 @@ function httpReq(method, urlPath) {
     const b = [...document.querySelectorAll('button')].find(x => new RegExp(${JSON.stringify(re)}, 'i').test((x.textContent || '') + ' ' + (x.getAttribute('title') || '')));
     if (!b) return false; b.click(); return true;
   })()`;
-  const ROWS = `document.querySelectorAll('[data-index]').length`;
-  const barVisible = `[...document.querySelectorAll('button')].some(b => /Eliminar \\(\\d+\\)/i.test(b.textContent || ''))`;
+  // La tabla virtualiza solo con muchas filas: [data-index] no existe en el modo plano.
+  const ROWS = `document.querySelectorAll('tbody tr:not([aria-hidden])').length`;
+  const barVisible = `[...document.querySelectorAll('button')].some(b => /Eliminar\\s*\\(?\\d+/i.test((b.textContent || '') + ' ' + (b.title || '')))`;
   const selectFirstRow = `(() => {
-    const cb = document.querySelector('[data-index] input[type="checkbox"]');
+    const cb = document.querySelector('tbody tr:not([aria-hidden]) input[type="checkbox"]');
     if (!cb) return false; cb.click(); return true;
   })()`;
   // La seleccion puede tardar en reflejarse en la barra; reintenta hasta que aparezca.
@@ -107,17 +108,19 @@ function httpReq(method, urlPath) {
   const out = [];
 
   // ---------- EDICION MASIVA (vista Incidencias & FRC) ----------
-  const navEvents = await ev(clickText('Incidencias & FRC'));
+  const navEvents = await ev(clickText('Incidencias'));
   const rowsInEvents = await settleRows('FRC_N');
   const selectedForEdit = await selectUntilBar();
-  const editOpened = await ev(clickText('Edición Masiva FRC'));
+  const moreOpened = await ev(clickText('Más acciones'));
+  await sleep(500);
+  const editOpened = await ev(clickText('Editar Lote'));
   await sleep(700);
-  const editFormOpen = await ev(`!!document.querySelector('form') && document.body.innerText.includes('Aplicar a')`);
+  const editFormOpen = await ev(`!!document.querySelector('form') && document.body.innerText.includes('Aplicar Edición')`);
   const filed = await ev(setInputByLabel('N_TRASPASO', 'TR-E2E-BULK'));
   await sleep(200);
-  const applied = await ev(clickText('Aplicar a'));
+  const applied = await ev(clickText('Aplicar Edición'));
   await sleep(2500);
-  const editModalClosed = await ev(`!document.body.innerText.includes('Aplicar a')`);
+  const editModalClosed = await ev(`!document.body.innerText.includes('Aplicar Edición')`);
   const rowsAfterEdit = await ev(ROWS);
   out.push({
     paso: 'edicion masiva (Incidencias & FRC)',
@@ -128,13 +131,13 @@ function httpReq(method, urlPath) {
   });
 
   // ---------- ELIMINACION MASIVA (vista principal, donde la demo persiste) ----------
-  const navMain = await ev(clickText('Vencimientos & Radar'));
+  const navMain = await ev(clickText('Vencimientos'));
   const rowsInMain = await settleRows('FECHA_VENCIMIENTO');
   out.push({ paso: 'cambiar a vista principal', nav: navMain, filas: rowsInMain, ok: navMain && rowsInMain > 0 });
 
   const selectedForDelete = await selectUntilBar();
   const storedBefore = await ev(`(JSON.parse(localStorage.getItem('app_demo_items_main') || '[]') || []).length`);
-  const delClicked = await ev(clickText('Eliminar \\(\\d+\\)'));
+  const delClicked = await ev(clickText('Eliminar \\d+'));
   await sleep(500);
   const dialogVisible = await ev(`document.body.innerText.includes('Eliminación masiva')`);
   const confirmed = await ev(`(() => {

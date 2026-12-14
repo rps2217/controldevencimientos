@@ -323,7 +323,7 @@ export function useItemFormManager({
     }
 
     return errors;
-  }, [activeSheet, sheetConfig, canLogEvents, headers, selectedEventCategory, formData]);
+  }, [activeSheet, sheetConfig, canLogEvents, headers, selectedEventCategory, formData, policies, products]);
 
   const hasFormula = useCallback((colName: string | undefined) => {
     if (!colName || !sheetConfig?.schema) return false;

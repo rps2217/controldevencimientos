@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { ColumnSchema, SheetRecord, SheetConfig, InventoryItem } from '../../../types';
+import { ColumnSchema, SheetRecord, SheetConfig } from '../../../types';
 import { MasterProductSummary, findMasterProduct, searchMasterProducts, ResolvedItemPolicyInfo } from '../../../utils/referenceResolver';
 import { QUICK_QUANTITY_PRESETS, getOperationalSuggestions } from '../../../utils/dynamicFormRules';
 import { formatInputDate, formatInputDateTime } from '../../../utils/dateCalculations';
 import { findColumnBySemantic } from '../../../utils/columnAliases';
-import { getColumnEnumValues } from '../../../utils/enumOptionsHelper';
+import { resolveEnumOptions, toggleEnumListValue, resolveCurrentSku } from '../../../utils/itemFormLogic';
 import { AlertCircle, Search, CheckCircle2, Package, ClipboardPaste, X } from 'lucide-react';
 import { SmartExpirationInput } from './SmartExpirationInput';
 import { ItemFormProviderRefInput } from './ItemFormProviderRefInput';
@@ -130,13 +130,17 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
   }, []);
 
   // Helper to parse enum options from schema or fallback semantics
-  const enumOptions = useMemo(() => {
-    const values = getColumnEnumValues(header, sheetConfig, activeSheetTitle, customAliases, products as unknown as InventoryItem[]);
-    if (values.length > 0) return values;
-    if (isPolicyCol && policySuggestions.length > 0) return policySuggestions;
-    if (isProviderCol && providerSuggestions.length > 0) return providerSuggestions;
-    return [];
-  }, [header, sheetConfig, activeSheetTitle, customAliases, products, isPolicyCol, policySuggestions, isProviderCol, providerSuggestions]);
+  const enumOptions = useMemo(() => resolveEnumOptions({
+    header,
+    sheetConfig,
+    activeSheetTitle,
+    customAliases,
+    products,
+    isPolicyCol,
+    policySuggestions,
+    isProviderCol,
+    providerSuggestions,
+  }), [header, sheetConfig, activeSheetTitle, customAliases, products, isPolicyCol, policySuggestions, isProviderCol, providerSuggestions]);
 
   const isEnumCol = colSchema?.type === 'enum' || (enumOptions.length > 0 && colSchema?.type !== 'text' && !isSkuField && !isDescField && !isCant && !isDateCol && !isDateTimeCol);
   const isEnumListCol = colSchema?.type === 'enumlist';
@@ -148,15 +152,8 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
   const isNumericCol = colSchema?.type === 'number' || isCant;
 
   const handleEnumListToggle = (optionVal: string) => {
-    const currentList = currentValue ? currentValue.split(',').map(s => s.trim()).filter(Boolean) : [];
-    let updatedList: string[];
-    if (currentList.includes(optionVal)) {
-      updatedList = currentList.filter(item => item !== optionVal);
-    } else {
-      updatedList = [...currentList, optionVal];
-    }
     onChange({
-      target: { name: header, value: updatedList.join(', ') }
+      target: { name: header, value: toggleEnumListValue(currentValue, optionVal) }
     } as React.ChangeEvent<HTMLInputElement>);
   };
 
@@ -175,10 +172,10 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
   }, [isSkuField, currentValue, products, customAliases]);
 
   // Provider Reference from Master Product
-  const currentSkuVal = useMemo(() => {
-    const skuKey = findColumnBySemantic(Object.keys(formData), 'sku', customAliases) || Object.keys(formData).find(k => /sku|código|codigo/i.test(k));
-    return skuKey && formData[skuKey] ? String(formData[skuKey]).trim() : '';
-  }, [formData, customAliases]);
+  const currentSkuVal = useMemo(
+    () => resolveCurrentSku(formData, customAliases),
+    [formData, customAliases]
+  );
 
   const linkedProductForProvider = useMemo(() => {
     if (!isProviderCol || !currentSkuVal || products.length === 0) return null;

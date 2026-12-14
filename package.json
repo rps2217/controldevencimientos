@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
+    "analyze": "vite build --mode analyze",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
@@ -16,7 +17,6 @@
     "test:formula": "tsx tests/formulaEngine.test.ts",
     "test:components": "tsx tests/components.test.tsx",
     "test:e2e": "node tests/perf/run.cjs",
-    "test:count-scale": "tsx tests/perf/count-scale.ts",
     "verify": "tsc --noEmit && eslint src tests && npm test",
     "verify:all": "npm run verify && npm run build && npm run test:e2e"
   },
@@ -26,7 +26,6 @@
     "@vitejs/plugin-react": "^5.0.4",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "qrcode": "^1.5.4",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -48,6 +47,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^17.12.0",
     "jsdom": "^30.1.0",
+    "rollup-plugin-visualizer": "^5.12.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",

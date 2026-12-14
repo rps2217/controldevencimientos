@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Search, Database, FileSpreadsheet, Package, FileText, Sliders, PieChart, 
-  Scan, FileText as ReportIcon, RefreshCw, Plus, Sparkles, X, ArrowRight, Settings, Download
-} from 'lucide-react';
+import { Search, Database, FileSpreadsheet, Package, FileText, PieChart, Scan, FileText as ReportIcon, Plus, Sparkles, X, ArrowRight, Settings, Download } from 'lucide-react';
 
 interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -37,7 +34,6 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     { id: 'new_item', title: 'Crear Nuevo Registro / Ítem', category: 'Acciones', icon: <Plus className="w-4 h-4 text-emerald-600" />, shortcut: 'N', description: 'Agregar nuevo vencimiento o incidencia al sistema' },
     { id: 'open_scanner', title: 'Escanear Código de Barras / Cámara', category: 'Acciones', icon: <Scan className="w-4 h-4 text-blue-600" />, description: 'Lectura óptica de SKUs con la cámara del dispositivo' },
     { id: 'open_pm_report', title: 'Generar Reporte Gerencial PM', category: 'Reportes', icon: <ReportIcon className="w-4 h-4 text-red-500" />, description: 'Reporte de drenaje y alertas operativas para Jefatura' },
-    { id: 'open_stock_count', title: 'Iniciar Conteo Físico / Cuadratura', category: 'Herramientas', icon: <RefreshCw className="w-4 h-4 text-cyan-600" />, description: 'Sesión de conteo ciego o contra documento' },
     { id: 'open_settings', title: 'Configuración Global & Conexión', category: 'Herramientas', icon: <Settings className="w-4 h-4 text-slate-600" />, description: 'Credenciales, esquemas y endpoints de backend espejo' },
     { id: 'export_excel', title: 'Exportar Vista Actual a Excel', category: 'Reportes', icon: <Download className="w-4 h-4 text-emerald-600" />, description: 'Descargar datos filtrados en formato .xlsx' }
   ];

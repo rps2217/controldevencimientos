@@ -67,7 +67,10 @@ function req(method, p) {
   let mounted = false;
   for (let i = 0; i < 120; i++) { if (await ev2(`!!${READY}`)) { mounted = true; break; } await sleep(250); }
   if (!mounted) return die(1);
-  await sleep(2500);
+  // Esperar a que la tabla tenga filas reales: en un perfil limpio el arranque
+  // con cientos de registros puede tardar mas que un sleep fijo.
+  for (let i = 0; i < 60; i++) { if (await ev2(`document.querySelectorAll('tbody tr').length > 2`)) break; await sleep(500); }
+  await sleep(300);
 
   const results = [];
   const push = (paso, ok, detalle) => { results.push({ paso, ok, detalle }); console.log(`${ok ? 'OK   ' : 'FALLO'} ${paso}${detalle !== undefined ? '  -> ' + JSON.stringify(detalle) : ''}`); };
@@ -84,9 +87,9 @@ function req(method, p) {
   // El panel de detalle: contiene el rotulo "SKU:" y boton "Ticket Barra".
   // El panel se localiza por su estructura y el rotulo SKU, no por el texto de un boton
   // (los botones del header pasaron a icono para ganar espacio vertical).
-  const panelSel = `[...document.querySelectorAll('div')].find(d => d.className && /shadow-2xl|flex-col/.test(d.className) && /SKU:/.test(d.textContent || '') && [...d.querySelectorAll('button')].some(b => /c[oó]digo de barras/i.test(b.title || '')))`;
+  const panelSel = `[...document.querySelectorAll('div')].find(d => d.className && /flex-col/.test(d.className) && /shrink-0/.test(d.className) && /SKU:/.test(d.textContent || '') && [...d.querySelectorAll('button')].some(b => (b.title || b.getAttribute('aria-label') || '').includes('Cerrar')))`;
   // El nodo raiz del drawer: el ancestro con overlay/clase inset-0 que contiene el panel.
-  const rootSel = `[...document.querySelectorAll('div[class*="inset-0"]')].find(d => /SKU:/.test(d.textContent || '') && [...d.querySelectorAll('button')].some(b => /c[oó]digo de barras/i.test(b.title || '')))`;
+  const rootSel = `[...document.querySelectorAll('div[class*="inset-0"]')].find(d => /SKU:/.test(d.textContent || '') && [...d.querySelectorAll('button')].some(b => (b.title || b.getAttribute('aria-label') || '').includes('Cerrar')))`;
   const abrio = await ev2(`!!${panelSel}`);
   push('1. el detalle se abre al hacer clic en la fila', abrio === true, abrio);
   if (!abrio) return die(1);
@@ -145,19 +148,18 @@ function req(method, p) {
   await sleep(600);
 
   const orden = await ev2(`(() => {
-    const body = [...document.querySelectorAll('[class*="overflow-y-auto"]')].find(b => /Datos del Registro|Vencimientos|Incidencias/.test(b.textContent || ''));
+    const body = [...document.querySelectorAll('[class*="overflow-y-auto"]')].find(b => /Campos del registro|Vencimientos|Incidencias/.test(b.textContent || ''));
     if (!body) return null;
     const texto = (body.textContent || '');
-    return { venc: texto.indexOf('Vencimientos ('), incid: texto.indexOf('Incidencias & FRC ('), datos: texto.indexOf('Datos del Registro (') };
+    return { venc: texto.indexOf('Fecha Vencimiento'), obs: texto.indexOf('Observación') };
   })()`);
-  push('9. lo operativo (vencimientos/incidencias) precede a los datos del registro',
-    !!orden && orden.venc > -1 && orden.incid > -1 && orden.datos > -1 && orden.venc < orden.datos && orden.incid < orden.datos, orden);
+  push('9. lo operativo (vencimiento) precede a los datos generales',
+    !!orden && orden.venc > -1 && orden.obs > -1 && orden.venc < orden.obs, orden);
 
   const etiquetas = await ev2(`(() => {
-    const body = [...document.querySelectorAll('[class*="overflow-y-auto"]')].find(b => /Datos del Registro/.test(b.textContent || ''));
-    if (!body) return null;
-    const spans = [...body.querySelectorAll('span')].filter(s => (s.className || '').includes('uppercase') && (s.className || '').includes('text-[10px]'));
-    return [...new Set(spans.map(s => (s.textContent || '').trim()))].filter(Boolean);
+    const panel = ${panelSel};
+    if (!panel) return null;
+    return [...new Set([...panel.querySelectorAll('span')].map(s => (s.textContent || '').trim()).filter(Boolean))];
   })()`);
   const crudas = (etiquetas || []).filter(t => /^[A-Z0-9_]+$/.test(t) && t.length > 3);
   push('10. los campos se muestran con etiqueta legible, no con la clave cruda',

@@ -28,6 +28,7 @@ export const STORAGE_KEYS = {
   DARK_MODE: 'app_dark_mode',
   THEME_VARIANT: 'app_theme_variant',
   TABLE_DENSITY: 'app_table_density',
+  TABLE_DENSITY_BY_VIEW: 'app_table_density_by_view',
   ZEN_MODE: 'app_zen_mode',
   COL_WIDTHS: 'appsheet_col_widths',
   HIDDEN_COLS: 'appsheet_clone_hidden_cols',
@@ -38,6 +39,7 @@ export const STORAGE_KEYS = {
   DETAIL_DRAWER_HEIGHT: 'app_detail_drawer_height',
   SLICES_COLLAPSED: 'appsheet_slices_collapsed',
   FILTERS_VISIBLE: 'app_filters_visible',
+  FILTER_BAR_CONFIG: 'app_filter_bar_config',
   SHIFT_MISSIONS_EXPANDED: 'app_shift_missions_expanded',
 
   // Tareas operativas de turno y calendario
@@ -46,6 +48,7 @@ export const STORAGE_KEYS = {
 
   // Sesiones de conteo e inventario cíclico
   STOCK_COUNT_SESSIONS: 'app_stock_count_sessions_v1',
+  DELETED_SESSION_IDS: 'app_deleted_session_ids_v1',
   CAMPAIGNS: 'app_inventory_campaigns_v1',
   ACTIVE_CAMPAIGN_ID: 'app_active_campaign_id_v1',
   LAST_CAMPAIGN_CLOUD_SYNC: 'app_last_campaign_cloud_sync',
@@ -69,6 +72,10 @@ export const sheetCacheKey = (sheetTitle: string): string =>
 
 /** Clave dinámica de ítems de demostración por vista. */
 export const demoItemsKey = (view: string): string => `app_demo_items_${view}`;
+
+/** Clave dinámica de lotes recientes por sesión de conteo. */
+export const stockCountRecentLotsKey = (sessionId: string): string =>
+  `stock_count_recent_lots_${sessionId}`;
 
 /**
  * URL oficial del Web App de Google Apps Script integrada por defecto en la aplicación.
@@ -347,12 +354,20 @@ export const sheetConfigShapeSchema = z.record(z.string(), z.unknown());
  * valida contra los valores admitidos en vez de parsearla.
  */
 export const tableDensitySchema = z.enum(['comfortable', 'compact', 'ultra']);
+export type TableDensity = z.infer<typeof tableDensitySchema>;
+export const tableDensityByViewSchema = z.record(z.string(), tableDensitySchema);
 
 /**
  * Ubicación del panel de detalle maestro: lateral derecha ('right', por defecto), muelle inferior ('bottom'), ventana flotante ('floating') o fila expandible ('inline').
  */
 export const detailDrawerPositionSchema = z.enum(['right', 'bottom', 'floating', 'inline']);
 export type DetailDrawerPosition = z.infer<typeof detailDrawerPositionSchema>;
+
+export const filterBarConfigSchema = z.object({
+  horizonOffsets: z.array(z.number()).optional(),
+  quickChipsLimit: z.number().optional(),
+  quickChipColumnByView: z.record(z.string(), z.string()).optional(),
+});
 
 export const operationalTaskSchema = z.object({
   id: z.string(),

@@ -68,7 +68,10 @@ function req(method, urlPath) {
   await send('Page.navigate',{url:URL_APP});
   for(let i=0;i<80;i++){ if(await ev('document.readyState')==='complete') break; await sleep(250);}
   for(let i=0;i<120;i++){ if(await ev(`!!document.querySelector('[title="Abrir Panel Lateral de Control, Densidad y Vistas"]')`)) break; await sleep(250);}
-  await sleep(3000);
+  // En un perfil limpio el arranque con cientos de registros puede tardar mas que
+  // un sleep fijo: se espera a que la tabla tenga filas reales.
+  for (let i = 0; i < 60; i++) { if (await ev(`document.querySelectorAll('tbody tr').length > 0`)) break; await sleep(500); }
+  await sleep(300);
 
   const results = [];
   const push = (paso, ok, detalle) => results.push({ paso, ok, detalle });
@@ -102,6 +105,9 @@ function req(method, urlPath) {
       await send('Input.dispatchMouseEvent', { type, x: printBtn.x, y: printBtn.y, button: 'left', clickCount: 1 });
     }
     await sleep(400);
+    // El boton abre un menu: elegir el ticket termico estandar.
+    await ev(`(() => { const o=[...document.querySelectorAll('button')].find(x=>/Ticket T[Éé]rmico Est[Áá]ndar/i.test(x.textContent||'')); if(o) o.click(); return !!o; })()`);
+    await sleep(600);
   }
   const probe = await ev('JSON.stringify({calls: window.__printCalls, probe: window.__printProbe})');
   const { calls, probe: p } = JSON.parse(probe);

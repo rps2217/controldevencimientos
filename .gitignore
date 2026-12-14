@@ -1,9 +1,36 @@
+# Dependencias
 node_modules/
-build/
+.pnp/
+.pnp.js
+
+# Build
 dist/
-coverage/
-.DS_Store
-*.log
-.env*
-!.env.example
+dist-ssr/
+bundle-stats.html
+
+# Local
 .env
+.env.local
+.env.*.local
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+~*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Proyecto
+vendor/
+tests/perf/
+scripts/stress/
+conteo-stock/
+conteo-stock-trabajo/
+
+# TypeScript
+*.tsbuildinfo

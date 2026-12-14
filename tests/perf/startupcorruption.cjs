@@ -68,13 +68,13 @@ function httpReq(method, u) {
 
   let rows = 0;
   for (let i = 0; i < 100; i++) {
-    rows = await ev(`document.querySelectorAll('[data-index]').length`);
+    rows = await ev(`document.querySelectorAll('tbody tr:not([aria-hidden])').length`);
     if (rows > 0) break;
     await sleep(250);
   }
   await sleep(800);
 
-  const finalRows = await ev(`document.querySelectorAll('[data-index]').length`);
+  const finalRows = await ev(`document.querySelectorAll('tbody tr:not([aria-hidden])').length`);
   const relevantErrors = errors.filter(e => !/favicon|ResizeObserver|DevTools/i.test(e));
   const passed = finalRows > 0 && relevantErrors.length === 0;
 

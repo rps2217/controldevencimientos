@@ -1,14 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sun, Moon, Contrast, Check, Eye, Leaf } from 'lucide-react';
+import { Sun, Contrast, Check } from 'lucide-react';
 import { useUiSettings } from '../../context/UiSettingsContext';
 import type { ThemeMode } from '../../types';
 
+// Solo dos temas: Claro (actual) y Gris (oscuro neutro).
 const OPCIONES: { mode: ThemeMode; label: string; desc: string; icon: React.ReactNode }[] = [
   { mode: 'light', label: 'Modo Claro', desc: 'Luminosidad diurna alta', icon: <Sun className="w-4 h-4 text-amber-500" /> },
-  { mode: 'dark-slate', label: 'Modo Azul', desc: 'Oscuro moderno equilibrado', icon: <Moon className="w-4 h-4 text-blue-400" /> },
   { mode: 'dark-gray', label: 'Modo Gris', desc: 'Contraste neutro limpio', icon: <Contrast className="w-4 h-4 text-zinc-300" /> },
-  { mode: 'dark-sage', label: 'Verde Nórdico (Descanso)', desc: 'Menor fatiga en auditorías', icon: <Leaf className="w-4 h-4 text-emerald-400" /> },
-  { mode: 'dark-amber', label: 'Ámbar Cálido (Anti-Luz Azul)', desc: 'Ideal para turnos de noche', icon: <Eye className="w-4 h-4 text-amber-400" /> },
 ];
 
 /**

@@ -1,9 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Menu, Search, X, FilterX, Scan, Barcode, RefreshCw, Sliders, Database, Package,
-  FileText, Plus, PieChart, Calendar, Truck, Wrench, ChevronDown, Upload, Download,
-  Flame, TableProperties, Code2, Settings, Sparkles, Command, Pencil, ListTodo
-} from 'lucide-react';
+import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Truck, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command } from 'lucide-react';
 import { ThemeSelector } from './ThemeSelector';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -49,11 +45,7 @@ export const DashboardTopNav: React.FC = () => {
   const isModalOpen = dashboard.isModalOpen ?? false;
   const handleOpenModal = dashboard.handleOpenModal;
   const onOpenViewConfig = () => rightDrawer.setIsRightDrawerOpen(true);
-  const onOpenStockCount = () => dashboard.setActiveView?.('conteo');
-
-  const canCount = dashboard.tableCapabilities?.has('conteo') ?? false;
   const canExpire = dashboard.tableCapabilities?.has('vencimiento') ?? false;
-  const canLogEvents = dashboard.tableCapabilities?.has('incidencia') ?? false;
   const drainageReportItems = dashboard.drainageReportItems ?? [];
   const filteredItems = dashboard.filteredItems ?? [];
   const headers = dashboard.headers ?? [];
@@ -98,7 +90,7 @@ export const DashboardTopNav: React.FC = () => {
       case 'main':
         return {
           title: 'Vencimientos',
-          icon: <Database className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+          icon: <CalendarClock className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
           actionLabel: 'Nuevo Vencimiento'
         };
       case 'events':
@@ -110,7 +102,7 @@ export const DashboardTopNav: React.FC = () => {
       case 'products':
         return {
           title: 'Catálogo Maestro',
-          icon: <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          icon: <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
           actionLabel: 'Nuevo Producto'
         };
       case 'policies':
@@ -169,7 +161,7 @@ export const DashboardTopNav: React.FC = () => {
   };
 
   return (
-    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-40 sticky top-0 shrink-0 shadow-2xs transition-all">
+    <header className="sticky top-0 z-40 shrink-0 border-b border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-all backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-none">
       {/* ROW 1: Brand / Module Title, Protagonist Search & Unified Actions */}
       <div className="px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
 
@@ -197,8 +189,8 @@ export const DashboardTopNav: React.FC = () => {
         {/* CENTER (Desktop Large Only): Protagonist Integrated Search Bar */}
         <div className="hidden lg:flex flex-1 justify-center max-w-xl px-2 min-w-0">
           {(activeView !== 'schema' || searchableHeaders.length > 0) ? (
-            <div className="relative w-full h-10 flex items-center bg-slate-100/90 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 rounded-xl transition-all shadow-2xs min-w-0">
-              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 ml-3 shrink-0" />
+            <div className="relative flex h-12 w-full min-w-0 items-center rounded-2xl border border-slate-300 bg-white shadow-sm transition-all hover:border-slate-400 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-slate-500 dark:focus-within:bg-slate-900">
+              <Search className="ml-3.5 h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
 
               <input
                 key={`search-desk-${activeView}`}
@@ -207,7 +199,7 @@ export const DashboardTopNav: React.FC = () => {
                 value={typedSearch}
                 onChange={(e) => commitSearch(e.target.value)}
                 placeholder={activeView === 'analytics' ? "Buscar métricas..." : `Buscar en ${searchableHeaders.length} columnas...`}
-                className="w-full bg-transparent pl-2.5 pr-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                className="w-full bg-transparent py-2 pl-3 pr-2 text-base font-medium text-slate-800 outline-none placeholder:text-slate-500 dark:text-slate-100 dark:placeholder:text-slate-400"
               />
 
               {!typedSearch && (
@@ -329,24 +321,6 @@ export const DashboardTopNav: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold">Exportar Vista (.xlsx)</div>
                         <div className="text-[10px] text-slate-400 truncate tabular-nums">{filteredItems.length} registros filtrados</div>
-                      </div>
-                    </button>
-                  )}
-
-                  {canCount && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsToolsOpen(false);
-                        onOpenStockCount();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
-                    >
-                      <Barcode className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold">Conteo Físico / Cuadratura</div>
-                        <div className="text-[10px] text-slate-400 truncate">Terminal de inventario y auditoría</div>
                       </div>
                     </button>
                   )}
@@ -523,25 +497,14 @@ export const DashboardTopNav: React.FC = () => {
             </span>
           </button>
 
-          {/* View Config Drawer Button (Mobile & Tablet) */}
-          {activeView !== 'schema' && activeView !== 'analytics' && onOpenViewConfig && (
-            <button
-              onClick={onOpenViewConfig}
-              className="md:hidden h-10 w-10 bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 rounded-xl shadow-2xs hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0 active:scale-95"
-              title="Filtros & Ajustes de Vista"
-              aria-label="Filtros y Ajustes de Vista"
-            >
-              <Sliders className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            </button>
-          )}
         </div>
       </div>
 
       {/* ROW 2 (Mobile & Tablet < 1024px): Dedicated Full-Width Search Input Bar */}
       {(activeView !== 'schema' || searchableHeaders.length > 0) && (
         <div className="lg:hidden px-3 sm:px-6 pb-2.5 pt-0.5 border-t border-slate-100 dark:border-slate-800/80">
-          <div className="relative w-full h-10 flex items-center bg-slate-100/90 dark:bg-slate-800/80 focus-within:bg-white dark:focus-within:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 rounded-xl transition-all shadow-2xs">
-            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 ml-3 shrink-0" />
+          <div className="relative flex h-12 w-full items-center rounded-2xl border border-slate-300 bg-white shadow-sm transition-all focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 dark:border-slate-600 dark:bg-slate-900 dark:focus-within:bg-slate-900">
+            <Search className="ml-3.5 h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
 
             <input
               key={`search-mob-${activeView}`}
@@ -550,7 +513,7 @@ export const DashboardTopNav: React.FC = () => {
               value={typedSearch}
               onChange={(e) => commitSearch(e.target.value)}
               placeholder={activeView === 'analytics' ? "Buscar y filtrar métricas..." : `Buscar en ${searchableHeaders.length} columnas...`}
-              className="w-full bg-transparent pl-2.5 pr-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+              className="w-full bg-transparent py-2 pl-3 pr-2 text-base font-medium text-slate-800 outline-none placeholder:text-slate-500 dark:text-slate-100 dark:placeholder:text-slate-400"
             />
 
             {typedSearch && (

@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
 
 import { parseExcelBuffer, parseDelimitedText, parseSpreadsheetFile } from '../src/utils/universalImporter';
-import { importPharmacySnapshotToCampaign } from '../src/utils/campaignUtils';
 import { parseAnyDate } from '../src/utils/pureCalculations';
 
 let passed = 0;
@@ -68,27 +67,6 @@ async function main() {
   assert(nativeDate === '2025-06-30',
     `parseExcelBuffer: una fecha nativa se normaliza a ISO local (obtenido: "${nativeDate}")`);
 
-  // 3) Integración con el dominio: las filas leídas deben llegar a la campaña
-  const campaign: any = {
-    id: 'c1',
-    local: '',
-    snapshotTeoricoActual: {},
-    movimientos: {},
-    historialSnapshots: [],
-  };
-  const recordRows = erp.rows;
-  const recImport = importPharmacySnapshotToCampaign({ ...campaign }, recordRows, erp.headers, 'erp_snapshot.xlsx');
-  assert(recImport.totalImported === 3,
-    `importPharmacySnapshotToCampaign: importa las 3 filas leídas del .xlsx (obtenido: ${recImport.totalImported})`);
-
-  // 4) Regresión: los llamadores entregaban matrices 2D y se perdían TODAS las
-  // filas en silencio (totalImported = 0). El importador debe aceptar ambas formas.
-  const csv = 'Local,Código SKU,Descripción,Proveedor,Stock\nL-01,7804671180800,Paracetamol,Lab Andes,45\nL-01,2000210218569,Ibuprofeno,Lab Sur,12';
-  const csvParsed = parseDelimitedText(csv);
-  const matrixImport = importPharmacySnapshotToCampaign({ ...campaign }, csvParsed.rows as any, csvParsed.headers, 'erp.csv');
-  assert(matrixImport.totalImported === 2,
-    `importPharmacySnapshotToCampaign: acepta filas en matriz 2D sin perderlas (obtenido: ${matrixImport.totalImported})`);
-
   // 5) Contrato del escritor: el export usa aoa_to_sheet + writeFile. Se verifica
   // que el round-trip con nuestros tipos reales (fechas formateadas, números,
   // celdas vacías y encabezados con acentos) sobreviva a la escritura.
@@ -122,6 +100,7 @@ async function main() {
   assert(viaXlsx.rows.length === 3 && String(viaXlsx.rows[2]['Código SKU']).replace(/\.0$/, '') === '1234567890123',
     'parseSpreadsheetFile: enruta un .xlsx por el lector binario y conserva el SKU');
 
+  const csv = 'Local,Código SKU,Descripción,Proveedor,Stock\nL-01,7804671180800,Paracetamol,Lab Andes,45\nL-01,2000210218569,Ibuprofeno,Lab Sur,12';
   const csvFile = new File([csv], 'snapshot.csv', { type: 'text/csv' });
   const viaCsv = await parseSpreadsheetFile(csvFile);
   assert(viaCsv.rows.length === 2 && viaCsv.rows[0]['Código SKU'] === '7804671180800',
@@ -129,9 +108,6 @@ async function main() {
   assert(viaCsv.sourceType === 'csv', 'parseSpreadsheetFile: marca el origen csv');
 
   // 8) Regresión de integración: el archivo de la vista móvil debe importarse.
-  const mobileImport = importPharmacySnapshotToCampaign({ ...campaign }, viaXlsx.rows, viaXlsx.headers, 'snapshot.xlsx');
-  assert(mobileImport.totalImported === 3,
-    `import del flujo móvil: importa las 3 filas del .xlsx subido (obtenido: ${mobileImport.totalImported})`);
 
   // 9) Nuevo formato Balance ERP de Farmacia (archivo adjunto del usuario)
   const balanceCsvPath = join(HERE, '..', 'public', 'assets', 'aistudio', 'balance-productos-1796593581294_58a7fcfa.csv');
@@ -140,17 +116,6 @@ async function main() {
   assert(parsedBalance.rows.length === 1929, `balance ERP: parseDelimitedText lee las 1.929 filas (obtenido: ${parsedBalance.rows.length})`);
   assert(parsedBalance.headers[1] === 'Código SKU' && parsedBalance.headers[4] === 'Stock', 'balance ERP: cabeceras detectadas con precisión');
 
-  const balanceCampaign = importPharmacySnapshotToCampaign({ ...campaign, local: '' }, parsedBalance.rows as any, parsedBalance.headers, 'balance-productos.csv');
-  assert(balanceCampaign.totalImported === 1929, `balance ERP: importa los 1.929 SKUs al snapshot (obtenido: ${balanceCampaign.totalImported})`);
-  assert(balanceCampaign.updatedCampaign.local === 'LOCAL 121', `balance ERP: detecta local de la columna A automáticamente ("${balanceCampaign.updatedCampaign.local}")`);
-
-  const item1 = balanceCampaign.updatedCampaign.snapshotTeoricoActual['2000221100013'];
-  assert(item1?.descripcion === 'GLOB.COMPUESTO 01' && item1?.stockTeorico === 3 && item1?.proveedor === 'KNOP LABORATORIOS S.A',
-    'balance ERP: SKU 2000221100013 mapea descripción, proveedor limpio y stock 3');
-
-  const negativeItem = balanceCampaign.updatedCampaign.snapshotTeoricoActual['7804635390382'];
-  assert(negativeItem?.stockTeorico === -1,
-    `balance ERP: preserva stock negativo correctamente (obtenido: ${negativeItem?.stockTeorico})`);
 
   // 10) Fallback posicional estricto: archivo Excel con cabeceras no estándar pero columnas B (1), C (2), D (3), E (4)
   const positionalData = [
@@ -163,12 +128,9 @@ async function main() {
   XLSX.utils.book_append_sheet(posWb, posWs, 'Balance');
   const posBuffer = XLSX.write(posWb, { type: 'buffer', bookType: 'xlsx' });
   const posParsed = await parseExcelBuffer(posBuffer);
+  assert(posParsed.headers[1] === 'ColB_SKU' && posParsed.rows.length === 2,
+    'fallback posicional: parsea el Excel de cabeceras arbitrarias');
 
-  const posCampaign = importPharmacySnapshotToCampaign({ ...campaign }, posParsed.rows, posParsed.headers, 'pos_test.xlsx');
-  assert(posCampaign.totalImported === 2, `fallback posicional: importa 2 filas con cabeceras arbitrarias`);
-  const posItem = posCampaign.updatedCampaign.snapshotTeoricoActual['7801234567890'];
-  assert(posItem?.descripcion === 'ACIDO FOLICO 5MG' && posItem?.proveedor === 'LABORATORIO CHILE' && posItem?.stockTeorico === 50,
-    'fallback posicional: mapea Col B (SKU), Col C (Desc), Col D (Prov), Col E (Stock)');
 
   // 11) Detección inteligente de cabecera saltando banners de título en Excel
   const bannerData = [
@@ -185,9 +147,6 @@ async function main() {
 
   assert(bannerParsed.headers[1] === 'Código SKU' && bannerParsed.rows.length === 1,
     `detección inteligente: salta banner de título en fila 0 y 1, encontrando cabecera real en fila 2`);
-  const bannerCampaign = importPharmacySnapshotToCampaign({ ...campaign }, bannerParsed.rows, bannerParsed.headers, 'banner_test.xlsx');
-  assert(bannerCampaign.updatedCampaign.snapshotTeoricoActual['7801112223334']?.stockTeorico === 20,
-    'detección inteligente: importa producto bajo cabecera saltada correctamente');
 
   console.log(`\n========================================`);
   console.log(`RESULTADOS DE HOJA DE CÁLCULO: ${passed} PASADAS, ${failed} FALLADAS`);

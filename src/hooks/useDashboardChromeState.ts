@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
-import { STORAGE_KEYS, readStorage, writeStorage, readRawStorage, writeRawStorage, tableDensitySchema, detailDrawerPositionSchema, DetailDrawerPosition } from '../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeStorage, readRawStorage, writeRawStorage, tableDensitySchema, tableDensityByViewSchema, detailDrawerPositionSchema, filterBarConfigSchema, DetailDrawerPosition, TableDensity } from '../utils/appStorage';
+import type { FilterBarConfig } from '../types';
 
 /**
- * Estado de "chrome" del dashboard: sidebar, visibilidad de filtros, modo Zen,
- * densidad de tabla, ubicación del panel de detalle y vista resumida. Son flags de presentación puros, sin
+ * Estado de "chrome" del dashboard: sidebar, visibilidad de filtros,
+ * preferencias de la barra de filtros, densidad de tabla, ubicación del panel de detalle y vista resumida. Son flags de presentación puros, sin
  * relación con los datos, por lo que se agrupan y persisten de forma aislada.
  */
 export const useDashboardChromeState = ({
   headers,
   setVisibleColumns,
   showAllColumns,
-  showToast
+  showToast,
+  activeView
 }: {
   headers: string[];
   setVisibleColumns: (cols: string[]) => void;
   showAllColumns: () => void;
   showToast: (msg: string, type: 'info' | 'success' | 'error', title?: string) => void;
+  activeView: string;
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(true);
   // Opción 3: Modo Minimalista Integrado en Cabecera (paneles flotantes colapsados por defecto)
@@ -28,28 +31,50 @@ export const useDashboardChromeState = ({
     writeStorage(STORAGE_KEYS.FILTERS_VISIBLE, areFiltersVisible);
   }, [areFiltersVisible]);
 
-  const [isShiftMissionsOpen, setIsShiftMissionsOpen] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.SHIFT_MISSIONS_EXPANDED, z.boolean(), false)
+  // Preferencias de la barra de filtros: locales e instantáneas (sin nube).
+  const [filterBarConfig, setFilterBarConfigState] = useState<FilterBarConfig>(() =>
+    readStorage<FilterBarConfig>(STORAGE_KEYS.FILTER_BAR_CONFIG, filterBarConfigSchema, {})
   );
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.SHIFT_MISSIONS_EXPANDED, isShiftMissionsOpen);
-  }, [isShiftMissionsOpen]);
+    writeStorage(STORAGE_KEYS.FILTER_BAR_CONFIG, filterBarConfig);
+  }, [filterBarConfig]);
+
+  const setFilterBarConfig = useCallback((partial: Partial<FilterBarConfig>) => {
+    setFilterBarConfigState((prev) => ({ ...prev, ...partial }));
+  }, []);
 
   const [isSchemaLoading, setIsSchemaLoading] = useState(false);
   const [isSummaryView, setIsSummaryView] = useState<boolean>(false);
 
-  const [tableDensity, setTableDensity] = useState<'comfortable' | 'compact' | 'ultra'>(() =>
-    readRawStorage<'comfortable' | 'compact' | 'ultra'>(
+  // Densidad por módulo: cada vista recuerda la suya; las vistas sin
+  // elección propia heredan el valor global legado (antes único).
+  const [legacyDensity] = useState<TableDensity>(() =>
+    readRawStorage<TableDensity>(
       STORAGE_KEYS.TABLE_DENSITY,
       tableDensitySchema,
       'compact'
     )
   );
 
+  const [densityByView, setDensityByView] = useState<Record<string, TableDensity>>(() =>
+    readStorage<Record<string, TableDensity>>(
+      STORAGE_KEYS.TABLE_DENSITY_BY_VIEW,
+      tableDensityByViewSchema,
+      {}
+    )
+  );
+
   useEffect(() => {
-    writeRawStorage(STORAGE_KEYS.TABLE_DENSITY, tableDensity);
-  }, [tableDensity]);
+    writeStorage(STORAGE_KEYS.TABLE_DENSITY_BY_VIEW, densityByView);
+  }, [densityByView]);
+
+  const tableDensity: TableDensity = densityByView[activeView] ?? legacyDensity;
+
+  const setTableDensity = useCallback((density: TableDensity) => {
+    setDensityByView((prev) => ({ ...prev, [activeView]: density }));
+    writeRawStorage(STORAGE_KEYS.TABLE_DENSITY, density);
+  }, [activeView]);
 
   const [detailDrawerPosition, setDetailDrawerPosition] = useState<DetailDrawerPosition>(() =>
     readRawStorage<DetailDrawerPosition>(
@@ -62,25 +87,6 @@ export const useDashboardChromeState = ({
   useEffect(() => {
     writeRawStorage(STORAGE_KEYS.DETAIL_DRAWER_POSITION, detailDrawerPosition);
   }, [detailDrawerPosition]);
-
-  const [isZenMode, setIsZenMode] = useState<boolean>(() =>
-    readStorage<boolean>(STORAGE_KEYS.ZEN_MODE, z.boolean(), false)
-  );
-
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.ZEN_MODE, isZenMode);
-  }, [isZenMode]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isZenMode) {
-        setIsZenMode(false);
-        showToast('Modo Zen desactivado', 'info', 'Enfoque');
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isZenMode, showToast]);
 
   const handleToggleSummaryView = useCallback(() => {
     if (!isSummaryView) {
@@ -105,18 +111,16 @@ export const useDashboardChromeState = ({
     setIsSidebarCollapsed,
     areFiltersVisible,
     setAreFiltersVisible,
-    isShiftMissionsOpen,
-    setIsShiftMissionsOpen,
     isSchemaLoading,
     setIsSchemaLoading,
     isSummaryView,
     setIsSummaryView,
+    filterBarConfig,
+    setFilterBarConfig,
     tableDensity,
     setTableDensity,
     detailDrawerPosition,
     setDetailDrawerPosition,
-    isZenMode,
-    setIsZenMode,
     handleToggleSummaryView
   };
 };

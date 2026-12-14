@@ -12,7 +12,6 @@ const ScriptCodeModal = lazy(() => import('../modals/ScriptCodeModal').then(m =>
 const ItemFormModal = lazy(() => import('../modals/ItemFormModal').then(m => ({ default: m.ItemFormModal })));
 const GlobalConfigModal = lazy(() => import('../modals/GlobalConfigModal').then(m => ({ default: m.GlobalConfigModal })));
 const BarcodeScannerModal = lazy(() => import('../modals/BarcodeScannerModal').then(m => ({ default: m.BarcodeScannerModal })));
-const MobilePistoleoTerminalModal = lazy(() => import('../modals/MobilePistoleoTerminalModal').then(m => ({ default: m.MobilePistoleoTerminalModal })));
 const BulkEditModal = lazy(() => import('../modals/BulkEditModal').then(m => ({ default: m.BulkEditModal })));
 const GmailDraftModal = lazy(() => import('../modals/GmailDraftModal').then(m => ({ default: m.GmailDraftModal })));
 const WhatsAppModal = lazy(() => import('../modals/WhatsAppModal').then(m => ({ default: m.WhatsAppModal })));
@@ -33,7 +32,6 @@ export const DashboardModalsManager: React.FC = () => {
   const context = useDashboard();
   const {
     handleOpenModal,
-    handleDelete,
     items = [],
     allMainItems = [],
     policies = [],
@@ -60,7 +58,6 @@ export const DashboardModalsManager: React.FC = () => {
     metadata = null,
     fetchData = async () => {},
     setSearchTerm = () => {},
-    handleSavePistoleoItem = async () => {},
     selectedRowIds = [],
     handleApplyBulkEdit = async () => {},
     filteredItems = [],
@@ -120,7 +117,7 @@ export const DashboardModalsManager: React.FC = () => {
   const modalsActions = useModalsActions();
   const {
     isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
+    isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
     isSyncAuditOpen, isAutomationModalOpen,
@@ -129,7 +126,7 @@ export const DashboardModalsManager: React.FC = () => {
   const { isSliceManagerOpen, isSliceModalOpen, editingSliceModalItem } = modalsState;
   const {
     setIsPmReportOpen, setIsScriptModalOpen, setIsConfigOpen, setIsScannerOpen,
-    setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
+    setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
     setIsBulkImportOpen, setIsSyncAuditOpen,
@@ -220,27 +217,6 @@ export const DashboardModalsManager: React.FC = () => {
             isOpen={isScannerOpen}
             onClose={() => setIsScannerOpen(false)}
             onScanSuccess={(code) => setSearchTerm(code)}
-          />
-        </Suspense>
-      )}
-
-      {/* MOBILE PISTOLEO TERMINAL MODAL */}
-      {isMobilePistoleoOpen && (
-        <Suspense fallback={<LazyFallback />}>
-          <MobilePistoleoTerminalModal
-            isOpen={isMobilePistoleoOpen}
-            onClose={() => setIsMobilePistoleoOpen(false)}
-            items={items}
-            headers={headers}
-            masterProducts={products}
-            policies={policies}
-            activeSheetTitle={activeSheet?.title || activeView}
-            onSaveItem={handleSavePistoleoItem}
-            onDeleteItem={handleDelete}
-            onOpenFullModal={(prod, prefillSku) => {
-              handleOpenModal?.(prod, prefillSku);
-            }}
-            showToast={showToast}
           />
         </Suspense>
       )}
@@ -396,6 +372,9 @@ export const DashboardModalsManager: React.FC = () => {
             onResetDefaultSlices={handleResetDefaultSlices}
             onToggleSliceVisibility={handleToggleSliceVisibility}
             onSetBulkVisibility={handleSetBulkVisibility}
+            filterBarConfig={context.filterBarConfig ?? {}}
+            headers={context.allTableHeaders ?? headers}
+            onSaveFilterBarConfig={(partial) => context.setFilterBarConfig?.(partial)}
           />
         </Suspense>
       )}
@@ -448,7 +427,7 @@ export const DashboardModalsManager: React.FC = () => {
             forkMutationAsAppend={forkMutationAsAppend}
             clearQueue={clearQueue ?? (async () => {})}
             clearAuditLog={clearAuditLog ?? (async () => {})}
-            showToast={showToast ?? ((msg: string, type?: 'success' | 'error' | 'warning' | 'info', title?: string) => {})}
+            showToast={showToast ?? ((_msg: string, _type?: 'success' | 'error' | 'warning' | 'info', _title?: string) => {})}
           />
         </Suspense>
       )}

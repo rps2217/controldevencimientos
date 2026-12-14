@@ -2,16 +2,9 @@
  * Pruebas unitarias de Stock en Movimiento, desbloqueo BLIND al cerrar y seguridad de respaldo Apps Script.
  */
 
-import { reconcileStockCountSession } from '../src/utils/stockCountUtils';
-import {
-  createNewCampaign,
-  importPharmacySnapshotToCampaign,
-  computeCampaignConsolidationMatrix,
-  validateShiftMovementsInCampaign
-} from '../src/utils/campaignUtils';
 import { APPS_SCRIPT_TEMPLATE } from '../src/lib/appsScriptTemplate';
 import { saveAuditRowsToDedicatedSheet } from '../src/lib/sheetsAuditLog';
-import { StockCountSession, InventoryItem, CampaignSnapshotItem } from '../src/types';
+
 
 let passed = 0;
 let failed = 0;
@@ -30,109 +23,6 @@ async function runTests() {
   console.log('\n========================================');
   console.log('PRUEBAS: Stock en Movimiento & Blind & Audit');
   console.log('========================================');
-
-  // 1. BLIND IN_PROGRESS vs COMPLETED + campaignSnapshot fallback
-  const HEADERS = ['SKU_VC', 'PRODUCTO_VC', 'CANTIDAD'];
-  const sheetItems: InventoryItem[] = [{ _rowIndex: 2, SKU_VC: '780100', PRODUCTO_VC: 'Paracetamol', CANTIDAD: '40' }];
-  const snapshot: Record<string, CampaignSnapshotItem> = {
-    '780100': {
-      sku: '780100',
-      descripcion: 'Paracetamol 500mg',
-      proveedor: 'Lab Chile',
-      stockTeorico: 25,
-      fechaCarga: '2026-12-06T10:00:00.000Z'
-    }
-  };
-
-  const blindInProgress: StockCountSession = {
-    id: 's-blind-1',
-    nombre: 'Mueble A',
-    modo: 'BLIND',
-    requiereVencimiento: false,
-    hojaOrigen: 'main',
-    estado: 'IN_PROGRESS',
-    fechaInicio: '2026-12-06T10:00:00.000Z',
-    conteos: [{ id: 'c1', sku: '780100', descripcion: 'Paracetamol', cantidad: 25, timestamp: '2026-12-06T10:05:00.000Z' }]
-  };
-
-  const resBlindOpen = reconcileStockCountSession(blindInProgress, sheetItems, HEADERS, [], snapshot);
-  assert(resBlindOpen[0]?.teorico === 0, 'BLIND IN_PROGRESS oculta teórico ERP incluso si existe snapshot');
-  assert(resBlindOpen[0]?.contado === 25, 'BLIND IN_PROGRESS conserva el conteo físico');
-
-  const blindCompleted: StockCountSession = {
-    ...blindInProgress,
-    id: 's-blind-2',
-    estado: 'COMPLETED',
-    fechaCierre: '2026-12-06T10:30:00.000Z'
-  };
-
-  const resBlindClosedSnap = reconcileStockCountSession({ ...blindCompleted }, sheetItems, HEADERS, [], snapshot);
-  assert(resBlindClosedSnap[0]?.teorico === 25, 'BLIND COMPLETED desbloquea teórico desde campaignSnapshot');
-  assert(resBlindClosedSnap[0]?.diferencia === 0 && resBlindClosedSnap[0]?.estado === 'CUADRADO', 'BLIND COMPLETED cuadra contra campaignSnapshot');
-
-  const resBlindClosedSheet = reconcileStockCountSession({ ...blindCompleted }, sheetItems, HEADERS, []);
-  assert(resBlindClosedSheet[0]?.teorico === 40, 'BLIND COMPLETED recurre a sheetItems cuando no hay campaignSnapshot');
-
-  // 2. Stock en Movimiento: Foto Inicial + Foto Cierre + validateShiftMovementsInCampaign
-  let camp = createNewCampaign('Campaña Turno Abierto', 'Local 101');
-
-  const snapInitRes = importPharmacySnapshotToCampaign(
-    camp,
-    [
-      { SKU: 'SKU-VENTA', Descripción: 'Producto Con Venta', Proveedor: 'Lab A', Stock: 10 },
-      { SKU: 'SKU-FIJO', Descripción: 'Producto Estable', Proveedor: 'Lab A', Stock: 20 },
-      { SKU: 'SKU-PERDIDA', Descripción: 'Producto Con Merma', Proveedor: 'Lab B', Stock: 15 }
-    ],
-    ['SKU', 'Descripción', 'Proveedor', 'Stock'],
-    'ERP_Inicial.xlsx',
-    'INICIAL'
-  );
-  camp = snapInitRes.updatedCampaign;
-  assert(camp.snapshotInicialBase?.['SKU-VENTA']?.stockTeorico === 10, 'Foto INICIAL guarda snapshotInicialBase');
-  assert(camp.historialSnapshots[0]?.rolCarga === 'INICIAL', 'Historial registra rol INICIAL');
-
-  // Operario pistolea SKU-VENTA = 8 (antes de venderse 3 unidades: inicial 10, cierre 7 => 8 cae en [7, 10])
-  // Operario pistolea SKU-PERDIDA = 9 (inicial 15, cierre 15 => diferencia real -6, NO explicada)
-  const sessMotion: StockCountSession = {
-    id: 's-motion',
-    nombre: 'Góndola 1',
-    modo: 'BLIND',
-    requiereVencimiento: false,
-    hojaOrigen: 'main',
-    estado: 'COMPLETED',
-    fechaInicio: '2026-12-06T11:00:00.000Z',
-    conteos: [
-      { id: 'm1', sku: 'SKU-VENTA', descripcion: 'Producto Con Venta', cantidad: 8, timestamp: '2026-12-06T11:10:00.000Z' },
-      { id: 'm2', sku: 'SKU-FIJO', descripcion: 'Producto Estable', cantidad: 20, timestamp: '2026-12-06T11:12:00.000Z' },
-      { id: 'm3', sku: 'SKU-PERDIDA', descripcion: 'Producto Con Merma', cantidad: 9, timestamp: '2026-12-06T11:15:00.000Z' }
-    ]
-  };
-
-  const snapCloseRes = importPharmacySnapshotToCampaign(
-    camp,
-    [
-      { SKU: 'SKU-VENTA', Descripción: 'Producto Con Venta', Proveedor: 'Lab A', Stock: 7 },
-      { SKU: 'SKU-FIJO', Descripción: 'Producto Estable', Proveedor: 'Lab A', Stock: 20 },
-      { SKU: 'SKU-PERDIDA', Descripción: 'Producto Con Merma', Proveedor: 'Lab B', Stock: 15 }
-    ],
-    ['SKU', 'Descripción', 'Proveedor', 'Stock'],
-    'ERP_Cierre.xlsx',
-    'CIERRE'
-  );
-  camp = snapCloseRes.updatedCampaign;
-  assert(camp.movimientosErpDetectados?.['SKU-VENTA'] === 3, 'Foto CIERRE calcula movimiento neto ERP (10 - 7 = 3)');
-
-  const matrixBefore = computeCampaignConsolidationMatrix(camp, [sessMotion]);
-  const ventaRow = matrixBefore.discrepancias.find(r => r.sku === 'SKU-VENTA');
-  const perdidaRow = matrixBefore.discrepancias.find(r => r.sku === 'SKU-PERDIDA');
-  assert(ventaRow?.explicadoPorMovimiento === true, 'Discrepancia dentro de [Cierre=7, Inicial=10] se marca explicadoPorMovimiento=true');
-  assert(perdidaRow?.explicadoPorMovimiento === false, 'Discrepancia fuera de rango de movimiento no se marca como explicada');
-
-  const validated = validateShiftMovementsInCampaign(camp, matrixBefore.discrepancias);
-  assert(validated.validatedCount === 1, 'validateShiftMovementsInCampaign valida exactamente 1 SKU explicado por movimiento');
-  const matrixAfter = computeCampaignConsolidationMatrix(validated.updatedCampaign, [sessMotion]);
-  assert(matrixAfter.discrepancias.some(r => r.sku === 'SKU-PERDIDA'), 'La merma real permanece en discrepancias');
-  assert(matrixAfter.cuadrados.some(r => r.sku === 'SKU-VENTA' && r.esCerrado), 'SKU explicado por movimiento pasa a Cuadrados / Validados');
 
   // 3. Seguridad Apps Script: setValues ANTES de clearContent en setSheetData
   const setSheetDataIdx = APPS_SCRIPT_TEMPLATE.indexOf("action === 'setSheetData'");

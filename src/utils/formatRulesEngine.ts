@@ -1,22 +1,7 @@
 import React from 'react';
-import { 
-  Flame, 
-  AlertTriangle, 
-  Truck, 
-  Ban, 
-  Clock, 
-  CheckCircle, 
-  ShieldAlert, 
-  Tag, 
-  Sparkles,
-  Info,
-  Package,
-  Layers,
-  ArrowRight,
-  TrendingDown
-} from 'lucide-react';
-import { InventoryItem, FormatRule, FormatRuleCondition, FormatRuleOperator, SheetConfig } from '../types';
-import { findColumnBySemantic } from './columnAliases';
+import { Flame, AlertTriangle, Truck, Ban, Clock, CheckCircle, ShieldAlert, Tag, Sparkles, TrendingDown } from 'lucide-react';
+import { InventoryItem, FormatRule, FormatRuleCondition, FormatRuleOperator } from '../types';
+import { findColumnBySemantic, KnownFieldSemantic } from './columnAliases';
 import { getItemStatus, parseAnyDate } from './dateCalculations';
 import { STORAGE_KEYS, readStorage, writeStorage } from './appStorage';
 import { z } from 'zod';
@@ -132,7 +117,7 @@ export function getStoredFormatRules(sheetConfigRules?: FormatRule[]): FormatRul
   if (sheetConfigRules && Array.isArray(sheetConfigRules) && sheetConfigRules.length > 0) {
     loadedRules = sheetConfigRules;
   } else {
-    const fromStorage = readStorage<FormatRule[]>(STORAGE_KEYS.FORMAT_RULES, formatRulesSchema, null as any);
+    const fromStorage = readStorage<FormatRule[] | null>(STORAGE_KEYS.FORMAT_RULES, formatRulesSchema, null);
     if (fromStorage && Array.isArray(fromStorage) && fromStorage.length > 0) {
       loadedRules = fromStorage;
     }
@@ -188,7 +173,7 @@ export function matchFormatRuleCondition(
   if (!condition || !condition.column) return false;
 
   const targetCol = condition.column.trim().toUpperCase();
-  let resolvedVal: any = undefined;
+  let resolvedVal: unknown = undefined;
 
   // 1. Detección semántica de columnas calculadas o dinámicas
   if (targetCol === 'DIAS_PARA_VENCER' || targetCol === 'DIAS_VENCIMIENTO') {
@@ -218,7 +203,7 @@ export function matchFormatRuleCondition(
           resolvedVal = item[itemKey];
         } else {
           // Buscar por coincidencia semántica
-          const semanticHeader = findColumnBySemantic(headers, condition.column as any, customAliases);
+          const semanticHeader = findColumnBySemantic(headers, condition.column as KnownFieldSemantic, customAliases);
           if (semanticHeader && item[semanticHeader] !== undefined) {
             resolvedVal = item[semanticHeader];
           }
@@ -354,7 +339,7 @@ export function getColumnFormatStyle(
 
   // 3. Coincidencia semántica directa
   for (const [colKey, style] of Object.entries(colStyles)) {
-    const semanticCol = findColumnBySemantic(headers, colKey as any, customAliases);
+    const semanticCol = findColumnBySemantic(headers, colKey as KnownFieldSemantic, customAliases);
     if (semanticCol && semanticCol.trim().toLowerCase() === cleanHeader) {
       return style;
     }

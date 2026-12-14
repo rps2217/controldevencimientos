@@ -1,9 +1,12 @@
-import React, { lazy, Suspense, useCallback } from 'react';
-import { AlertCircle, Package } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useMemo } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, CalendarDays, Columns3, Database, FileSpreadsheet, FileText, Layers, Package, PieChart, Printer, Settings2 } from 'lucide-react';
+import { isModuleEnabled } from '../../utils/modulesRegistry';
 import { DashboardTableContainer } from './DashboardTableContainer';
 import { ItemDetailDrawer } from '../drawers/ItemDetailDrawer';
 import { LazyFallback } from '../common/LazyFallback';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { useConfirm } from '../common/ConfirmDialog';
 import { isActionEnabledForTable } from '../../utils/bulkActionsRegistry';
@@ -11,14 +14,14 @@ import { getStoredFormatRules } from '../../utils/formatRulesEngine';
 import { findColumnBySemantic } from '../../utils/columnAliases';
 import { getItemStatus } from '../../utils/dateCalculations';
 import { InventoryItem } from '../../types';
+import type { ConfigStorageMode } from '../../hooks/useCloudConfigSync';
 
 const SchemaEditorView = lazy(() => import('../views/SchemaEditorView').then(m => ({ default: m.SchemaEditorView })));
 const OperationalCalendarView = lazy(() => import('../views/OperationalCalendarView').then(m => ({ default: m.OperationalCalendarView })));
 const AnalyticsDashboard = lazy(() => import('../views/AnalyticsDashboard').then(m => ({ default: m.AnalyticsDashboard })));
-const StockCountTerminal = lazy(() => import('../views/StockCountTerminal').then(m => ({ default: m.StockCountTerminal })));
 
 export interface DashboardViewRouterProps {
-  configStorageMode: any;
+  configStorageMode: ConfigStorageMode;
   hasCloudConfigSheet: boolean;
   cloudConfigSheetName: string;
   syncSuccessMessage: string | null;
@@ -40,42 +43,43 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
   handlePushPropertiesConfig,
   handlePushCloudConfig
 }) => {
-  const dashboard = useDashboard();
+  const data = useDashboardData();
+  const ui = useDashboardUI();
   const modalsActions = useModalsActions();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const activeView = dashboard.activeView;
-  const error = dashboard.error;
-  const filteredItems = dashboard.filteredItems ?? [];
-  const items = dashboard.items ?? [];
-  const headers = dashboard.headers ?? [];
-  const setHeaders = (dashboard as any).setHeaders ?? (() => {});
-  const activeSheet = dashboard.activeSheet;
-  const setActiveSheet = (dashboard as any).setActiveSheet ?? (() => {});
-  const loading = dashboard.loading;
-  const metadata = dashboard.metadata;
-  const sheetConfig = dashboard.sheetConfig;
-  const saveConfig = dashboard.saveConfig;
-  const setSelectedProduct = dashboard.setSelectedProduct;
-  const selectedProduct = dashboard.selectedProduct;
-  const handleOpenModal = dashboard.handleOpenModal;
-  const handleOpenCopyModal = dashboard.handleOpenCopyModal;
-  const handleDelete = dashboard.handleDelete;
-  const handlePrintTicket = dashboard.handlePrintTicket;
-  const allMainItems = dashboard.allMainItems ?? [];
-  const detailDrawerPosition = dashboard.detailDrawerPosition || 'right';
-  const setDetailDrawerPosition = dashboard.setDetailDrawerPosition;
-  const policies = dashboard.policies ?? [];
-  const products = dashboard.products ?? [];
-  const bulkActionCtx = dashboard.bulkActionCtx;
+  const activeView = ui.activeView;
+  const error = ui.error;
+  const filteredItems = data.filteredItems ?? [];
+  const items = useMemo(() => data.items ?? [], [data.items]);
+  const headers = useMemo(() => data.headers ?? [], [data.headers]);
+  const setHeaders = data.setHeaders;
+  const activeSheet = data.activeSheet;
+  const setActiveSheet = data.setActiveSheet;
+  const loading = ui.loading;
+  const metadata = data.metadata;
+  const sheetConfig = data.sheetConfig;
+  const saveConfig = data.saveConfig;
+  const setSelectedProduct = ui.setSelectedProduct;
+  const selectedProduct = ui.selectedProduct;
+  const handleOpenModal = data.handleOpenModal;
+  const handleOpenCopyModal = data.handleOpenCopyModal;
+  const handleDelete = data.handleDelete;
+  const handlePrintTicket = data.handlePrintTicket;
+  const allMainItems = useMemo(() => data.allMainItems ?? [], [data.allMainItems]);
+  const detailDrawerPosition = ui.detailDrawerPosition || 'right';
+  const setDetailDrawerPosition = ui.setDetailDrawerPosition;
+  const policies = data.policies ?? [];
+  const products = data.products ?? [];
+  const bulkActionCtx = data.bulkActionCtx;
 
   const setIsScriptModalOpen = modalsActions.setIsScriptModalOpen;
   const setIsConfigOpen = modalsActions.setIsConfigOpen;
   const confirm = useConfirm();
-  const handleInlineSave = dashboard.handleInlineSave;
-  const setSheetConfig = dashboard.setSheetConfig;
-  const showToast = dashboard.showToast;
-  const setActiveView = dashboard.setActiveView;
-  const handleSyncRowsToVencimientos = dashboard.handleSyncRowsToVencimientos;
+  const handleInlineSave = data.handleInlineSave;
+  const setSheetConfig = data.setSheetConfig;
+  const showToast = ui.showToast;
 
   const handleSyncTasksCloud = useCallback(
     (
@@ -168,8 +172,94 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
     ? () => setSelectedProduct?.(filteredItems[currentNavIndex + 1])
     : undefined;
 
+  if (location.pathname === '/ajustes') {
+    const moduleLinks = [
+      { view: 'events', label: 'Incidencias', icon: FileSpreadsheet },
+      { view: 'products', label: 'Catálogo', icon: Database },
+      { view: 'policies', label: 'Políticas', icon: FileText },
+      { view: 'calendar', label: 'Agenda', icon: CalendarDays },
+      { view: 'analytics', label: 'Analítica', icon: PieChart },
+    ].filter((mod) => isModuleEnabled(mod.view, sheetConfig?.enabledModules ?? {}));
+
+    const settingsCards = [
+      {
+        icon: Settings2,
+        title: 'Configuración general',
+        description: 'Conexión, hojas, módulos y preferencias.',
+        onClick: () => modalsActions.setIsConfigOpen(true),
+      },
+      {
+        icon: Columns3,
+        title: 'Columnas y vista',
+        description: 'Elige qué columnas aparecen en la tabla. SKU y Descripción siempre visibles.',
+        onClick: () => modalsActions.setIsColumnManagerOpen(true),
+      },
+      {
+        icon: Printer,
+        title: 'Tickets de impresión',
+        description: 'Ancho de papel, rollos y formato térmico.',
+        onClick: () => modalsActions.setIsTicketConfigOpen(true),
+      },
+      {
+        icon: Layers,
+        title: 'Vistas y filtros',
+        description: 'Personaliza slices, horizonte de meses y chips rápidos.',
+        onClick: () => modalsActions.setIsSliceManagerOpen(true),
+      },
+    ];
+    return (
+      <div className="flex-1 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-950 md:p-8">
+        <div className="mx-auto max-w-3xl">
+          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">
+            <ArrowLeft size={14} /> Volver a Vencimientos
+          </Link>
+          <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">Ajustes</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Configura solo lo necesario para trabajar con tus vencimientos.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            {settingsCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.title}
+                  type="button"
+                  onClick={card.onClick}
+                  className="group rounded-2xl border border-slate-300/70 bg-white p-5 text-left shadow-md transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:shadow-sm dark:hover:border-blue-500"
+                >
+                  <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-400">
+                    <Icon size={20} />
+                  </span>
+                  <strong className="block text-sm text-slate-900 dark:text-white">{card.title}</strong>
+                  <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{card.description}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <h2 className="mt-8 text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Módulos</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Acceso directo a las demás vistas de tu planilla.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {moduleLinks.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <button
+                  key={mod.view}
+                  type="button"
+                  onClick={() => { ui.setActiveView?.(mod.view); navigate('/'); }}
+                  className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-400 hover:text-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500"
+                >
+                  <Icon size={18} className="text-blue-600 dark:text-blue-400" />
+                  <span>{mod.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${activeView === 'conteo' ? 'p-0 overflow-hidden' : `p-2 md:p-6 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
+    <div className={`flex-1 min-h-0 flex flex-col ${activeView === 'conteo' ? 'p-0 overflow-hidden' : `p-3 md:p-4 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
       {error && activeView !== 'conteo' && (
         <div className="mb-6 rounded-xl bg-red-50 p-4 border border-red-100">
           <div className="flex items-center">
@@ -179,19 +269,7 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         </div>
       )}
 
-      {activeView === 'conteo' ? (
-        <Suspense fallback={<LazyFallback message="Cargando módulo de conteo..." />}>
-          <StockCountTerminal
-            sheetItems={items}
-            headers={headers}
-            masterProducts={products}
-            activeSheetTitle={activeSheet?.title || 'VENCIMIENTOS'}
-            onSyncRowsToVencimientos={handleSyncRowsToVencimientos ?? (async () => {})}
-            showToast={showToast ?? (() => {})}
-            onClose={() => setActiveView?.('main')}
-          />
-        </Suspense>
-      ) : activeView === 'schema' ? (
+      {activeView === 'schema' ? (
         <Suspense fallback={<LazyFallback message="Cargando editor de esquema..." />}>
           <SchemaEditorView
             configStorageMode={configStorageMode}
@@ -232,15 +310,15 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
             onSyncCloud={handleSyncTasksCloud}
           />
         </Suspense>
-      ) : !activeSheet && !loading ? (
-        <div className="h-full w-full flex items-center justify-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-3xl bg-slate-50 dark:bg-slate-900/60">
-          <div className="text-center max-w-sm">
-            <div className="w-16 h-16 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl shadow-sm flex items-center justify-center mx-auto mb-4">
-              <Package className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+      ) : !activeSheet && !loading && items.length === 0 && filteredItems.length === 0 ? (
+        <div className="flex h-full w-full items-start justify-center pt-10 md:pt-16">
+          <div className="w-full max-w-md rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
+              <Package className="h-6 w-6 text-slate-400 dark:text-slate-500" />
             </div>
-            <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">Módulo sin asignar</h3>
-            <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm">Aún no has seleccionado qué pestaña de tu Google Sheet cumplirá esta función.</p>
-            <button onClick={() => setIsConfigOpen(true)} className="mt-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm px-6 py-2.5 rounded-xl shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-all">
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Aún no hay una hoja asignada</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">Elige la pestaña de tu Google Sheet que contiene los vencimientos para empezar a trabajar.</p>
+            <button onClick={() => setIsConfigOpen(true)} className="mt-5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700">
               Abrir Configuración
             </button>
           </div>

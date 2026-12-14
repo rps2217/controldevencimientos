@@ -1,18 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { 
-  X, 
-  ExternalLink, 
-  Building2, 
-  Package, 
-  ShieldCheck, 
-  Clock, 
-  Layers, 
-  Search,
-  ArrowRight,
-  FileSpreadsheet
-} from 'lucide-react';
+import { X, Building2, Package, ShieldCheck, Clock, Layers, Search, ArrowRight, FileSpreadsheet } from 'lucide-react';
 import { useDashboard } from '../../context/DashboardContext';
-import { findColumnBySemantic } from '../../utils/columnAliases';
+
 import { RelatedRecordsInspector } from './RelatedRecordsInspector';
 
 export interface CrossTableRelationalMenuProps {

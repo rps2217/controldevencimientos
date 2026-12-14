@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Building2, Search, CheckCircle2, ChevronDown, X, Link2, ExternalLink } from 'lucide-react';
+import { Building2, CheckCircle2, ChevronDown, X, Link2 } from 'lucide-react';
 import { SheetRecord } from '../../../types';
 
 interface ItemFormProviderRefInputProps {

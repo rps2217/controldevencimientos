@@ -1,22 +1,6 @@
 import { InventoryItem, EventCategory } from '../types';
 import { parseFrcPasteData } from '../utils/universalImporter';
-import { 
-  getEventCategory, 
-  computeItemRawStatus, 
-  getItemResolutionStatus, 
-  createColumnsContext,
-  createMetricsAccumulator,
-  MetricsResult,
-  ItemStatusCode,
-  ItemActionType,
-  isExpiryDomainItem,
-  isIncidenceDomainItem,
-  matchesPmRadarFilter,
-  matchesEventResolutionFilter,
-  matchesMonthOffsetFilter,
-  matchesColumnFilters,
-  matchesSearchTerm
-} from '../utils/pureCalculations';
+import { getEventCategory, computeItemRawStatus, getItemResolutionStatus, createColumnsContext, createMetricsAccumulator, MetricsResult, ItemStatusCode, ItemActionType, isExpiryDomainItem, matchesPmRadarFilter, matchesEventResolutionFilter, matchesMonthOffsetFilter, matchesColumnFilters, matchesSearchTerm } from '../utils/pureCalculations';
 
 export interface WorkerNormalizedItem {
   index: number;

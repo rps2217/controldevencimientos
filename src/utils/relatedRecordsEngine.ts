@@ -1,7 +1,7 @@
 import { InventoryItem, SheetRecord, RelatedEntityType, RelatedEntitySummary } from '../types';
 import { findColumnBySemantic } from './columnAliases';
-import { getItemStatus, parseAnyDate, formatDisplayDate, formatLocaleNumber, getItemResolutionStatus } from './dateCalculations';
-import { findMasterProduct, normalizeCleanText, normalizeRut } from './referenceResolver';
+import { getItemStatus, formatLocaleNumber, getItemResolutionStatus } from './dateCalculations';
+import { normalizeCleanText, normalizeRut } from './referenceResolver';
 
 export interface ExtendedRelatedSummary extends RelatedEntitySummary {
   totalIncidentUnits: number;
@@ -266,7 +266,6 @@ export function generateParentChildTextReport(summary: ExtendedRelatedSummary): 
   if (batches.length > 0) {
     lines.push(``, `📦 *DETALLE DE LOTES EN RIESGO (Primeros 5):*`);
     batches.slice(0, 5).forEach((b, idx) => {
-      const keys = Object.keys(b);
       const sku = b.SKU || b.sku || '-';
       const fecha = b.FECHA_VC || b.fecha_vc || `${b.MES}/${b.ANIO}` || '-';
       const cant = b.CANTIDAD || b.cantidad || '1';

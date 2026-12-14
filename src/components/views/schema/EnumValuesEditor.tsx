@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Plus, Trash2, ArrowUp, ArrowDown, ListPlus, Check, 
-  FileText, Sparkles, X, AlignLeft, Eye, HelpCircle
-} from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, ListPlus, Sparkles, AlignLeft, Eye } from 'lucide-react';
 import { 
   EnumOption, parseEnumOptions, serializeEnumOptions, ENUM_COLOR_MAP 
 } from '../../../utils/enumColorHelper';
@@ -35,7 +32,7 @@ export const EnumValuesEditor: React.FC<EnumValuesEditorProps> = ({
       setItems(parsed);
       setRawText(options);
     }
-  }, [options]);
+  }, [options, items]);
 
   // Focus newly added input
   useEffect(() => {
