@@ -15,6 +15,15 @@ export interface QuickChipsInput {
   forcedChipColumn?: string;
 }
 
+/**
+ * Columna que origina los chips de proveedor. Debe ser la MISMA al generarlos y al
+ * filtrar: si divergen, el chip muestra un valor que el filtro no encuentra.
+ */
+export function resolveQuickChipProviderColumn(headers: string[], customAliases?: Record<string, string[]>): string | undefined {
+  return findColumnBySemantic(headers, 'proveedor', customAliases)
+    || headers.find((h) => /proveedor|marca|laboratorio|fabricante|rut/i.test(h));
+}
+
 export function computeQuickChips({
   items,
   headers,
@@ -29,9 +38,7 @@ export function computeQuickChips({
     forcedChipColumn && headers.includes(forcedChipColumn) ? forcedChipColumn : undefined;
 
   if (tableCapabilities.has('vencimiento')) {
-    const providerCol = resolveChipCol()
-      || findColumnBySemantic(headers, 'proveedor', customAliases)
-      || headers.find((h) => /proveedor|marca|laboratorio|fabricante/i.test(h));
+    const providerCol = resolveChipCol() || resolveQuickChipProviderColumn(headers, customAliases);
     if (providerCol) {
       const topProviders = Array.from(new Set(items.map((i) => i[providerCol]))).filter(Boolean).slice(0, 8);
       topProviders.forEach((p) => chips.push(String(p)));

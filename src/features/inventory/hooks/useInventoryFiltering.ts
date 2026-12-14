@@ -12,6 +12,7 @@ import { augmentItemsWithVirtualColumns, getSchemaVirtualColumns, findTableSchem
 import { detectTableCapabilities } from '../../../utils/sliceRegistry';
 import { sortInventoryItems, compareItemValues } from '../../../utils/sortUtils';
 import { useInventoryWorker } from './useInventoryWorker';
+import { resolveQuickChipProviderColumn } from './dashboardDerivations';
 import { getColumnEnumValues } from '../../../utils/enumOptionsHelper';
 
 export interface DisplayRowItem {
@@ -239,6 +240,18 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
   }, [items, headers, activeSheetTitle, sheetConfig, products, policies, catalogSkuSet]);
 
   // Web Worker for non-blocking background calculations
+  // El chip de proveedor se aplica como filtro de columna: la columna es un ref con
+  // `searchable=false`, así que la búsqueda de texto nunca la miraba.
+  const quickChipProviderCol = useMemo(
+    () => (activeQuickChip && canExpire ? resolveQuickChipProviderColumn(headers, sheetConfig?.customAliases) : undefined),
+    [activeQuickChip, canExpire, headers, sheetConfig?.customAliases]
+  );
+  const effectiveColumnFilters = useMemo(
+    () => (quickChipProviderCol && activeQuickChip ? { ...columnFilters, [quickChipProviderCol]: [activeQuickChip] } : columnFilters),
+    [quickChipProviderCol, activeQuickChip, columnFilters]
+  );
+  const effectiveQuickChip = quickChipProviderCol ? null : activeQuickChip;
+
   const { metrics, matchingIndices, isProcessing, isWorkerReady } = useInventoryWorker({
     items: augmentedItems,
     headers,
@@ -247,12 +260,12 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
     canExpire,
     canLogEvents,
     searchTerm: deferredSearchTerm,
-    activeQuickChip,
+    activeQuickChip: effectiveQuickChip,
     eventFilter,
     frcBodFilter,
     eventResolutionFilter,
     pmRadarFilter,
-    columnFilters,
+    columnFilters: effectiveColumnFilters,
     dynamicMonthFilter,
     dynamicMonthRange
   });
@@ -383,14 +396,14 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
       const hasPmRadarFilter = canExpire && pmRadarFilter.length > 0;
       const pmRadarFilterSet = hasPmRadarFilter ? new Set(pmRadarFilter) : null;
 
-      const activeColFilterEntries = (Object.entries(columnFilters) as [string, string[]][])
+      const activeColFilterEntries = (Object.entries(effectiveColumnFilters) as [string, string[]][])
         .filter(([_, vals]) => vals && vals.length > 0)
         .map(([colName, vals]) => [colName, new Set(vals)] as [string, Set<string>]);
       const hasColFilters = activeColFilterEntries.length > 0;
 
       const fallbackColContext = createColumnsContext(headers);
       const traspasoCol = hasEventResFilter ? (fallbackColContext.traspasoCol || findColumnBySemantic(headers, 'n_traspaso') || 'N_TRASPASO') : '';
-      const term = (deferredSearchTerm.trim() || activeQuickChip || '').toLowerCase();
+      const term = (deferredSearchTerm.trim() || effectiveQuickChip || '').toLowerCase();
       const hasSearch = term.length > 0;
 
       const len = augmentedItems.length;
@@ -463,14 +476,14 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
     matchingIndices, 
     isWorkerReady, 
     deferredSearchTerm, 
-    activeQuickChip, 
+    effectiveQuickChip, 
+    effectiveColumnFilters,
     searchableHeaders, 
     eventFilter, 
     frcBodFilter, 
     frcBodCol, 
     eventResolutionFilter, 
     pmRadarFilter, 
-    columnFilters, 
     dynamicMonthFilter,
     dynamicMonthRange,
     headers,
