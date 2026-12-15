@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, CalendarDays, Columns3, Database, FileSpreadshe
 import { isModuleEnabled } from '../../utils/modulesRegistry';
 import { DashboardTableContainer } from './DashboardTableContainer';
 import { ItemDetailDrawer } from '../drawers/ItemDetailDrawer';
+import { ItemDetailMobile } from '../drawers/itemDetail/ItemDetailMobile';
 import { LazyFallback } from '../common/LazyFallback';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
@@ -28,11 +29,15 @@ export interface DashboardViewRouterProps {
   isSyncingCloud: boolean;
   isSchemaLoading: boolean;
   setIsSchemaLoading: React.Dispatch<React.SetStateAction<boolean>>;
+
+  // Detecta móvil para usar la vista dedicada de detalle
+  isMobile?: boolean;
   handlePushPropertiesConfig: () => Promise<void>;
   handlePushCloudConfig: () => Promise<void>;
 }
 
 export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
+  isMobile = typeof window !== 'undefined' && window.innerWidth < 640,
   configStorageMode,
   hasCloudConfigSheet,
   cloudConfigSheetName,
@@ -207,13 +212,14 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         onClick: () => modalsActions.setIsSliceManagerOpen(true),
       },
     ];
+
     return (
       <div className="flex-1 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-950 md:p-8">
         <div className="mx-auto max-w-3xl">
           <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">
             <ArrowLeft size={14} /> Volver a Vencimientos
           </Link>
-          <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">Ajustes</h1>
+          <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">Ajustes</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Configura solo lo necesario para trabajar con tus vencimientos.</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {settingsCards.map((card) => {
@@ -223,12 +229,12 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
                   key={card.title}
                   type="button"
                   onClick={card.onClick}
-                  className="group rounded-2xl border border-slate-300/70 bg-white p-5 text-left shadow-md transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:shadow-sm dark:hover:border-blue-500"
+                  className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white p-5 text-left shadow-md transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:shadow-sm dark:hover:border-blue-500"
                 >
                   <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-400">
                     <Icon size={20} />
                   </span>
-                  <strong className="block text-sm text-slate-900 dark:text-white">{card.title}</strong>
+                  <strong className="block text-sm text-slate-900 dark:text-slate-100">{card.title}</strong>
                   <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{card.description}</span>
                 </button>
               );
@@ -257,6 +263,8 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
       </div>
     );
   }
+
+  const DetailComponent = isMobile ? ItemDetailMobile : ItemDetailDrawer;
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col ${activeView === 'conteo' ? 'p-0 overflow-hidden' : `p-3 md:p-4 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
@@ -312,7 +320,7 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         </Suspense>
       ) : !activeSheet && !loading && items.length === 0 && filteredItems.length === 0 ? (
         <div className="flex h-full w-full items-start justify-center pt-10 md:pt-16">
-          <div className="w-full max-w-md rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+          <div className="w-full max-w-md rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
               <Package className="h-6 w-6 text-slate-400 dark:text-slate-500" />
             </div>
@@ -329,7 +337,7 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
             <DashboardTableContainer />
           </div>
           {detailDrawerPosition !== 'inline' && (
-            <ItemDetailDrawer
+            <DetailComponent
               product={selectedProduct ?? null}
               position={detailDrawerPosition}
               onChangePosition={setDetailDrawerPosition}
