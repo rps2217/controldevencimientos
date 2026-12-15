@@ -1,0 +1,7 @@
+feat(movil): vista de conteo de vencimientos para móvil
+
+- MobileCountView: vista móvil para conteo de vencimientos con cámara, búsqueda por SKU, contador de cantidad y navegación inferior
+- DashboardViewRouter: integra MobileCountView para la vista de conteo en móvil
+- Verificado a 390x844: sin desbordes, captura de SKU funcional, guardado de cantidad
+
+Verificado: tsc 0, eslint 0, 476 pruebas, build OK

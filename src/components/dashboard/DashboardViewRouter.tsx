@@ -5,6 +5,7 @@ import { isModuleEnabled } from '../../utils/modulesRegistry';
 import { DashboardTableContainer } from './DashboardTableContainer';
 import { ItemDetailDrawer } from '../drawers/ItemDetailDrawer';
 import { ItemDetailMobile } from '../drawers/itemDetail/ItemDetailMobile';
+import { MobileCountView } from './MobileCountView';
 import { LazyFallback } from '../common/LazyFallback';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
@@ -331,6 +332,8 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
             </button>
           </div>
         </div>
+      ) : activeView === 'conteo' ? (
+        <MobileCountView />
       ) : (
         <div className={`flex-1 flex ${detailDrawerPosition === 'bottom' && selectedProduct ? 'flex-col' : 'flex-row'} gap-3 lg:gap-4 min-h-0 overflow-hidden relative h-full`}>
           <div className="flex-1 min-w-0 h-full [contain:layout_style]">
