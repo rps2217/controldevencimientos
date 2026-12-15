@@ -1,5 +1,7 @@
 import React from 'react';
 import { InventoryTable } from '../InventoryTable';
+import { InventoryMobileList } from '../InventoryMobileList';
+import { TablePagination } from './TablePagination';
 import { useDashboard } from '../../context/DashboardContext';
 
 export const DashboardTableContainer: React.FC = () => {
@@ -54,7 +56,12 @@ export const DashboardTableContainer: React.FC = () => {
         </div>
       )}
 
-      <InventoryTable />
+      <div className="flex-1 min-h-0 md:hidden">
+        <InventoryMobileList />
+      </div>
+      <div className="hidden flex-1 min-h-0 md:flex md:flex-col">
+        <InventoryTable />
+      </div>
 
       {/* Minimalist Footer Bar */}
       <div className="px-3 sm:px-6 py-2 bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
@@ -102,11 +109,14 @@ export const DashboardTableContainer: React.FC = () => {
           )}
         </div>
         
-        {(dashboard.selectedRowIds?.length ?? 0) === 0 && (
-          <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500 xl:flex">
-            <span>Clic en una fila para ver el detalle</span>
-          </div>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          <TablePagination />
+          {(dashboard.selectedRowIds?.length ?? 0) === 0 && (
+            <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500 xl:flex">
+              <span>Clic en una fila para ver el detalle</span>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

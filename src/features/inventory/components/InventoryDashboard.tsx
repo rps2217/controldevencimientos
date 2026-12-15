@@ -984,6 +984,9 @@ export const InventoryDashboard: React.FC = () => {
 
   const uiContextValue: DashboardUIContextType = useMemo(() => ({
     activeView,
+    currentPage,
+    pageSize,
+    setCurrentPage,
     setActiveView: handleSetActiveView,
     otherSheets,
     isSidebarCollapsed,
@@ -1088,6 +1091,9 @@ export const InventoryDashboard: React.FC = () => {
     onOpenEmail: handleOpenEmail,
   }), [
     activeView,
+    currentPage,
+    pageSize,
+    setCurrentPage,
     handleSetActiveView,
     otherSheets,
     isSidebarCollapsed,

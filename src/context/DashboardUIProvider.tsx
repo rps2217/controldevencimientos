@@ -10,6 +10,9 @@ import type { VirtualItem } from '@tanstack/react-virtual';
 
 export interface DashboardUIContextType {
   activeView: string;
+  currentPage?: number;
+  pageSize?: number | 'all';
+  setCurrentPage?: React.Dispatch<React.SetStateAction<number>>;
   setActiveView: (view: string, searchTermOverride?: string) => void;
   otherSheets?: string[];
   isSidebarCollapsed?: boolean;
