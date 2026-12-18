@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarClock, Database, Settings, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, FileText, CalendarDays, PieChart } from 'lucide-react';
+import { CalendarClock, Database, Settings, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, FileText, CalendarDays, PieChart, Barcode } from 'lucide-react';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -8,7 +8,9 @@ import { isModuleEnabled } from '../../utils/modulesRegistry';
 
 export const Sidebar: React.FC<{ forceExpanded?: boolean; onNavigate?: () => void }> = ({ forceExpanded = false, onNavigate }) => {
   const { isSidebarCollapsed: collapsed = false, setIsSidebarCollapsed = () => {}, activeView, setActiveView } = useDashboardUI();
-  const { sheetConfig } = useDashboardData();
+  const { sheetConfig, tableCapabilities } = useDashboardData();
+  const canCount = tableCapabilities?.has('conteo') ?? false;
+  const showCount = canCount && isModuleEnabled('conteo', sheetConfig?.enabledModules ?? {});
   const { setIsConfigOpen } = useModalsActions();
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,6 +34,13 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; onNavigate?: () => voi
           <CalendarClock size={20} />
           {!isCollapsed && <span>Vencimientos</span>}
         </button>
+
+        {showCount && (
+          <button type="button" className={itemClass(activeView === 'conteo')} title={isCollapsed ? 'Conteo' : undefined} onClick={() => { navigate('/'); setActiveView('conteo'); onNavigate?.(); }}>
+            <Barcode size={20} />
+            {!isCollapsed && <span>Conteo</span>}
+          </button>
+        )}
 
         {[
           { view: 'events', label: 'Incidencias', icon: FileSpreadsheet },
