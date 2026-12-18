@@ -333,7 +333,10 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
           </div>
         </div>
       ) : activeView === 'conteo' ? (
-        <MobileCountView />
+        <MobileCountView
+          sheetTitle={activeSheet?.title || 'Vencimientos'}
+          onClose={() => ui.setActiveView?.('main')}
+        />
       ) : (
         <div className={`flex-1 flex ${detailDrawerPosition === 'bottom' && selectedProduct ? 'flex-col' : 'flex-row'} gap-3 lg:gap-4 min-h-0 overflow-hidden relative h-full`}>
           <div className="flex-1 min-w-0 h-full [contain:layout_style]">
