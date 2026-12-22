@@ -12,15 +12,23 @@ import { getStoredFormatRules } from '../utils/formatRulesEngine';
 import { InlineItemDetailRow } from './views/InlineItemDetailRow';
 import { DetailDrawerPosition } from '../utils/appStorage';
 
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_IDS: number[] = [];
+const EMPTY_STRINGS: string[] = [];
+const EMPTY_RECORD: Record<string, any> = {};
+const EMPTY_ANY: any[] = [];
+const NOOP = () => {};
+const NOOP_FILTER_TOGGLE = (prev: string[], _val: string, _isMulti?: boolean) => prev;
+
 export const InventoryTable: React.FC = () => {
   const dashboard = useDashboard();
-  const filteredItems = dashboard.filteredItems ?? [];
-  const selectedRowIds = dashboard.selectedRowIds ?? [];
-  const setSelectedRowIds = dashboard.setSelectedRowIds ?? (() => {});
+  const filteredItems = dashboard.filteredItems ?? EMPTY_ITEMS;
+  const selectedRowIds = dashboard.selectedRowIds ?? EMPTY_IDS;
+  const setSelectedRowIds = dashboard.setSelectedRowIds ?? NOOP;
   const selectedRowIdSet = useMemo(() => new Set(selectedRowIds.map(Number)), [selectedRowIds]);
-  const headers = dashboard.headers ?? [];
-  const visibleHeaders = dashboard.effectiveVisibleHeaders ?? dashboard.visibleHeaders ?? [];
-  const visibleColumnMeta = dashboard.visibleColumnMeta ?? [];
+  const headers = dashboard.headers ?? EMPTY_STRINGS;
+  const visibleHeaders = dashboard.effectiveVisibleHeaders ?? dashboard.visibleHeaders ?? EMPTY_STRINGS;
+  const visibleColumnMeta = dashboard.visibleColumnMeta ?? EMPTY_ANY;
   const columnsContext = dashboard.columnsContext;
   const phoneCol = dashboard.phoneCol;
   const emailCol = dashboard.emailCol;
@@ -41,13 +49,13 @@ export const InventoryTable: React.FC = () => {
     () => dashboard.getColWidth ?? (() => 150),
     [dashboard.getColWidth]
   );
-  const handleStartResize = dashboard.handleStartResize ?? (() => {});
-  const handleAutoFitColumn = dashboard.handleAutoFitColumn ?? (() => {});
+  const handleStartResize = dashboard.handleStartResize ?? NOOP;
+  const handleAutoFitColumn = dashboard.handleAutoFitColumn ?? NOOP;
   const resizingCol = dashboard.resizingCol ?? null;
-  const pmRadarFilter = dashboard.pmRadarFilter ?? [];
-  const setPmRadarFilter = dashboard.setPmRadarFilter ?? (() => {});
-  const handleFilterToggle = dashboard.handleFilterToggle ?? ((prev: string[], _val: string, _isMulti?: boolean) => prev);
-  const onSelectRow = dashboard.onSelectRow ?? (() => {});
+  const pmRadarFilter = dashboard.pmRadarFilter ?? EMPTY_STRINGS;
+  const setPmRadarFilter = dashboard.setPmRadarFilter ?? NOOP;
+  const handleFilterToggle = dashboard.handleFilterToggle ?? NOOP_FILTER_TOGGLE;
+  const onSelectRow = dashboard.onSelectRow ?? NOOP;
   const onClickItem = useMemo(
     () => dashboard.onClickItem ?? ((item: InventoryItem) => dashboard.setSelectedProduct?.(item)),
     [dashboard]
@@ -77,26 +85,26 @@ export const InventoryTable: React.FC = () => {
 
   const isWhatsAppEnabled = dashboard.isWhatsAppEnabled ?? false;
   const isEmailEnabled = dashboard.isEmailEnabled ?? false;
-  const frcBodFilter = dashboard.frcBodFilter ?? [];
-  const setFrcBodFilter = dashboard.setFrcBodFilter ?? (() => {});
+  const frcBodFilter = dashboard.frcBodFilter ?? EMPTY_STRINGS;
+  const setFrcBodFilter = dashboard.setFrcBodFilter ?? NOOP;
   const activeSheet = dashboard.activeSheet;
   const draggedCol = dashboard.draggedCol ?? null;
-  const setDraggedCol = dashboard.setDraggedCol ?? (() => {});
+  const setDraggedCol = dashboard.setDraggedCol ?? NOOP;
   const dragOverCol = dashboard.dragOverCol ?? null;
-  const setDragOverCol = dashboard.setDragOverCol ?? (() => {});
-  const handleColumnDrop = dashboard.handleColumnDrop ?? (() => {});
-  const eventFilter = dashboard.eventFilter ?? [];
-  const setEventFilter = dashboard.setEventFilter ?? (() => {});
-  const eventResolutionFilter = dashboard.eventResolutionFilter ?? [];
-  const setEventResolutionFilter = dashboard.setEventResolutionFilter ?? (() => {});
-  const columnFilters = dashboard.columnFilters ?? {};
-  const setColumnFilters = dashboard.setColumnFilters ?? (() => {});
-  const columnOptionsMap = dashboard.columnOptionsMap ?? {};
-  const frcBodValues = dashboard.frcBodValues ?? [];
-  const frcBodCounts = dashboard.frcBodCounts ?? {};
+  const setDragOverCol = dashboard.setDragOverCol ?? NOOP;
+  const handleColumnDrop = dashboard.handleColumnDrop ?? NOOP;
+  const eventFilter = dashboard.eventFilter ?? EMPTY_STRINGS;
+  const setEventFilter = dashboard.setEventFilter ?? NOOP;
+  const eventResolutionFilter = dashboard.eventResolutionFilter ?? EMPTY_STRINGS;
+  const setEventResolutionFilter = dashboard.setEventResolutionFilter ?? NOOP;
+  const columnFilters = dashboard.columnFilters ?? EMPTY_RECORD;
+  const setColumnFilters = dashboard.setColumnFilters ?? NOOP;
+  const columnOptionsMap = dashboard.columnOptionsMap ?? EMPTY_RECORD;
+  const frcBodValues = dashboard.frcBodValues ?? EMPTY_STRINGS;
+  const frcBodCounts = dashboard.frcBodCounts ?? EMPTY_RECORD;
   const frcBodCol = dashboard.frcBodCol ?? '';
-  const virtualRows = dashboard.virtualRows ?? [];
-  const paginatedDisplayRows = dashboard.paginatedDisplayRows ?? [];
+  const virtualRows = dashboard.virtualRows ?? EMPTY_ANY;
+  const paginatedDisplayRows = dashboard.paginatedDisplayRows ?? EMPTY_ANY;
   const paddingTop = dashboard.paddingTop ?? 0;
   const paddingBottom = dashboard.paddingBottom ?? 0;
   const groupByColumn = dashboard.groupByColumn;
@@ -164,13 +172,12 @@ export const InventoryTable: React.FC = () => {
     return defaultWidth;
   }, [getColWidth, groupByColumn]);
 
-  // Offset for freezing first data column (SKU / Key)
-  const firstDataColOffset = useMemo(() => {
-    let offset = 48 + (showRowCol ? rowColWidth : 0);
-    if (showExpiryCol) offset += getColWidth('_status', 'Estado / Radar PM');
-    if (showResolutionCol) offset += getColWidth('_res_status', 'Estado Gestión');
-    return offset;
-  }, [rowColWidth, showRowCol, showExpiryCol, showResolutionCol, getColWidth]);
+  // Precompute semantic header matches once per header set (avoids regex scans per column per render)
+  const { eventSemanticCol, traspasoSemanticCol, bodSemanticCol } = useMemo(() => ({
+    eventSemanticCol: findColumnBySemantic(headers, 'tipo_evento'),
+    traspasoSemanticCol: findColumnBySemantic(headers, 'n_traspaso'),
+    bodSemanticCol: findColumnBySemantic(headers, 'frc_bod'),
+  }), [headers]);
 
   return (
     <div className="flex-1 overflow-hidden flex flex-col h-full min-h-0 [contain:layout_style]">
@@ -302,9 +309,9 @@ export const InventoryTable: React.FC = () => {
                 const isDraggingThis = draggedCol === header;
                 const isDropTarget = dragOverCol === header && draggedCol !== header;
                 
-                const isEventCol = /^frc(_|\s)?even/i.test(header.trim()) || findColumnBySemantic(headers, 'tipo_evento') === header;
-                const isTraspasoCol = /traspaso/i.test(header) || findColumnBySemantic(headers, 'n_traspaso') === header;
-                const isBodCol = header === frcBodCol || /^frc(_|\s)?bod/i.test(header.trim()) || findColumnBySemantic(headers, 'frc_bod') === header || /bodega/i.test(header.trim());
+                const isEventCol = /^frc(_|\s)?even/i.test(header.trim()) || eventSemanticCol === header;
+                const isTraspasoCol = /traspaso/i.test(header) || traspasoSemanticCol === header;
+                const isBodCol = header === frcBodCol || /^frc(_|\s)?bod/i.test(header.trim()) || bodSemanticCol === header || /bodega/i.test(header.trim());
 
                 const alignRight = idx > visibleHeaders.length - 3;
 

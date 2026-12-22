@@ -588,6 +588,17 @@ export function getVisibleSlicesForTable(
 }
 
 /**
+ * Caché por fila reutilizada entre slices durante `computeSliceCounts` para evitar
+ * recalcular categoría, estado de vencimiento, resolución y columnas semánticas N×S veces.
+ */
+interface SliceEvalCache {
+  traspasoCol: string | null;
+  itemCategory?: ReturnType<typeof getEventCategory>;
+  rawStatus?: ReturnType<typeof computeItemRawStatus>;
+  isResolved?: boolean;
+}
+
+/**
  * Fast item evaluator: returns true if the given item matches all active filter criteria of a slice.
  */
 export function itemMatchesSlice(
@@ -595,7 +606,8 @@ export function itemMatchesSlice(
   slice: TableSlice,
   headers: string[],
   frcBodCol?: string | null,
-  colContext?: CalculationColumnsContext
+  colContext?: CalculationColumnsContext,
+  rowCache?: SliceEvalCache
 ): boolean {
   if (!slice || !item) return false;
   const filterConfig = slice.filterConfig || {};
@@ -607,7 +619,20 @@ export function itemMatchesSlice(
   // `VENC. CERC.` es un evento FRC (mercadería recibida con poca vida útil), no una
   // categoría de vencimiento: pertenece al dominio de incidencia. Por eso el radar de
   // vencimientos sólo admite VENCIMIENTO puro y el registro FRC admite todo lo demás.
-  const itemCategory = getEventCategory(item, headers, colContext);
+  const needsCategory =
+    slice.requiredCapability === 'vencimiento' ||
+    slice.requiredCapability === 'incidencia' ||
+    Boolean(filterConfig.eventFilter && filterConfig.eventFilter.length > 0);
+  const itemCategory = needsCategory
+    ? (rowCache && rowCache.itemCategory !== undefined
+        ? rowCache.itemCategory
+        : (() => {
+            const cat = getEventCategory(item, headers, colContext);
+            if (rowCache) rowCache.itemCategory = cat;
+            return cat;
+          })())
+    : null;
+
   if (slice.requiredCapability === 'vencimiento') {
     if (!isExpiryDomainItem(itemCategory)) {
       return false;
@@ -636,7 +661,13 @@ export function itemMatchesSlice(
 
   // 3. PM Radar Status match
   if (filterConfig.pmRadarFilter && filterConfig.pmRadarFilter.length > 0) {
-    const st = computeItemRawStatus(item, headers, colContext);
+    let st: ReturnType<typeof computeItemRawStatus>;
+    if (rowCache && rowCache.rawStatus !== undefined) {
+      st = rowCache.rawStatus;
+    } else {
+      st = computeItemRawStatus(item, headers, colContext);
+      if (rowCache) rowCache.rawStatus = st;
+    }
     if (!matchesPmRadarFilter({ ...st, isOrphan: item._isOrphan }, filterConfig.pmRadarFilter)) {
       return false;
     }
@@ -657,10 +688,16 @@ export function itemMatchesSlice(
 
   // 5. Event Resolution / Traspaso Status match
   if (filterConfig.eventResolutionFilter && filterConfig.eventResolutionFilter.length > 0) {
-    const res = getItemResolutionStatus(item, headers);
-    const traspasoCol = findColumnBySemantic(headers, 'n_traspaso');
+    let isResolved: boolean;
+    if (rowCache && rowCache.isResolved !== undefined) {
+      isResolved = rowCache.isResolved;
+    } else {
+      isResolved = getItemResolutionStatus(item, headers, colContext).isResolved;
+      if (rowCache) rowCache.isResolved = isResolved;
+    }
+    const traspasoCol = rowCache ? rowCache.traspasoCol : findColumnBySemantic(headers, 'n_traspaso');
     const traspasoVal = traspasoCol ? item[traspasoCol] : undefined;
-    if (!matchesEventResolutionFilter(res.isResolved, traspasoVal, filterConfig.eventResolutionFilter)) {
+    if (!matchesEventResolutionFilter(isResolved, traspasoVal, filterConfig.eventResolutionFilter)) {
       return false;
     }
   }
@@ -706,13 +743,18 @@ export function computeSliceCounts(
   const itemsLen = items.length;
   const slicesLen = slices.length;
   const colContext = createColumnsContext(headers);
+  const traspasoCol = findColumnBySemantic(headers, 'n_traspaso') ?? null;
+  const rowCache: SliceEvalCache = { traspasoCol };
 
   for (let i = 0; i < itemsLen; i++) {
     const item = items[i];
     if (!item) continue;
+    rowCache.itemCategory = undefined;
+    rowCache.rawStatus = undefined;
+    rowCache.isResolved = undefined;
     for (let s = 0; s < slicesLen; s++) {
       const slice = slices[s];
-      if (slice && slice.id && itemMatchesSlice(item, slice, headers, frcBodCol, colContext)) {
+      if (slice && slice.id && itemMatchesSlice(item, slice, headers, frcBodCol, colContext, rowCache)) {
         counts[slice.id] = (counts[slice.id] || 0) + 1;
       }
     }

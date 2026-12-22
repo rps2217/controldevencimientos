@@ -144,6 +144,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   const descCol = columnsContext?.descCol ?? findColumnBySemantic(headers, 'descripcion');
   const qtyCol = columnsContext?.qtyCol ?? findColumnBySemantic(headers, 'cantidad');
   const dateCol = (columnsContext?.vcCol || columnsContext?.retCol) ?? (findColumnBySemantic(headers, 'fecha_vc') || findColumnBySemantic(headers, 'fecha_retiro'));
+  const proveedorCol = useMemo(() => findColumnBySemantic(headers, 'proveedor'), [headers]);
 
   // Calculate padding class based on table density
   const paddingClass = useMemo(() => {
@@ -529,7 +530,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
           badgeBorder: 'border-slate-200 dark:border-slate-700'
         }) : null;
         const colWidth = getColWidth(header, header);
-        const isProveedorCol = /proveedor|vendor|supplier/i.test(header) || findColumnBySemantic(headers, 'proveedor') === header;
+        const isProveedorCol = /proveedor|vendor|supplier/i.test(header) || proveedorCol === header;
         const colFormatStyle = getColumnFormatStyle(formatResult, header, headers, customAliases);
 
         return (

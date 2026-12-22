@@ -24,6 +24,23 @@ export function resolveQuickChipProviderColumn(headers: string[], customAliases?
     || headers.find((h) => /proveedor|marca|laboratorio|fabricante|rut/i.test(h));
 }
 
+function collectUniqueValues(items: InventoryItem[], col: string, limit: number): string[] {
+  if (limit <= 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i]?.[col];
+    if (!raw) continue;
+    const str = String(raw);
+    if (!seen.has(str)) {
+      seen.add(str);
+      out.push(str);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
 export function computeQuickChips({
   items,
   headers,
@@ -40,8 +57,7 @@ export function computeQuickChips({
   if (tableCapabilities.has('vencimiento')) {
     const providerCol = resolveChipCol() || resolveQuickChipProviderColumn(headers, customAliases);
     if (providerCol) {
-      const topProviders = Array.from(new Set(items.map((i) => i[providerCol]))).filter(Boolean).slice(0, 8);
-      topProviders.forEach((p) => chips.push(String(p)));
+      chips.push(...collectUniqueValues(items, providerCol, Math.min(8, chipsLimit)));
     }
     return chips.slice(0, chipsLimit);
   }
@@ -51,12 +67,10 @@ export function computeQuickChips({
     const originCol = headers.find((h) => /origen|tienda|almac[eé]n/i.test(h));
 
     if (respCol) {
-      const topResp = Array.from(new Set(items.map((i) => i[respCol]))).filter(Boolean).slice(0, 2);
-      topResp.forEach((r) => chips.push(String(r)));
+      chips.push(...collectUniqueValues(items, respCol, 2));
     }
     if (originCol) {
-      const topOrigin = Array.from(new Set(items.map((i) => i[originCol]))).filter(Boolean).slice(0, 2);
-      topOrigin.forEach((o) => chips.push(String(o)));
+      chips.push(...collectUniqueValues(items, originCol, 2));
     }
     return chips.slice(0, chipsLimit);
   }
@@ -66,12 +80,10 @@ export function computeQuickChips({
     const categoryCol = headers.find((h) => /categor[ií]a|familia|tipo/i.test(h));
 
     if (providerCol) {
-      const topProviders = Array.from(new Set(items.map((i) => i[providerCol]))).filter(Boolean).slice(0, 8);
-      topProviders.forEach((p) => chips.push(String(p)));
+      chips.push(...collectUniqueValues(items, providerCol, Math.min(8, chipsLimit)));
     }
     if (categoryCol) {
-      const topCategories = Array.from(new Set(items.map((i) => i[categoryCol]))).filter(Boolean).slice(0, 2);
-      topCategories.forEach((c) => chips.push(String(c)));
+      chips.push(...collectUniqueValues(items, categoryCol, 2));
     }
     return chips.slice(0, chipsLimit);
   }

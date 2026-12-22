@@ -27,13 +27,15 @@ export interface TableCapabilitiesPanelProps {
  * defecto es automático; aquí solo se corrige el caso ambiguo que la detección no puede
  * resolver (una columna `Fecha` genérica, o una hoja de vencimientos con datos sucios).
  */
+const EMPTY_HEADERS: string[] = [];
+
 export const TableCapabilitiesPanel: React.FC<TableCapabilitiesPanelProps> = ({
   sheetConfig,
   setSheetConfig,
   saveConfig,
   tableKey,
   activeSheetTitle,
-  headers = [],
+  headers = EMPTY_HEADERS,
   metadata = null
 }) => {
   const [selectedTableKey, setSelectedTableKey] = useState<string>(tableKey);
@@ -82,7 +84,7 @@ export const TableCapabilitiesPanel: React.FC<TableCapabilitiesPanelProps> = ({
   }, [metadata, sheetConfig, tableKey, activeSheetTitle]);
 
   const isSelectedCurrent = selectedTableKey === tableKey;
-  const targetHeaders = isSelectedCurrent ? headers : [];
+  const targetHeaders = isSelectedCurrent ? headers : EMPTY_HEADERS;
   const selectedLabel = availableTables.find(t => t.key === selectedTableKey)?.label ?? selectedTableKey;
   const override = getTableCapabilitySetting(
     sheetConfig,

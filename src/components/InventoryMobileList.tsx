@@ -2,9 +2,13 @@ import React, { useMemo } from 'react';
 import { useDashboard } from '../context/DashboardContext';
 import { InventoryItem } from '../types';
 import { getItemStatus, formatDisplayDate } from '../utils/dateCalculations';
+import { createColumnsContext } from '../utils/pureCalculations';
 import { findColumnBySemantic } from '../utils/columnAliases';
 import { buildProviderNameMap, resolveProviderDisplay } from '../utils/providerNameMap';
 import type { DisplayRow } from '../features/inventory/hooks/useInventoryFiltering';
+
+const EMPTY_ITEMS: InventoryItem[] = [];
+const EMPTY_HEADERS: string[] = [];
 
 /**
  * Vista de lista para pantallas pequeñas: la tabla exige ~1.400 px de scroll
@@ -13,9 +17,9 @@ import type { DisplayRow } from '../features/inventory/hooks/useInventoryFilteri
  */
 export const InventoryMobileList: React.FC = () => {
   const dashboard = useDashboard();
-  const items = dashboard.filteredItems ?? [];
+  const items = dashboard.filteredItems ?? EMPTY_ITEMS;
   const displayRows = dashboard.paginatedDisplayRows as DisplayRow[] | undefined;
-  const headers = dashboard.allTableHeaders ?? dashboard.headers ?? [];
+  const headers = dashboard.allTableHeaders ?? dashboard.headers ?? EMPTY_HEADERS;
   const selectedIds = useMemo(
     () => new Set((dashboard.selectedRowIds ?? []).map(Number)),
     [dashboard.selectedRowIds]
@@ -24,11 +28,14 @@ export const InventoryMobileList: React.FC = () => {
   const canExpire = dashboard.tableCapabilities?.has('vencimiento') ?? false;
   const activeRowIndex = dashboard.selectedProduct?._rowIndex;
 
-  const skuCol = findColumnBySemantic(headers, 'sku');
-  const descCol = findColumnBySemantic(headers, 'descripcion');
-  const dateCol = findColumnBySemantic(headers, 'fecha_vc');
-  const qtyCol = findColumnBySemantic(headers, 'cantidad');
-  const providerCol = findColumnBySemantic(headers, 'proveedor');
+  const columnsContext = useMemo(() => createColumnsContext(headers), [headers]);
+  const { skuCol, descCol, dateCol, qtyCol, providerCol } = useMemo(() => ({
+    skuCol: findColumnBySemantic(headers, 'sku'),
+    descCol: findColumnBySemantic(headers, 'descripcion'),
+    dateCol: findColumnBySemantic(headers, 'fecha_vc'),
+    qtyCol: findColumnBySemantic(headers, 'cantidad'),
+    providerCol: findColumnBySemantic(headers, 'proveedor'),
+  }), [headers]);
 
   const rows: DisplayRow[] = displayRows && displayRows.length > 0
     ? displayRows
@@ -61,7 +68,7 @@ export const InventoryMobileList: React.FC = () => {
           const rowIndex = Number(item._rowIndex);
           const checked = selectedIds.has(rowIndex);
           const isActive = Number(activeRowIndex) === rowIndex;
-          const status = canExpire ? getItemStatus(item, headers) : null;
+          const status = canExpire ? getItemStatus(item, headers, columnsContext) : null;
           const sku = skuCol ? String(item[skuCol] ?? '') : String(item.SKU ?? item.sku ?? '');
           const desc = descCol ? String(item[descCol] ?? '') : '';
           const dateVal = dateCol ? item[dateCol] : undefined;

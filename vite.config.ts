@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
               purpose: 'any',
             },
             {
-              src: '/pw-512x512.png',
+              src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
@@ -127,15 +127,17 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
+              // lucide-react contiene "react" en el nombre: evaluar antes de vendor-react
+              if (id.includes('lucide-react')) return 'vendor-icons';
               // Agrupar librerías principales en chunks separados para evitar chunks circulares
               if (/react|react-dom|react-router/.test(id)) return 'vendor-react';
-              if (id.includes('lucide-react')) return 'vendor-icons';
               if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
               if (id.includes('motion')) return 'vendor-motion';
               if (id.includes('xlsx')) return 'vendor-xlsx';
               if (id.includes('zod')) return 'vendor-zod';
               if (id.includes('@tanstack')) return 'vendor-virtual';
-              if (id.includes('html5-qrcode') || id.includes('qrcode')) return 'vendor-qrcode';
+              if (id.includes('html5-qrcode')) return 'vendor-qr-scan';
+              if (id.includes('qrcode')) return 'vendor-qr-gen';
               // Los módulos de node_modules restantes se integran en el chunk principal
               // para evitar chunks circulares entre vendor chunks
               return null;
