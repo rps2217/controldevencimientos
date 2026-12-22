@@ -28,7 +28,7 @@ import { useTicketPrinting } from '../../../hooks/useTicketPrinting';
 import { useModuleViewState } from '../../../hooks/useModuleViewState';
 import { useTableVirtualization } from '../../../hooks/useTableVirtualization';
 import { useInventoryMutations } from '../hooks/useInventoryMutations';
-import { STORAGE_KEYS, readStorage, writeStorage, readStorageWithIndexedDbFallback, sheetConfigShapeSchema, getEffectiveScriptUrl } from '../../../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeStorage, readStorageWithIndexedDbFallback, sheetConfigShapeSchema, getEffectiveScriptUrl, isDemoMode } from '../../../utils/appStorage';
 
 // Helpers para almacenamiento persistente y configuración modular
 import { mergeCloudConfigs, ModuleViewState } from '../../../utils/dashboardConfigUtils';
@@ -173,7 +173,7 @@ export const InventoryDashboard: React.FC = () => {
     syncSuccessMessage,
     handlePushPropertiesConfig,
     handlePushCloudConfig
-  } = useCloudConfigSync(sheetConfig, setIsSyncingCloud);
+  } = useCloudConfigSync(sheetConfig, setIsSyncingCloud, showToast);
 
   const {
     metadata,
@@ -315,11 +315,13 @@ export const InventoryDashboard: React.FC = () => {
 
     // Auto-sync background push to Google Apps Script PropertiesService / Cloud Config if connected
     const scriptUrl = getEffectiveScriptUrl();
-    if (scriptUrl) {
+    if (!isDemoMode() && scriptUrl) {
       saveScriptPropertiesConfig(configWithTimestamp).catch(err => {
-        console.warn('Auto-sync ScriptProperties fallback to Cloud Sheet:', err);
-        if (cloudConfigSheetName || hasCloudConfigSheet) {
-          saveCloudConfig(configWithTimestamp, cloudConfigSheetName || '_CONFIG_APP').catch(() => {});
+        console.warn('Auto-sync ScriptProperties failed:', err);
+        if (hasCloudConfigSheet) {
+          saveCloudConfig(configWithTimestamp, cloudConfigSheetName || '_CONFIG_APP').catch(cloudErr => {
+            console.warn('Auto-sync CloudConfig fallback failed:', cloudErr);
+          });
         }
       });
     }

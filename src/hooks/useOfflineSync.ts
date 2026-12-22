@@ -473,9 +473,9 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
       }
 
       // Refresh state after sync attempt
-      const remaining = await refreshQueue();
+      await refreshQueue();
       await refreshAuditLog();
-      setIsOffline(!navigator.onLine || remaining.length > 0);
+      setIsOffline(!navigator.onLine);
       setConnectionStatus(!navigator.onLine ? 'offline' : (errors.length === 0 ? 'connected' : 'error'));
 
       if (successCount > 0 && onSyncSuccessRef.current) {

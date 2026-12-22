@@ -38,6 +38,13 @@ export interface UseInventoryMutationsParams {
   selectedEventCategory: EventCategory;
 }
 
+function getSchemaKeys(schema: SheetConfig['schema'], sheetTitle?: string): string[] {
+  if (!sheetTitle || !schema) return [];
+  return Object.entries(schema[sheetTitle] || {})
+    .filter(([_, conf]) => Boolean(conf.isKey))
+    .map(([colName]) => colName);
+}
+
 export function useInventoryMutations({
   activeSheet,
   activeView,
@@ -111,21 +118,23 @@ export function useInventoryMutations({
         }
       }
 
-      const eventCol = findColumnBySemantic(headers, 'tipo_evento') || headers.find(h => /^frc(_|\s)?even/i.test(h.trim()) || /tipo.*evento|evento|tipo.*registro/i.test(h));
-      if (eventCol) {
-        const userChoice = formData[eventCol]?.trim();
-        if (userChoice) {
-          const upper = userChoice.toUpperCase() as EventCategory;
-          const exactCatDef = EVENT_CATEGORIES[upper];
-          if (exactCatDef) {
-            mergedFormData[eventCol] = upper === 'VENCIMIENTO' ? 'VENCIMIENTO' : (exactCatDef.rawCode || exactCatDef.name || userChoice);
-          } else {
-            mergedFormData[eventCol] = userChoice;
+      if (tableCapabilities.has('incidencia')) {
+        const eventCol = findColumnBySemantic(headers, 'tipo_evento') || headers.find(h => /^frc(_|\s)?even/i.test(h.trim()) || /tipo.*evento|evento|tipo.*registro/i.test(h));
+        if (eventCol) {
+          const userChoice = formData[eventCol]?.trim();
+          if (userChoice) {
+            const upper = userChoice.toUpperCase() as EventCategory;
+            const exactCatDef = EVENT_CATEGORIES[upper];
+            if (exactCatDef) {
+              mergedFormData[eventCol] = upper === 'VENCIMIENTO' ? 'VENCIMIENTO' : (exactCatDef.rawCode || exactCatDef.name || userChoice);
+            } else {
+              mergedFormData[eventCol] = userChoice;
+            }
+          } else if (selectedEventCategory) {
+            mergedFormData[eventCol] = selectedEventCategory === 'VENCIMIENTO'
+              ? 'VENCIMIENTO'
+              : (EVENT_CATEGORIES[selectedEventCategory]?.rawCode || EVENT_CATEGORIES[selectedEventCategory]?.name || selectedEventCategory);
           }
-        } else if (selectedEventCategory) {
-          mergedFormData[eventCol] = selectedEventCategory === 'VENCIMIENTO'
-            ? 'VENCIMIENTO'
-            : (EVENT_CATEGORIES[selectedEventCategory]?.rawCode || EVENT_CATEGORIES[selectedEventCategory]?.name || selectedEventCategory);
         }
       }
 
@@ -164,7 +173,8 @@ export function useInventoryMutations({
       // Optimistic update
       const newItem: InventoryItem = { ...rowToObject(physicalHeaders, rowValues), ...mergedFormData, _rowIndex: nextRowIndex };
 
-      const identityInfo = resolveItemIdentity(newItem, physicalHeaders, activeSheet.title);
+      const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
+      const identityInfo = resolveItemIdentity(newItem, physicalHeaders, activeSheet.title, schemaKeys);
       newItem._entityKey = identityInfo.keyValue;
       newItem._entityKeyCol = identityInfo.keyColumn || undefined;
       newItem._isSyntheticKey = identityInfo.isSynthetic;
@@ -215,7 +225,8 @@ export function useInventoryMutations({
         if (isUpdate && targetRowIndex) {
           await updateRow(activeSheet.title, targetRowIndex, rowValues, {
             entityKey: identityInfo.keyValue,
-            keyValue: identityInfo.keyValue
+            keyValue: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined
           });
         } else {
           await appendRow(activeSheet.title, rowValues);
@@ -301,7 +312,8 @@ export function useInventoryMutations({
 
       const newItem: InventoryItem = { ...rowToObject(headers, rowValues), _rowIndex: nextRowIndex };
 
-      const identityInfo = resolveItemIdentity(newItem, headers, activeSheet.title);
+      const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
+      const identityInfo = resolveItemIdentity(newItem, headers, activeSheet.title, schemaKeys);
       newItem._entityKey = identityInfo.keyValue;
       newItem._entityKeyCol = identityInfo.keyColumn || undefined;
       newItem._isSyntheticKey = identityInfo.isSynthetic;
@@ -336,7 +348,8 @@ export function useInventoryMutations({
         try {
           await updateRow(activeSheet.title, targetExistingItem._rowIndex, rowValues, {
             entityKey: identityInfo.keyValue,
-            keyValue: identityInfo.keyValue
+            keyValue: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined
           });
         } catch (err) {
           await enqueueMutation({
@@ -344,6 +357,9 @@ export function useInventoryMutations({
             sheetTitle: activeSheet.title,
             rowIndex: targetExistingItem._rowIndex,
             entityKey: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined,
+            keyValue: identityInfo.keyValue,
+            keyColumn: identityInfo.keyColumn || undefined,
             headers,
             values: rowValues
           });
@@ -356,6 +372,9 @@ export function useInventoryMutations({
             type: 'append',
             sheetTitle: activeSheet.title,
             entityKey: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined,
+            keyValue: identityInfo.keyValue,
+            keyColumn: identityInfo.keyColumn || undefined,
             headers,
             values: rowValues
           });
@@ -413,7 +432,8 @@ export function useInventoryMutations({
       if (isDemo) {
         showToast('Registro eliminado en modo demostración', 'success', 'Eliminación Completada');
       } else {
-        const ident = resolveItemIdentity(item, headers, activeSheet.title);
+        const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
+        const ident = resolveItemIdentity(item, headers, activeSheet.title, schemaKeys);
         try {
           await deleteRow(activeSheet.sheetId, item._rowIndex as number, activeSheet.title, {
             entityKey: ident.keyValue,
@@ -472,9 +492,14 @@ export function useInventoryMutations({
     ) => {
       if (!targetItem) return;
 
-      const physicalHeaders = headers.filter(h => !h.startsWith('_'));
-      const isDemo = isDemoMode();
       const sheetTitle = activeSheet?.title || activeView;
+      const tableSchema = sheetConfig.schema?.[sheetTitle] || {};
+      const physicalHeaders = headers.filter(h => {
+        if (h.startsWith('_')) return false;
+        const colDef = tableSchema[h];
+        return !colDef?.isVirtual && colDef?.type !== 'calculated';
+      });
+      const isDemo = isDemoMode();
 
       // Construct the updated item
       const updatedItem: InventoryItem = {
@@ -483,7 +508,8 @@ export function useInventoryMutations({
       };
 
       // Resolve entity identity
-      const identityInfo = resolveItemIdentity(updatedItem, physicalHeaders, sheetTitle);
+      const schemaKeys = getSchemaKeys(sheetConfig.schema, sheetTitle);
+      const identityInfo = resolveItemIdentity(updatedItem, physicalHeaders, sheetTitle, schemaKeys);
       updatedItem._entityKey = identityInfo.keyValue;
       updatedItem._entityKeyCol = identityInfo.keyColumn || undefined;
       updatedItem._isSyntheticKey = identityInfo.isSynthetic;
@@ -568,6 +594,7 @@ export function useInventoryMutations({
       activeSheet,
       activeView,
       headers,
+      sheetConfig.schema,
       items,
       setItems,
       setAllMainItems,

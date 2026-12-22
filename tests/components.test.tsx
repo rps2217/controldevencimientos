@@ -48,6 +48,7 @@ import {
 } from '../src/utils/sliceRegistry';
 import { buildBulkActionContext } from '../src/utils/bulkActionsRegistry';
 import { getDefaultTicketTitle } from '../src/utils/ticketUtils';
+import { resolveViewSheetTitles } from '../src/features/inventory/hooks/inventoryViewSheets';
 import type { SheetConfig, ViewTicketSettings, InventoryItem } from '../src/types';
 
 let passed = 0;
@@ -1052,6 +1053,29 @@ async function testTableCapabilitiesHardening() {
   await rowView.unmount();
 }
 
+async function testViewSheetResolution() {
+  console.log('\n[26] Resolución de hojas por vista, exclusión técnica y tablas agregadas');
+
+  const sheets = ['_CONFIG_APP', '_AUDITORIA', 'Stock_Bodega', 'FRC', 'Catalogo_Maestro', 'Politicas_Canje', 'Clientes'];
+
+  const prodRes = resolveViewSheetTitles({}, 'products', sheets);
+  assert(
+    prodRes.main === 'Stock_Bodega' &&
+      prodRes.target === 'Catalogo_Maestro' &&
+      prodRes.events === 'FRC' &&
+      prodRes.policies === 'Politicas_Canje',
+    'excluye hojas técnicas (_) al detectar main y resuelve products/policies automáticamente',
+    prodRes
+  );
+
+  const customRes = resolveViewSheetTitles({ main: 'Vencimientos_Inventario' }, 'Clientes', ['Vencimientos_Inventario', 'Clientes']);
+  assert(
+    customRes.target === 'Clientes' && customRes.events === undefined,
+    'preserva tablas agregadas personalizadas sin colisionar con main ni falsos eventos',
+    customRes
+  );
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -1075,6 +1099,7 @@ async function main() {
   await testBuiltInScriptUrlResolution();
   await testFrcFormFieldCustomization();
   await testTableCapabilitiesHardening();
+  await testViewSheetResolution();
 
   teardownDom();
 

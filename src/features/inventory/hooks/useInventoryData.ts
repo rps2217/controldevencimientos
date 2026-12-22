@@ -238,6 +238,7 @@ export function useInventoryData({
       if (!reuseSessionMeta) setMetadata(meta);
       const allSheets = reuseSessionMeta ? sessionMetaCache!.titles : meta.sheets.map(s => s.properties.title);
       
+      let configChanged = false;
       if (!reuseSessionMeta) {
       // 1. Opción 2: Script Properties (PropertiesService)
       let foundRemoteConfig = false;
@@ -279,7 +280,7 @@ export function useInventoryData({
 
       if (remoteConfigToMerge) {
         currentConfig = mergeCloudConfigs(currentConfig, remoteConfigToMerge);
-        writeStorage(STORAGE_KEYS.SHEET_CONFIG, currentConfig);
+        configChanged = true;
       }
       sessionMetaCache = { meta, titles: allSheets, at: Date.now() };
       configCheckedRef.current = true;
@@ -295,12 +296,18 @@ export function useInventoryData({
         target: targetSheetTitle,
       } = titles;
 
-      if (!currentConfig.main && mainSheetTitle) currentConfig.main = mainSheetTitle;
-      if (!currentConfig.events && eventsSheetTitle) currentConfig.events = eventsSheetTitle;
-      if (!currentConfig.products && prodSheetTitle) currentConfig.products = prodSheetTitle;
-      if (!currentConfig.policies && polSheetTitle) currentConfig.policies = polSheetTitle;
-      if (!currentConfig.recepBultos && recepBultosSheetTitle) currentConfig.recepBultos = recepBultosSheetTitle;
-      if (currentConfig !== sheetConfig) {
+      const autoUpdates: Partial<SheetConfig> = {};
+      if (!currentConfig.main && mainSheetTitle) autoUpdates.main = mainSheetTitle;
+      if (!currentConfig.events && eventsSheetTitle) autoUpdates.events = eventsSheetTitle;
+      if (!currentConfig.products && prodSheetTitle) autoUpdates.products = prodSheetTitle;
+      if (!currentConfig.policies && polSheetTitle) autoUpdates.policies = polSheetTitle;
+      if (!currentConfig.recepBultos && recepBultosSheetTitle) autoUpdates.recepBultos = recepBultosSheetTitle;
+
+      if (Object.keys(autoUpdates).length > 0) {
+        currentConfig = { ...currentConfig, ...autoUpdates };
+        configChanged = true;
+      }
+      if (configChanged) {
         setSheetConfig(currentConfig);
         writeStorage(STORAGE_KEYS.SHEET_CONFIG, currentConfig);
       }
@@ -378,7 +385,7 @@ export function useInventoryData({
           const parsedItems = parseSheetRows(
             rows,
             targetSheetProp.title,
-            schemaKeysFor(sheetConfig, targetSheetProp.title)
+            schemaKeysFor(currentConfig, targetSheetProp.title)
           );
           if (isStale()) return;
           renderedViewRef.current = currentView;
@@ -397,7 +404,7 @@ export function useInventoryData({
 
       // Prefetch en idle de Incidencias: el cambio desde Vencimientos se siente instantáneo
       if (currentView === 'main' && !forceRefresh) {
-        const eventsTitle = currentConfig.events || 'FRC';
+        const eventsTitle = eventsSheetTitle || currentConfig.events || 'FRC';
         if (!memorySheetCache.has(eventsTitle) && !prefetchInflight.has(eventsTitle)) {
           prefetchInflight.add(eventsTitle);
           setTimeout(() => {
@@ -464,10 +471,14 @@ export function useInventoryData({
         setActiveSheet({ sheetId: 5, title: bultoTitle, hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
         setHeaders(['TIMESTAMP', 'CODIGO_BULTO']);
         setItems(getStoredDemoItems('recepBultos', []));
-      } else {
+      } else if (currentView === 'main' || currentView === 'analytics' || currentView === 'conteo') {
         setActiveSheet({ sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
         setHeaders(SAMPLE_HEADERS);
         setItems(getStoredDemoItems('main', SAMPLE_ITEMS));
+      } else {
+        setActiveSheet({ sheetId: 0, title: currentView, hidden: false, gridProperties: { rowCount: 0, columnCount: 0 } });
+        setHeaders([]);
+        setItems([]);
       }
 
       renderedViewRef.current = currentView;

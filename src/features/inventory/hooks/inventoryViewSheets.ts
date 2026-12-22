@@ -28,17 +28,28 @@ export function resolveExpectedTargetSheet(config: SheetConfig, view: string): s
 
 /** Nombres canónicos de cada módulo, con respaldo por patrón sobre las pestañas existentes. */
 export function resolveViewSheetTitles(config: SheetConfig, view: string, allSheets: string[]): ViewSheetTitles {
-  const main = config.main || allSheets.find((t) => /vencimiento|caducidad/i.test(t)) || allSheets[0] || '';
-  const events = config.events || allSheets.find((t) => /^frc$|evento|incidencia|averia|merma|diferencia|transporte/i.test(t));
-  const products = config.products || allSheets.find((t) => /producto/i.test(t));
-  const policies = config.policies || allSheets.find((t) => /pol[ií]tica|politica|canje/i.test(t));
-  const recepBultos = config.recepBultos || allSheets.find((t) => /bulto|recep/i.test(t));
+  const visibleSheets = allSheets.filter((t) => !/^_/i.test(t.trim()));
+  const main = config.main || visibleSheets.find((t) => /vencimiento|caducidad/i.test(t)) || visibleSheets[0] || '';
+  const nonMainSheets = visibleSheets.filter((t) => t !== main);
+  const events =
+    config.events ||
+    nonMainSheets.find((t) => /^frc$/i.test(t.trim())) ||
+    nonMainSheets.find((t) => /frc|evento|incidencia|averia|merma|diferencia|transporte/i.test(t));
+  const products =
+    config.products ||
+    nonMainSheets.find((t) => t !== events && /producto|cat[aá]logo/i.test(t));
+  const policies =
+    config.policies ||
+    nonMainSheets.find((t) => t !== events && t !== products && /pol[ií]tica|canje/i.test(t));
+  const recepBultos =
+    config.recepBultos ||
+    nonMainSheets.find((t) => t !== events && t !== products && t !== policies && /bulto|recep/i.test(t));
 
   let target: string;
-  if (view === 'main' || view === 'analytics' || view === 'conteo') target = config.main || allSheets[0] || '';
+  if (view === 'main' || view === 'analytics' || view === 'conteo') target = main;
   else if (view === 'events') target = config.events || events || '';
-  else if (view === 'products') target = config.products || '';
-  else if (view === 'policies') target = config.policies || '';
+  else if (view === 'products') target = config.products || products || '';
+  else if (view === 'policies') target = config.policies || policies || '';
   else if (view === 'recepBultos') target = config.recepBultos || recepBultos || 'RECEP_BULTOS';
   else target = view;
 

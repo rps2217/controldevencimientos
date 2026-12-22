@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { SheetConfig } from '../types';
 import { saveCloudConfig, saveScriptPropertiesConfig } from '../lib/sheets';
 import { getErrorMessage } from '../utils/pureCalculations';
+import type { ToastType } from '../components/common/ToastContainer';
 
 export type ConfigStorageMode = 'properties' | 'sheet' | 'local';
 
@@ -16,7 +17,8 @@ export type ConfigStorageMode = 'properties' | 'sheet' | 'local';
  */
 export function useCloudConfigSync(
   sheetConfig: SheetConfig,
-  setIsSyncingCloud: (value: boolean) => void
+  setIsSyncingCloud: (value: boolean) => void,
+  showToast?: (message: string, type?: ToastType, title?: string, duration?: number) => unknown
 ) {
   const [hasCloudConfigSheet, setHasCloudConfigSheet] = useState<boolean>(false);
   const [cloudConfigSheetName, setCloudConfigSheetName] = useState<string>('_CONFIG_APP');
@@ -29,10 +31,17 @@ export function useCloudConfigSync(
       setIsSyncingCloud(true);
       await saveScriptPropertiesConfig(sheetConfig);
       setConfigStorageMode('properties');
-      setSyncSuccessMessage('¡Configuración guardada en la Nube con PropertiesService (Opción 2)!');
+      const okMsg = '¡Configuración guardada en la Nube con PropertiesService (Opción 2)!';
+      setSyncSuccessMessage(okMsg);
+      showToast?.(okMsg, 'success', 'Configuración Sincronizada');
       setTimeout(() => setSyncSuccessMessage(null), 4000);
     } catch (err: unknown) {
-      alert(`Error al guardar en PropertiesService: ${getErrorMessage(err)}. Verifica haber pegado el código actualizado en Apps Script.`);
+      const errMsg = `Error al guardar en PropertiesService: ${getErrorMessage(err)}. Verifica haber pegado el código actualizado en Apps Script.`;
+      if (showToast) {
+        showToast(errMsg, 'error', 'Error de Sincronización');
+      } else {
+        console.warn(errMsg);
+      }
     } finally {
       setIsSyncingCloud(false);
     }
@@ -46,10 +55,17 @@ export function useCloudConfigSync(
       await saveCloudConfig(sheetConfig, targetSheet);
       setHasCloudConfigSheet(true);
       setConfigStorageMode('sheet');
-      setSyncSuccessMessage('¡Configuración guardada con éxito en la pestaña ' + targetSheet + '!');
+      const okMsg = `¡Configuración guardada con éxito en la pestaña ${targetSheet}!`;
+      setSyncSuccessMessage(okMsg);
+      showToast?.(okMsg, 'success', 'Configuración Sincronizada');
       setTimeout(() => setSyncSuccessMessage(null), 4000);
     } catch (err: unknown) {
-      alert(`Error al guardar en la nube: ${getErrorMessage(err)}`);
+      const errMsg = `Error al guardar en la nube: ${getErrorMessage(err)}`;
+      if (showToast) {
+        showToast(errMsg, 'error', 'Error de Sincronización');
+      } else {
+        console.warn(errMsg);
+      }
     } finally {
       setIsSyncingCloud(false);
     }
