@@ -91,10 +91,10 @@ export const DashboardPageHeader: React.FC = () => {
   }, [canExpire, canLogEvents, pmMetrics, eventResolutionMetrics]);
 
   return (
-    <div className="bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 shrink-0 px-3 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-xs transition-colors">
+    <div className="bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 shrink-0 px-3 sm:px-5 py-1 flex items-center justify-between gap-2.5 text-xs transition-colors">
 
       {/* LEFT ZONE: AppSheet Segmented Slices Navigation */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5">
+      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5">
         {hasSlices ? (
           <>
             {/* Tab: Todas */}

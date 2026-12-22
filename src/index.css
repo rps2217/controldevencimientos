@@ -1,8 +1,23 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
   html.dark {
     color-scheme: dark;
     background-color: #020617;
@@ -28,6 +43,16 @@
 
 }
 
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
 @layer components {
   .app-panel {
     @apply rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900;
@@ -38,7 +63,7 @@
   }
 
   .app-button {
-    @apply px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply px-4 py-2 rounded-lg font-semibold text-xs transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0;
   }
 }
 
@@ -62,12 +87,11 @@ a:focus-visible,
   }
 }
 
-/* Concepto tablet: en dispositivos táctiles, todo botón e input mide al
-   menos 44px de alto (objetivo táctil recomendado) y los campos usan 16px
-   para evitar el zoom automático en iOS. No afecta al layout con mouse.
-   Se excluyen los switches (w-9) para no deformar su píldora. */
+/* Dispositivos táctiles: objetivo mínimo cómodo en controles primarios e inputs
+   (16px evita zoom automático en iOS). Excluye switches (w-9) y controles
+   compactos marcados explícitamente (.touch-compact o botones de limpieza inline). */
 @media (pointer: coarse) {
-  button:not([class~="w-9"]) {
+  button:not([class~="w-9"]):not(.touch-compact) {
     min-height: 44px;
   }
 

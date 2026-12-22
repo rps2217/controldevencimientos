@@ -91,7 +91,7 @@ export const FloatingBulkActionBar: React.FC = () => {
   return (
     <div 
       ref={barRef}
-      className="fixed bottom-4 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 z-50 bg-slate-900/95 backdrop-blur-md text-white px-3 py-2 rounded-2xl shadow-2xl flex items-center gap-2 border border-slate-700/80 max-w-full overflow-visible animate-in slide-in-from-bottom-6 fade-in duration-200 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+      className="fixed bottom-[4.25rem] lg:bottom-11 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 z-50 bg-slate-900/95 backdrop-blur-md text-white px-3 py-2 rounded-xl shadow-2xl flex items-center gap-2 border border-slate-700/80 max-w-full overflow-visible animate-in slide-in-from-bottom-6 fade-in duration-200"
     >
       {/* 1. SELECTION COUNT BADGE */}
       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700/60 text-xs shrink-0 font-medium">

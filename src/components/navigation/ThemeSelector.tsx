@@ -33,10 +33,11 @@ export const ThemeSelector: React.FC = () => {
   const actual = OPCIONES.find(o => o.mode === themeMode) ?? OPCIONES[0];
 
   return (
-    <div className="relative hidden md:block" ref={contenedorRef}>
+    <div className="relative" ref={contenedorRef}>
       <button
+        type="button"
         onClick={() => setAbierto(!abierto)}
-        className="h-10 w-10 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-2xs flex items-center justify-center cursor-pointer active:scale-95 shrink-0"
+        className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center justify-center cursor-pointer active:scale-95 shrink-0"
         title={`Tema visual actual: ${actual.label}`}
         aria-label={`Tema visual actual: ${actual.label}. Cambiar tema`}
         aria-haspopup="true"

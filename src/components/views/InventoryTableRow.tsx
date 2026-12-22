@@ -21,6 +21,8 @@ import { evaluateItemFormatRules, renderFormatRuleIcon, getColumnFormatStyle } f
 import { InlineEditCell } from '../views/InlineEditCell';
 import { CalculationColumnsContext } from '../../utils/pureCalculations';
 
+const NUMERIC_HEADER_RE = /^(cant|cantidad|stock|saldo|dif|diferencia|precio|costo|valor|total|unidades|f[ií]sico|te[oó]rico|monto)/i;
+
 export interface InventoryTableRowProps {
   item: InventoryItem;
   virtualIndex: number;
@@ -42,6 +44,8 @@ export interface InventoryTableRowProps {
   isSelected: boolean;
   /** Registro cuyo detalle se muestra en el panel maestro-detalle. */
   isActiveDetail?: boolean;
+  /** Fila enfocada mediante navegación por teclado (flechas). */
+  isFocused?: boolean;
   frcBodFilter: string[];
   getColWidth: (headerId: string, label: string) => number;
   measureElementRef?: (node: HTMLElement | null) => void;
@@ -82,6 +86,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   isCatalog = false,
   isSelected,
   isActiveDetail = false,
+  isFocused = false,
   frcBodFilter,
   getColWidth,
   measureElementRef,
@@ -172,10 +177,12 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
     rowBgClass = 'bg-blue-50/80 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-500/50 hover:bg-blue-100/80 dark:hover:bg-blue-900/60';
   } else if (isSelected) {
     rowBgClass = 'bg-blue-50/60 dark:bg-blue-950/50 hover:bg-blue-100/80 dark:hover:bg-blue-900/60';
+  } else if (isFocused) {
+    rowBgClass = zebraBgClass + ' ring-2 ring-inset ring-blue-400/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/70';
   } else if (isEventView) {
     rowBgClass = eventResStatus?.isResolved
-      ? (isOdd ? 'bg-emerald-50/40 dark:bg-emerald-950/30' : 'bg-emerald-50/20 dark:bg-emerald-950/15') + ' border-l-4 border-l-emerald-500 hover:bg-emerald-100/50 dark:hover:bg-emerald-950/40'
-      : (isOdd ? 'bg-amber-50/50 dark:bg-amber-950/35' : 'bg-amber-50/25 dark:bg-amber-950/20') + ' border-l-4 border-l-amber-500 hover:bg-amber-100/60 dark:hover:bg-amber-950/45';
+      ? (isOdd ? 'bg-emerald-50/35 dark:bg-emerald-950/25' : 'bg-emerald-50/15 dark:bg-emerald-950/15') + ' hover:bg-emerald-100/45 dark:hover:bg-emerald-950/40'
+      : (isOdd ? 'bg-amber-50/40 dark:bg-amber-950/30' : 'bg-amber-50/20 dark:bg-amber-950/15') + ' hover:bg-amber-100/50 dark:hover:bg-amber-950/45';
   }
 
   return (
@@ -531,6 +538,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
         }) : null;
         const colWidth = getColWidth(header, header);
         const isProveedorCol = /proveedor|vendor|supplier/i.test(header) || proveedorCol === header;
+        const isNumericCol = colSchema?.type === 'number' || NUMERIC_HEADER_RE.test(header.trim());
         const colFormatStyle = getColumnFormatStyle(formatResult, header, headers, customAliases);
 
         return (
@@ -545,10 +553,12 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
               } : {})
             }}
             className={`hidden md:table-cell ${paddingClass} truncate ${
+              isNumericCol ? 'text-right tabular-nums' : ''
+            } ${
               colFormatStyle?.textColor ? '' : 'text-slate-800 dark:text-slate-200'
             }`}
           >
-            <div className="w-full flex justify-start items-center overflow-hidden">
+            <div className={`w-full flex items-center overflow-hidden ${isNumericCol ? 'justify-end' : 'justify-start'}`}>
               {isProductsView && isSku ? (
                 <button 
                   onClick={() => onClickItem(item)}

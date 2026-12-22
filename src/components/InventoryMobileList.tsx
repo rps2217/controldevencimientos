@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
+import { FilterX } from 'lucide-react';
 import { useDashboard } from '../context/DashboardContext';
 import { InventoryItem } from '../types';
-import { getItemStatus, formatDisplayDate } from '../utils/dateCalculations';
+import { getItemStatus, getItemResolutionStatus, formatDisplayDate } from '../utils/dateCalculations';
 import { createColumnsContext } from '../utils/pureCalculations';
 import { findColumnBySemantic } from '../utils/columnAliases';
 import { buildProviderNameMap, resolveProviderDisplay } from '../utils/providerNameMap';
@@ -26,6 +27,8 @@ export const InventoryMobileList: React.FC = () => {
   );
   const providerMap = useMemo(() => buildProviderNameMap(dashboard.products), [dashboard.products]);
   const canExpire = dashboard.tableCapabilities?.has('vencimiento') ?? false;
+  const canResolve = dashboard.tableCapabilities?.has('incidencia') ?? false;
+  const hasActiveFilters = dashboard.hasActiveFilters ?? false;
   const activeRowIndex = dashboard.selectedProduct?._rowIndex;
 
   const columnsContext = useMemo(() => createColumnsContext(headers), [headers]);
@@ -48,19 +51,35 @@ export const InventoryMobileList: React.FC = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-900">
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pb-24">
+      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pb-20">
         {rows.length === 0 && (
-          <p className="p-8 text-center text-sm text-slate-400">Sin registros para mostrar.</p>
+          <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+              {hasActiveFilters ? 'Sin resultados para los filtros activos.' : 'Sin registros para mostrar.'}
+            </p>
+            {hasActiveFilters && dashboard.clearAllFilters && (
+              <button
+                type="button"
+                onClick={dashboard.clearAllFilters}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <FilterX className="h-3.5 w-3.5" />
+                <span>Limpiar filtros</span>
+              </button>
+            )}
+          </div>
         )}
         {rows.map((row, idx) => {
           if (row.type === 'header') {
             return (
               <div
                 key={'h-' + row.groupKey}
-                className="sticky top-0 z-10 bg-blue-100/95 dark:bg-blue-950/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-blue-800 dark:text-blue-200 backdrop-blur"
+                className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 border-b border-slate-200/80 dark:border-slate-700/80 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-slate-700 dark:text-slate-200 backdrop-blur-xs flex items-center justify-between"
               >
-                {row.groupKey}
-                <span className="ml-1 font-normal text-blue-600/80 dark:text-blue-300/80">({row.count})</span>
+                <span className="truncate">{row.groupKey}</span>
+                <span className="font-mono tabular-nums text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 ml-2">
+                  {row.count}
+                </span>
               </div>
             );
           }
@@ -69,6 +88,12 @@ export const InventoryMobileList: React.FC = () => {
           const checked = selectedIds.has(rowIndex);
           const isActive = Number(activeRowIndex) === rowIndex;
           const status = canExpire ? getItemStatus(item, headers, columnsContext) : null;
+          const resolution = canResolve && !canExpire ? getItemResolutionStatus(item, headers, columnsContext) : null;
+          const showActionTag = Boolean(
+            status &&
+            (status.code === 'EXPIRED' || status.code === 'RETIRE_NOW' || status.code === 'UPCOMING') &&
+            (status.actionType === 'CANJE_PROVEEDOR' || status.actionType === 'MERMA_DIRECTA')
+          );
           const sku = skuCol ? String(item[skuCol] ?? '') : String(item.SKU ?? item.sku ?? '');
           const desc = descCol ? String(item[descCol] ?? '') : '';
           const dateVal = dateCol ? item[dateCol] : undefined;
@@ -82,37 +107,68 @@ export const InventoryMobileList: React.FC = () => {
             <div
               key={item._entityKey ?? rowIndex ?? idx}
               onClick={() => openItem(item)}
-              className={`flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors ${
+              className={`flex cursor-pointer items-start gap-1.5 px-2 py-2.5 transition-colors ${
                 isActive
-                  ? 'bg-blue-50 dark:bg-blue-950/40'
-                  : 'active:bg-slate-100 dark:active:bg-slate-800'
+                  ? 'bg-blue-50/80 dark:bg-blue-950/40'
+                  : checked
+                  ? 'bg-blue-50/50 dark:bg-blue-950/25'
+                  : 'active:bg-slate-50 dark:active:bg-slate-800/70'
               }`}
             >
-              <input
-                type="checkbox"
-                checked={checked}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => dashboard.onSelectRow?.(rowIndex, e.target.checked)}
-                aria-label={'Seleccionar ' + (sku || 'fila')}
-                className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
-              />
-              <div className="min-w-0 flex-1">
+              {/* Hitbox táctil mínimo de 44×44px */}
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dashboard.onSelectRow?.(rowIndex, !checked);
+                }}
+                className="flex h-11 w-11 shrink-0 -my-1 items-center justify-center cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => dashboard.onSelectRow?.(rowIndex, e.target.checked)}
+                  aria-label={'Seleccionar ' + (sku || 'fila')}
+                  className="h-5 w-5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 pr-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
+                  <span className="truncate font-mono tabular-nums text-[13px] font-semibold text-slate-900 dark:text-slate-100">
                     {sku || '-'}
                   </span>
                   {status && (
-                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${status.color}`}>
+                    <span className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${status.color}`}>
                       {status.label}
+                    </span>
+                  )}
+                  {resolution && (
+                    <span
+                      className={`shrink-0 inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                        resolution.isResolved
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                      }`}
+                    >
+                      {resolution.isResolved ? 'Realizado' : 'Pendiente'}
                     </span>
                   )}
                 </div>
                 {desc && (
-                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">{desc}</p>
+                  <p className="truncate text-xs text-slate-600 dark:text-slate-300 mt-0.5">{desc}</p>
                 )}
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                   {hasDate && <span>Vto: {formatDisplayDate(dateVal)}</span>}
+                  {hasDate && (hasQty || hasProvider || showActionTag) && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
                   {hasQty && <span>Cant: {String(qty)}</span>}
+                  {hasQty && (hasProvider || showActionTag) && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
+                  {showActionTag && status && (
+                    <span className={status.actionType === 'CANJE_PROVEEDOR' ? 'font-semibold text-indigo-600 dark:text-indigo-400' : 'font-semibold text-rose-600 dark:text-rose-400'}>
+                      {status.actionType === 'CANJE_PROVEEDOR' ? 'Canje' : 'Merma'}
+                    </span>
+                  )}
+                  {showActionTag && hasProvider && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
                   {hasProvider && <span className="truncate">{resolveProviderDisplay(provider, providerMap)}</span>}
                 </div>
               </div>

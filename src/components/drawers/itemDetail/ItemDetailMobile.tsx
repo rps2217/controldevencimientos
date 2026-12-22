@@ -189,21 +189,26 @@ export const ItemDetailMobile: React.FC<ItemDetailMobileProps> = ({
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex-1 min-w-0 pl-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+          <div className="flex-1 min-w-0 pl-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
                 {detailMode === 'vencimiento' ? 'Vencimiento' : detailMode === 'incidencia' ? 'Incidencia' : detailMode === 'catalogo' ? 'Catálogo' : 'Política'}
               </span>
-              {status && (
-                <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold">{status.label}</span>
+              {detailMode === 'vencimiento' && status && (
+                <span className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${status.color}`}>
+                  {status.icon}
+                  <span>{status.label}</span>
+                </span>
               )}
             </div>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">{name}</h1>
-            <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-              <span className="font-mono text-xs">{sku}</span>
-              <span className="w-0.5 h-3 bg-slate-400 dark:bg-slate-600 mx-1"></span>
+            <h1 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-tight truncate mt-0.5">{name}</h1>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 min-w-0">
+              <span className="font-mono tabular-nums shrink-0">{sku}</span>
               {providerVal && (
-                <span className="truncate max-w-[120px]">{String(providerVal)}</span>
+                <>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="truncate">{String(providerVal)}</span>
+                </>
               )}
             </div>
           </div>
@@ -211,8 +216,13 @@ export const ItemDetailMobile: React.FC<ItemDetailMobileProps> = ({
           <button
             type="button"
             onClick={handleToggleActions}
-            className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0 ${
+              showActions
+                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
             aria-label="Más acciones"
+            aria-expanded={showActions}
           >
             <MoreHorizontal className="w-5 h-5" />
           </button>
@@ -332,126 +342,126 @@ export const ItemDetailMobile: React.FC<ItemDetailMobileProps> = ({
         </div>
       </div>
 
-      {/* Barra de acciones flotante inferior */}
-      <div className="flex-shrink-0 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 backdrop-blur-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Acciones principales */}
-          <div className="flex flex-wrap gap-2">
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => { onClose(); onEdit(product); }}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-white text-sm font-medium shadow-sm hover:bg-blue-700 active:bg-blue-800 transition-colors"
-              >
-                <Edit2 className="w-4 h-4" />
-                <span>Editar</span>
-              </button>
-            )}
-            {canDelete && (
-              <button
-                type="button"
-                onClick={() => { onClose(); onDeleteRow?.(product); }}
-                className="flex items-center gap-2 rounded-xl bg-rose-600 px-3 py-2 text-white text-sm font-medium shadow-sm hover:bg-rose-700 active:bg-rose-800 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Eliminar</span>
-              </button>
-            )}
-          </div>
-
-          {/* Acciones secundarias */}
-          {(canPrintBarcode || canPrintBluetooth || canCopy || hasSecondaryActions) && showActions ? (
-            <div className="flex flex-wrap gap-2">
-              {canPrintBarcode && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onPrintBarcode?.(product); }}
-                  className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Imprimir</span>
-                </button>
-              )}
-              {canPrintBluetooth && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onPrintBluetooth?.(product); }}
-                  className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  <BarcodeIcon className="w-4 h-4 text-indigo-500" />
-                  <span>Etiqueta</span>
-                </button>
-              )}
-              {canCopy && (
-                <button
-                  type="button"
-                  onClick={() => { onClose(); onCopy?.(product); }}
-                  className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>Copiar</span>
-                </button>
-              )}
-              {hasSecondaryActions && (
-                <button
-                  type="button"
-                  onClick={handleToggleActions}
-                  className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  <MoreHorizontal className="w-4 h-4" />
-                  <span>Más</span>
-                </button>
-              )}
-              {hasSecondaryActions && showActions && (
-                <>
-                  {onDraftCanje && (
-                    <button
-                      type="button"
-                      onClick={() => { onClose(); onDraftCanje(product); }}
-                      className="flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-800/50 transition-colors"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>Canje</span>
-                    </button>
-                  )}
-                  {onRegisterMerma && (
-                    <button
-                      type="button"
-                      onClick={() => { onClose(); onRegisterMerma(product); }}
-                      className="flex items-center gap-2 rounded-xl bg-orange-50 dark:bg-orange-900/30 px-3 py-2 text-orange-700 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-800/50 transition-colors"
-                    >
-                      <AlertCircle className="w-4 h-4" />
-                      <span>Merma</span>
-                    </button>
-                  )}
-                  {onOpenDrainageReport && (
-                    <button
-                      type="button"
-                      onClick={() => { onClose(); onOpenDrainageReport(); }}
-                      className="flex items-center gap-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 px-3 py-2 text-blue-700 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800/50 transition-colors"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Drenaje</span>
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          ) : null}
-
-          {/* Botón de nuevo evento */}
+      {/* Barra inferior ergonómica: máximo 2 acciones principales */}
+      <div className="flex-shrink-0 px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex items-center gap-2.5">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => { onClose(); onEdit(product); }}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-white text-sm font-semibold hover:bg-blue-700 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Edit2 className="w-4 h-4 shrink-0" />
+              <span>Editar</span>
+            </button>
+          )}
           {onNewEventForProduct && (
             <button
               type="button"
               onClick={() => { onClose(); onNewEventForProduct(sku); }}
-              className="flex w-full items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2.5 text-white text-sm font-medium shadow-md hover:bg-indigo-700 active:bg-indigo-800 transition-colors"
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 text-slate-900 dark:text-slate-100 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
               <span>Nuevo Evento</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Bottom Sheet limpio para acciones secundarias y destructivas */}
+      {showActions && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label="Acciones del registro">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150"
+            onClick={() => setShowActions(false)}
+          />
+          <div className="relative z-10 rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl animate-in slide-in-from-bottom duration-200">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
+            <div className="mb-2 px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Acciones adicionales
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {canPrintBarcode && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onPrintBarcode?.(product); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 px-3 text-sm font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span className="truncate">Imprimir</span>
+                </button>
+              )}
+              {canPrintBluetooth && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onPrintBluetooth?.(product); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 px-3 text-sm font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  <BarcodeIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span className="truncate">Etiqueta BT</span>
+                </button>
+              )}
+              {canCopy && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onCopy?.(product); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 px-3 text-sm font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span className="truncate">Duplicar</span>
+                </button>
+              )}
+              {onDraftCanje && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onDraftCanje(product); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 text-sm font-medium text-amber-800 dark:text-amber-300 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Canje</span>
+                </button>
+              )}
+              {onRegisterMerma && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onRegisterMerma(product); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-800 px-3 text-sm font-medium text-orange-800 dark:text-orange-300 cursor-pointer"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Merma</span>
+                </button>
+              )}
+              {onOpenDrainageReport && (
+                <button
+                  type="button"
+                  onClick={() => { setShowActions(false); onClose(); onOpenDrainageReport(); }}
+                  className="flex h-11 items-center gap-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 px-3 text-sm font-medium text-blue-800 dark:text-blue-300 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Drenaje</span>
+                </button>
+              )}
+            </div>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => { setShowActions(false); onClose(); onDeleteRow?.(product); }}
+                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 text-sm font-semibold text-rose-700 dark:text-rose-300 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Eliminar registro</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowActions(false)}
+              className="mt-2 flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

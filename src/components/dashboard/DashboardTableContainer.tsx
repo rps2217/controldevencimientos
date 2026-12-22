@@ -34,9 +34,9 @@ export const DashboardTableContainer: React.FC = () => {
       )}
 
       {otherSheets.length > 0 && (
-        <div className="flex items-center gap-1.5 px-3 sm:px-6 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 overflow-x-auto no-scrollbar shrink-0">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
-            Otras hojas
+        <div className="flex items-center gap-1.5 px-3 sm:px-5 py-1 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 overflow-x-auto no-scrollbar shrink-0">
+          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 shrink-0 mr-0.5 whitespace-nowrap">
+            Hojas:
           </span>
           {otherSheets.map((title) => (
             <button
@@ -44,10 +44,10 @@ export const DashboardTableContainer: React.FC = () => {
               type="button"
               onClick={() => setActiveView?.(title)}
               title={title}
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`touch-compact shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 activeView === title
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-700'
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {title}
@@ -64,13 +64,13 @@ export const DashboardTableContainer: React.FC = () => {
       </div>
 
       {/* Minimalist Footer Bar */}
-      <div className="px-3 sm:px-6 py-2 bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
+      <div className="px-3 sm:px-5 py-1.5 bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
         <div className="flex items-center gap-2.5 flex-wrap justify-between sm:justify-start w-full sm:w-auto">
-          <span className="text-[11px] font-medium">
+          <span className="text-[11px] font-medium tabular-nums">
             {filteredItems.length === totalItemsCount ? (
-              <span><strong className="text-slate-700 dark:text-slate-200 font-bold">{totalItemsCount}</strong> registros</span>
+              <span><strong className="text-slate-700 dark:text-slate-200 font-semibold">{totalItemsCount}</strong> registros</span>
             ) : (
-              <span>Mostrando <strong className="text-slate-700 dark:text-slate-200 font-bold">{filteredItems.length}</strong> de <strong className="text-slate-700 dark:text-slate-200 font-bold">{totalItemsCount}</strong></span>
+              <span>Mostrando <strong className="text-slate-700 dark:text-slate-200 font-semibold">{filteredItems.length}</strong> de <strong className="text-slate-700 dark:text-slate-200 font-semibold">{totalItemsCount}</strong></span>
             )}
           </span>
 

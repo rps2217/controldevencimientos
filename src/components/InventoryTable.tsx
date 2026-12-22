@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { InventoryItem, EventCategory } from '../types';
 import { ColumnFilterMenu } from './views/ColumnFilterMenu';
 import { InventoryTableRow } from './views/InventoryTableRow';
-import { GripVertical, ChevronDown } from 'lucide-react';
+import { GripVertical, ChevronDown, FilterX } from 'lucide-react';
 import { findColumnBySemantic } from '../utils/columnAliases';
 import { EVENT_CATEGORIES } from '../utils/dateCalculations';
 import { useDashboard } from '../context/DashboardContext';
@@ -19,6 +19,7 @@ const EMPTY_RECORD: Record<string, any> = {};
 const EMPTY_ANY: any[] = [];
 const NOOP = () => {};
 const NOOP_FILTER_TOGGLE = (prev: string[], _val: string, _isMulti?: boolean) => prev;
+const NUMERIC_HEADER_RE = /^(cant|cantidad|stock|saldo|dif|diferencia|precio|costo|valor|total|unidades|f[ií]sico|te[oó]rico|monto)/i;
 
 export const InventoryTable: React.FC = () => {
   const dashboard = useDashboard();
@@ -314,12 +315,13 @@ export const InventoryTable: React.FC = () => {
                 const isBodCol = header === frcBodCol || /^frc(_|\s)?bod/i.test(header.trim()) || bodSemanticCol === header || /bodega/i.test(header.trim());
 
                 const alignRight = idx > visibleHeaders.length - 3;
+                const isNumericCol = colSchema?.type === 'number' || NUMERIC_HEADER_RE.test(header.trim());
 
                 return (
                   <th 
                     key={header} 
                     style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
-                    className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group transition-all cursor-grab active:cursor-grabbing hover:bg-slate-100/90 dark:hover:bg-slate-800 select-none ${
+                    className={`${paddingClass} ${isNumericCol ? 'text-right' : 'text-left'} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group transition-all cursor-grab active:cursor-grabbing hover:bg-slate-100/90 dark:hover:bg-slate-800 select-none ${
                       isDraggingThis ? 'opacity-40 scale-[0.98]' : ''
                     } ${
                       isDropTarget ? 'ring-2 ring-blue-500 ring-inset bg-blue-50/50 dark:bg-blue-950/50 shadow-inner' : ''
@@ -457,9 +459,10 @@ export const InventoryTable: React.FC = () => {
 
               {/* Fixed Actions Column Header */}
               {showActionsCol && (
-                <th className={`${paddingClass} text-right bg-slate-50/95 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 border-b border-slate-200/90 dark:border-slate-800 font-bold ${
-                  isSticky ? 'sticky right-0 z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.03)]' : ''
-                }`} style={{ width: '110px', minWidth: '110px', maxWidth: '110px' }}>
+                <th
+                  className={`${paddingClass} text-right bg-slate-50/95 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 border-b border-slate-200/90 dark:border-slate-800 font-bold sticky right-0 z-10 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]`}
+                  style={{ width: '110px', minWidth: '110px', maxWidth: '110px' }}
+                >
                   Acciones
                 </th>
               )}
@@ -468,8 +471,24 @@ export const InventoryTable: React.FC = () => {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm text-slate-700 dark:text-slate-200 block md:table-row-group">
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={visibleHeaders.length + extraCols} className="p-8 text-center text-slate-400 dark:text-slate-500">
-                  No hay datos en esta hoja.
+                <td colSpan={visibleHeaders.length + extraCols} className="p-12 text-center">
+                  <div className="inline-flex flex-col items-center gap-3 max-w-sm">
+                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                      {dashboard.hasActiveFilters
+                        ? 'No hay registros que coincidan con los filtros activos.'
+                        : 'No hay datos cargados en esta hoja.'}
+                    </p>
+                    {dashboard.hasActiveFilters && dashboard.clearAllFilters && (
+                      <button
+                        type="button"
+                        onClick={dashboard.clearAllFilters}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                      >
+                        <FilterX className="w-3.5 h-3.5" />
+                        <span>Limpiar filtros</span>
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (<>
@@ -576,6 +595,7 @@ export const InventoryTable: React.FC = () => {
                 
                 const item = rowData.item;
                 const isInlineActive = isInlineDetail && activeDetailRowIndex === item._rowIndex;
+                const isFocused = focusedRowIndex !== null && filteredItems[focusedRowIndex]?._rowIndex === item._rowIndex;
                 return (
                   <React.Fragment key={`row-group-${item._rowIndex ?? idx}`}>
                     <InventoryTableRow
@@ -594,6 +614,7 @@ export const InventoryTable: React.FC = () => {
                       isCatalog={caps?.has('catalogo') ?? false}
                       isSelected={selectedRowIdSet.has(Number(item._rowIndex))}
                       isActiveDetail={activeDetailRowIndex === item._rowIndex}
+                      isFocused={isFocused}
                       frcBodFilter={frcBodFilter}
                       getColWidth={getColWidth}
                       measureElementRef={measureElementRef}

@@ -36,6 +36,7 @@ export { mergeCloudConfigs, type ModuleViewState };
 
 // Modals & Drawers & Sub-components
 import { Sidebar } from '../../../components/navigation/Sidebar';
+import { MobileBottomNav } from '../../../components/navigation/MobileBottomNav';
 import { DashboardTopNav } from '../../../components/navigation/DashboardTopNav';
 import { DashboardPageHeader } from '../../../components/navigation/DashboardPageHeader';
 import { DashboardFilterPanels } from '../../../components/views/DashboardFilterPanels';
@@ -1279,6 +1280,11 @@ export const InventoryDashboard: React.FC = () => {
 
         {/* MOBILE ONLY FABs (Floating Action Buttons) */}
         {!isSettingsRoute && <DashboardMobileFABs />}
+
+        {/* MOBILE BOTTOM NAVIGATION (Thumb-zone, flex flow — zero overlap) */}
+        {!isSettingsRoute && activeView !== 'conteo' && (
+          <MobileBottomNav />
+        )}
       </div>
 
       {/* WORKSPACE SIDE DRAWER */}
