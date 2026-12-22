@@ -12,7 +12,7 @@ import type { DashboardUIContextType } from '../../../context/DashboardUIProvide
 // Utilities & Hooks
 import { getEventCategory, getItemStatus, createColumnsContext } from '../../../utils/dateCalculations';
 import { findColumnBySemantic } from '../../../utils/columnAliases';
-import { resolveTableCapabilities } from '../../../utils/sliceRegistry';
+import { resolveTableCapabilities, getTableCapabilitySetting } from '../../../utils/sliceRegistry';
 import { applyTableSchemaFormulasPreSorted, sortColumnsByDependency } from '../../../utils/appSheetFormulaEngine';
 import { findTableSchema } from '../../../utils/virtualColumnsEvaluator';
 import { useColumnResize } from '../../../hooks/useColumnResize';
@@ -235,9 +235,14 @@ export const InventoryDashboard: React.FC = () => {
   // por identidad de vista o nombre de pestaña. La corrección manual del usuario se aplica
   // encima, indexada por `activeView` (la misma clave que usan los slices; para hojas no
   // canónicas `activeView` es el título de la pestaña).
+  const tableCapabilityOverride = useMemo(
+    () => getTableCapabilitySetting(sheetConfig, activeView, activeSheet?.title),
+    [sheetConfig, activeView, activeSheet?.title]
+  );
+
   const tableCapabilities = useMemo(
-    () => resolveTableCapabilities(headers, sheetConfig.customAliases, sheetConfig.tableCapabilities?.[activeView]),
-    [headers, sheetConfig.customAliases, sheetConfig.tableCapabilities, activeView]
+    () => resolveTableCapabilities(headers, sheetConfig.customAliases, tableCapabilityOverride, activeView),
+    [headers, sheetConfig.customAliases, tableCapabilityOverride, activeView]
   );
 
   const {
@@ -271,8 +276,15 @@ export const InventoryDashboard: React.FC = () => {
 
   // Contextual intelligence for bulk actions on the current table
   const bulkActionCtx = useMemo(() => {
-    return buildBulkActionContext(headers, activeView, activeSheet?.title, sheetConfig.tableCapabilities?.[activeView]);
-  }, [headers, activeView, activeSheet?.title, sheetConfig.tableCapabilities]);
+    return buildBulkActionContext(
+      headers,
+      activeView,
+      activeSheet?.title,
+      tableCapabilityOverride,
+      sheetConfig.customAliases,
+      tableCapabilities
+    );
+  }, [headers, activeView, activeSheet?.title, tableCapabilityOverride, sheetConfig.customAliases, tableCapabilities]);
 
 
   // Column Resizing Custom Hook
@@ -546,6 +558,7 @@ export const InventoryDashboard: React.FC = () => {
     handleSetBulkVisibility
   } = useTableSlices({
     activeView,
+    activeSheetTitle: activeSheet?.title,
     sheetConfig,
     setSheetConfig,
     saveConfig,
@@ -1282,6 +1295,8 @@ export const InventoryDashboard: React.FC = () => {
       config={globalTicketConfig[activeView] || sheetConfig.ticketPrintConfig?.[activeView] || {}} 
       activeView={activeView}
       mode={ticketPrintMode}
+      capabilities={tableCapabilities}
+      customAliases={sheetConfig.customAliases}
     />
     </DashboardProvider>
   );

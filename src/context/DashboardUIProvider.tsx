@@ -65,6 +65,8 @@ export interface DashboardUIContextType {
   handleToggleSummaryView?: () => void;
   areFiltersVisible?: boolean;
   setAreFiltersVisible?: React.Dispatch<React.SetStateAction<boolean>>;
+  isShiftMissionsOpen?: boolean;
+  setIsShiftMissionsOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   isWorkerProcessing?: boolean;
   isRelationalActive?: boolean;
   hiddenColumns?: Record<string, string[]>;

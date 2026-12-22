@@ -92,7 +92,7 @@ export function useInventoryMutations({
       let targetExistingItem = editingItem;
       let isConsolidatingWithExisting = false;
 
-      if (!targetExistingItem && (tableCapabilities.has('vencimiento') || /vencimiento|caducidad|stock/i.test(activeSheet.title))) {
+      if (!targetExistingItem && tableCapabilities.has('vencimiento')) {
         const matched = findExistingItemByCuVc(formData, items, headers, sheetConfig.customAliases);
         if (matched.exists && matched.existingItem) {
           targetExistingItem = matched.existingItem;
@@ -130,7 +130,7 @@ export function useInventoryMutations({
       }
 
       // Auto-generate ID_FRC for FRC / incidence sheets if empty
-      if (tableCapabilities.has('incidencia') || /^frc/i.test(activeSheet.title.trim())) {
+      if (tableCapabilities.has('incidencia')) {
         const idCol = headers.find(h => /^id_frc$/i.test(h.trim())) || (!tableCapabilities.has('vencimiento') ? findColumnBySemantic(headers, 'id') : undefined);
         if (idCol && !mergedFormData[idCol]) {
           mergedFormData[idCol] = crypto.randomUUID();

@@ -411,19 +411,23 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
       for (let i = 0; i < len; i++) {
         const item = augmentedItems[i];
 
-        // View constraints. `VENC. CERC.` es un evento FRC, no vencimiento: el radar
-        // sólo admite VENCIMIENTO puro y el registro FRC todo lo demás. Mismo gate que
-        // el worker (`inventoryWorker.ts`), para que las dos rutas no puedan divergir.
-        if (canExpire) {
+        // View constraints. `VENC. CERC.` es un evento FRC, no vencimiento: cuando la tabla
+        // es solo de vencimientos (`canExpire && !canLogEvents`), el radar sólo admite
+        // VENCIMIENTO puro. Si el usuario habilitó ambas capacidades a la vez, se permiten
+        // ambas categorías y se aplican ambos conjuntos de filtros activos.
+        const isPureExpiry = canExpire && !canLogEvents;
+        if (isPureExpiry) {
           const cat = getEventCategory(item, headers, fallbackColContext);
           if (!isExpiryDomainItem(cat)) {
             continue;
           }
-          if (frcBodFilterSet && frcBodCol) {
-            const val = item[frcBodCol];
-            const valStr = val !== undefined && val !== null ? String(val).trim() : '';
-            if (!frcBodFilterSet.has(valStr)) continue;
-          }
+        }
+        if ((canExpire || canLogEvents) && frcBodFilterSet && frcBodCol) {
+          const val = item[frcBodCol];
+          const valStr = val !== undefined && val !== null ? String(val).trim() : '';
+          if (!frcBodFilterSet.has(valStr)) continue;
+        }
+        if (canExpire) {
           if (pmRadarFilterSet) {
             const st = getItemStatus(item, headers, fallbackColContext);
             if (!matchesPmRadarFilter({ ...st, isOrphan: item._isOrphan }, pmRadarFilterSet)) {
@@ -436,15 +440,13 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
               continue;
             }
           }
-        } else if (canLogEvents) {
-          const cat = getEventCategory(item, headers, fallbackColContext);
-          if (eventFilterSet && (!cat || !eventFilterSet.has(cat))) {
-            continue;
-          }
-          if (frcBodFilterSet && frcBodCol) {
-            const val = item[frcBodCol];
-            const valStr = val !== undefined && val !== null ? String(val).trim() : '';
-            if (!frcBodFilterSet.has(valStr)) continue;
+        }
+        if (canLogEvents) {
+          if (eventFilterSet) {
+            const cat = getEventCategory(item, headers, fallbackColContext);
+            if (!cat || !eventFilterSet.has(cat)) {
+              continue;
+            }
           }
           if (eventResFilterSet) {
             const isResolved = getItemResolutionStatus(item, headers, fallbackColContext).isResolved;
@@ -666,7 +668,7 @@ export function useInventoryFiltering(props: UseInventoryFilteringProps) {
     // no puedan divergir: en el radar de vencimientos sólo cuentan las filas de
     // vencimiento; en cualquier otro módulo cuentan todas (una fila sin código de
     // evento reconocido nunca se oculta por conteo).
-    domainItemsCount: canExpire ? localMetrics.eventMetrics.vencimientos : localMetrics.eventMetrics.total,
+    domainItemsCount: (canExpire && !canLogEvents) ? localMetrics.eventMetrics.vencimientos : localMetrics.eventMetrics.total,
     pmMetrics: localMetrics.pmMetrics,
     eventResolutionMetrics: localMetrics.eventResolutionMetrics,
     frcBodValues: localMetrics.frcBodValues,

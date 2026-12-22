@@ -603,4 +603,10 @@ export interface CampaignCutoff {
  */
 export type ThemeMode = 'light' | 'dark-slate' | 'dark-gray' | 'dark-sage' | 'dark-amber';
 
+export interface FilterBarConfig {
+  horizonOffsets?: number[];
+  quickChipsLimit?: number;
+  quickChipColumnByView?: Record<string, string>;
+}
+
 export type { DashboardContextType } from './context/DashboardContext';
