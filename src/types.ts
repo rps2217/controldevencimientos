@@ -62,13 +62,9 @@ export interface BackendMirrorConfig {
   autoSyncIntervalSec?: number;
 }
 
-export interface FilterBarConfig {
-  /** Meses del horizonte visibles en la barra de filtros (offsets desde el mes actual). */
-  horizonOffsets?: number[];
-  /** Máximo de chips rápidos visibles (0 = ocultos). */
-  quickChipsLimit?: number;
-  /** Columna forzada para los chips rápidos, por tabla/vista. Sin entrada: detección automática. */
-  quickChipColumnByView?: Record<string, string>;
+export interface TableFormConfig {
+  hiddenFields?: string[];
+  fieldOrder?: string[];
 }
 
 export interface SheetConfig {
@@ -82,14 +78,13 @@ export interface SheetConfig {
   tableBulkActions?: Record<string, TableBulkActionSetting>;
   tableGroupings?: Record<string, TableGroupingSetting>;
   tableCapabilities?: Record<string, TableCapabilitySetting>;
+  formConfigs?: Record<string, TableFormConfig>;
   slices?: TableSlice[];
   hiddenSliceIds?: string[];
   deletedSliceIds?: string[];
   ticketPrintConfig?: GlobalTicketConfig;
   backendMirror?: BackendMirrorConfig;
   enableStickyColumns?: boolean;
-  /** Columnas fijas (pin) por tabla/vista: claves de columna ancladas a la izquierda. Sin entrada, mandan los defaults (SKU + Descripción). */
-  stickyColumns?: Record<string, { left?: string[] }>;
   enabledModules?: Record<string, boolean>;
   formatRules?: FormatRule[];
   operationalTasks?: OperationalTask[];
@@ -606,6 +601,6 @@ export interface CampaignCutoff {
  * Vive aquí y no en `App.tsx` porque la barra superior del dashboard ofrece el
  * selector de tema y no debe importar de su componente raíz (acoplamiento invertido).
  */
-export type ThemeMode = 'light' | 'dark-gray';
+export type ThemeMode = 'light' | 'dark-slate' | 'dark-gray' | 'dark-sage' | 'dark-amber';
 
 export type { DashboardContextType } from './context/DashboardContext';

@@ -1,466 +1,667 @@
-import React, { useMemo, useRef } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useDashboard } from '../context/DashboardContext';
-import { InventoryItem } from '../types';
+import React, { useMemo } from 'react';
+import { InventoryItem, EventCategory } from '../types';
+import { ColumnFilterMenu } from './views/ColumnFilterMenu';
+import { InventoryTableRow } from './views/InventoryTableRow';
+import { GripVertical, ChevronDown } from 'lucide-react';
 import { findColumnBySemantic } from '../utils/columnAliases';
-import { formatDisplayDate, getItemStatus } from '../utils/dateCalculations';
-import type { DisplayRow } from '../features/inventory/hooks/useInventoryFiltering';
-import { cn } from '../shared/lib/classNames';
-import { findTableSchema } from '../utils/virtualColumnsEvaluator';
-import { buildProviderNameMap, resolveProviderDisplay } from '../utils/providerNameMap';
+import { EVENT_CATEGORIES } from '../utils/dateCalculations';
+import { useDashboard } from '../context/DashboardContext';
+import { useModalsActions } from '../context/ModalsContext';
+import { isActionEnabledForTable, buildBulkActionContext } from '../utils/bulkActionsRegistry';
+import { getStoredFormatRules } from '../utils/formatRulesEngine';
+import { InlineItemDetailRow } from './views/InlineItemDetailRow';
+import { DetailDrawerPosition } from '../utils/appStorage';
 
-/**
- * Tabla principal de vencimientos.
- *
- * Invariantes visuales:
- * - SKU y Descripción siempre visibles: van primero y quedan fijas
- *   (sticky) al desplazar horizontalmente.
- * - El resto de columnas respeta la configuración de vista del usuario.
- * - Si hay agrupación activa, se renderizan los encabezados de grupo
- *   (filas de tipo header de paginatedDisplayRows) colapsables; si no, plano.
- * - Clic en una fila abre el detalle del ítem.
- */
-export const InventoryTable: React.FC = React.memo(() => {
+export const InventoryTable: React.FC = () => {
   const dashboard = useDashboard();
-  const items = dashboard.filteredItems ?? [];
-  const displayRows = dashboard.paginatedDisplayRows as DisplayRow[] | undefined;
-  const groupByColumn = dashboard.groupByColumn as string | undefined;
-  const allHeaders = useMemo(() => dashboard.headers ?? [], [dashboard.headers]);
-  const headers = dashboard.effectiveVisibleHeaders ?? dashboard.visibleHeaders ?? allHeaders;
-  const selected = useMemo(
-    () => new Set((dashboard.selectedRowIds ?? []).map(Number)),
-    [dashboard.selectedRowIds],
+  const filteredItems = dashboard.filteredItems ?? [];
+  const selectedRowIds = dashboard.selectedRowIds ?? [];
+  const setSelectedRowIds = dashboard.setSelectedRowIds ?? (() => {});
+  const selectedRowIdSet = useMemo(() => new Set(selectedRowIds.map(Number)), [selectedRowIds]);
+  const headers = dashboard.headers ?? [];
+  const visibleHeaders = dashboard.effectiveVisibleHeaders ?? dashboard.visibleHeaders ?? [];
+  const visibleColumnMeta = dashboard.visibleColumnMeta ?? [];
+  const columnsContext = dashboard.columnsContext;
+  const phoneCol = dashboard.phoneCol;
+  const emailCol = dashboard.emailCol;
+  // Las columnas virtuales de estado se rigen por la CAPACIDAD de la hoja, no por su
+  // nombre de vista: asi una hoja no canonica con columnas de vencimiento/incidencia
+  // recibe el mismo modulo que las canonicas (`main`/`events`).
+  const caps = dashboard.tableCapabilities;
+  const activeView = dashboard.activeView ?? 'main';
+  const hiddenColumns = dashboard.hiddenColumns?.[activeView] || [];
+  const showRowCol = !hiddenColumns.includes('_row');
+  const showExpiryCol = (caps ? caps.has('vencimiento') : activeView === 'main') && !hiddenColumns.includes('_status');
+  const showResolutionCol = (caps ? caps.has('incidencia') : activeView === 'events') && !hiddenColumns.includes('_res_status');
+  const showActionsCol = !hiddenColumns.includes('_actions');
+  // Columnas extra del colSpan: checkbox (1) + fila + acciones + las virtuales de estado presentes.
+  const extraCols = 1 + (showRowCol ? 1 : 0) + (showExpiryCol ? 1 : 0) + (showResolutionCol ? 1 : 0) + (showActionsCol ? 1 : 0);
+  const tableContainerRef = dashboard.tableContainerRef;
+  const getColWidth = useMemo(
+    () => dashboard.getColWidth ?? (() => 150),
+    [dashboard.getColWidth]
   );
-  // La columna virtual Estado respeta la configuración de Vistas & Ajustes:
-  // el ojo de "Estado / Radar PM" (hiddenColumns) y visible=false en el esquema.
-  const hiddenCols = dashboard.hiddenColumns?.[dashboard.activeView] ?? [];
-  const statusSchema = findTableSchema(dashboard.activeSheet?.title, dashboard.sheetConfig, dashboard.activeView)?.['_status'];
-  // Estado (badge de vencimiento) solo en el dominio de vencimientos:
-  // en Incidencias/Catálogo no aplica y solo ocupa espacio.
-  const showEstado =
-    (dashboard.tableCapabilities?.has('vencimiento') || dashboard.activeView === 'main') &&
-    !hiddenCols.includes('_status') &&
-    statusSchema?.visible !== false;
-
-  // RUT de proveedor -> nombre (catálogo maestro), solo display: el valor
-  // real (RUT) se conserva para filtros, agrupación y tooltip.
-  const providerNameMap = useMemo(
-    () => buildProviderNameMap(dashboard.products),
-    [dashboard.products],
+  const handleStartResize = dashboard.handleStartResize ?? (() => {});
+  const handleAutoFitColumn = dashboard.handleAutoFitColumn ?? (() => {});
+  const resizingCol = dashboard.resizingCol ?? null;
+  const pmRadarFilter = dashboard.pmRadarFilter ?? [];
+  const setPmRadarFilter = dashboard.setPmRadarFilter ?? (() => {});
+  const handleFilterToggle = dashboard.handleFilterToggle ?? ((prev: string[], _val: string, _isMulti?: boolean) => prev);
+  const onSelectRow = dashboard.onSelectRow ?? (() => {});
+  const onClickItem = useMemo(
+    () => dashboard.onClickItem ?? ((item: InventoryItem) => dashboard.setSelectedProduct?.(item)),
+    [dashboard]
   );
-  const isRutProviderCol = (header: string) => /rut/i.test(header) && /proveedor/i.test(header);
+  const activeDetailRowIndex = dashboard.selectedProduct?._rowIndex ?? null;
+  const onDeleteRow = dashboard.onDeleteRow ?? dashboard.handleDelete;
+  const handleOpenCopyModal = dashboard.handleOpenCopyModal;
+  const onPmRadarFilterClick = dashboard.onPmRadarFilterClick ?? (() => {});
+  const onEventResolutionFilterClick = dashboard.onEventResolutionFilterClick ?? (() => {});
+  const onEventFilterClick = dashboard.onEventFilterClick ?? (() => {});
+  const onFrcBodFilterClick = dashboard.onFrcBodFilterClick ?? (() => {});
+  const onOpenQuickTraspaso = dashboard.onOpenQuickTraspaso ?? (() => {});
+  const onOpenWhatsApp = dashboard.onOpenWhatsApp;
+  const onOpenEmail = dashboard.onOpenEmail;
+  const handleInlineSave = dashboard.handleInlineSave;
+  const sheetConfig = dashboard.sheetConfig;
+  const modalsActions = useModalsActions();
+  const detailDrawerPosition: DetailDrawerPosition = dashboard.detailDrawerPosition ?? 'right';
+  const isInlineDetail = detailDrawerPosition === 'inline';
+  const bulkActionCtx = dashboard.bulkActionCtx ?? buildBulkActionContext(headers, activeView, dashboard.activeSheet?.title, sheetConfig?.tableCapabilities?.[activeView], sheetConfig?.customAliases, caps);
+  const isCopyEnabled = dashboard.isCopyEnabled ?? isActionEnabledForTable(
+    'copy_edit',
+    bulkActionCtx,
+    sheetConfig
+  );
+  const isBarcodeEnabled = isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig);
 
-  const skuCol = useMemo(() => findColumnBySemantic(allHeaders, 'sku'), [allHeaders]);
-  const descriptionCol = useMemo(() => findColumnBySemantic(allHeaders, 'descripcion'), [allHeaders]);
-  // Configuración de columnas del panel (Vistas & Ajustes → Columnas):
-  // mandan la visibilidad (headers ya viene filtrado), el orden del panel y
-  // el pin configurado. Sin pin configurado: SKU + Descripción por defecto.
-  const configuredPinnedLeft: string[] | undefined =
-    dashboard.sheetConfig?.stickyColumns?.[dashboard.activeView]?.left;
-  const wantedPinnedLeft = configuredPinnedLeft
-    ?? [skuCol, descriptionCol].filter((value): value is string => Boolean(value));
+  const isWhatsAppEnabled = dashboard.isWhatsAppEnabled ?? false;
+  const isEmailEnabled = dashboard.isEmailEnabled ?? false;
+  const frcBodFilter = dashboard.frcBodFilter ?? [];
+  const setFrcBodFilter = dashboard.setFrcBodFilter ?? (() => {});
+  const activeSheet = dashboard.activeSheet;
+  const draggedCol = dashboard.draggedCol ?? null;
+  const setDraggedCol = dashboard.setDraggedCol ?? (() => {});
+  const dragOverCol = dashboard.dragOverCol ?? null;
+  const setDragOverCol = dashboard.setDragOverCol ?? (() => {});
+  const handleColumnDrop = dashboard.handleColumnDrop ?? (() => {});
+  const eventFilter = dashboard.eventFilter ?? [];
+  const setEventFilter = dashboard.setEventFilter ?? (() => {});
+  const eventResolutionFilter = dashboard.eventResolutionFilter ?? [];
+  const setEventResolutionFilter = dashboard.setEventResolutionFilter ?? (() => {});
+  const columnFilters = dashboard.columnFilters ?? {};
+  const setColumnFilters = dashboard.setColumnFilters ?? (() => {});
+  const columnOptionsMap = dashboard.columnOptionsMap ?? {};
+  const frcBodValues = dashboard.frcBodValues ?? [];
+  const frcBodCounts = dashboard.frcBodCounts ?? {};
+  const frcBodCol = dashboard.frcBodCol ?? '';
+  const virtualRows = dashboard.virtualRows ?? [];
+  const paginatedDisplayRows = dashboard.paginatedDisplayRows ?? [];
+  const paddingTop = dashboard.paddingTop ?? 0;
+  const paddingBottom = dashboard.paddingBottom ?? 0;
+  const groupByColumn = dashboard.groupByColumn;
+  const onSelectGroupRows = dashboard.onSelectGroupRows;
+  const toggleGroupCollapse = dashboard.toggleGroupCollapse;
+  const measureElementRef = dashboard.measureElementRef;
+  const sortConfig = dashboard.sortConfig ?? { key: null, direction: null };
+  const handleToggleSort = dashboard.handleToggleSort ?? (() => {});
+  const tableDensity = dashboard.tableDensity ?? 'compact';
+  const expandAllGroups = dashboard.expandAllGroups;
+  const collapseAllGroups = dashboard.collapseAllGroups;
+  const isSticky = sheetConfig?.enableStickyColumns === true;
+  const formatRules = useMemo(
+    () => getStoredFormatRules(sheetConfig?.formatRules),
+    [sheetConfig?.formatRules]
+  );
 
-  const shownHeaders = useMemo(() => {
-    const pinned = headers.filter((h) => wantedPinnedLeft.includes(h));
-    const rest = headers.filter((h) => !wantedPinnedLeft.includes(h));
-    return [...pinned, ...rest];
-  }, [headers, wantedPinnedLeft]);
+  // Keyboard Arrow Navigation
+  const [focusedRowIndex, setFocusedRowIndex] = React.useState<number | null>(null);
 
-  // Estado como una columna más del orden del panel: se inserta donde esté
-  // _status en el orden de columnas visibles; si allí no aparece, va al final.
-  const displayCols = useMemo(() => {
-    if (!showEstado) return shownHeaders;
-    const manageable = dashboard.allManageableColumns ?? [];
-    const visibleManageableIds = manageable.filter((c) => c.isVisible).map((c) => c.id);
-    const statusIdx = visibleManageableIds.indexOf('_status');
-    if (statusIdx === -1) return [...shownHeaders, '_status'];
-    const before = visibleManageableIds
-      .slice(0, statusIdx)
-      .filter((id) => shownHeaders.includes(id)).length;
-    const result = [...shownHeaders];
-    result.splice(before, 0, '_status');
-    return result;
-  }, [shownHeaders, showEstado, dashboard.allManageableColumns]);
-  const isEstadoLast = displayCols[displayCols.length - 1] === '_status';
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!filteredItems || filteredItems.length === 0) return;
+      const target = e.target as HTMLElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName)) return;
 
-
-  // Columnas de fecha: se muestran en formato local (DD/MM/YYYY), igual que en la ficha
-  const dateCols = useMemo(() => {
-    const cols = new Set<string>();
-    for (const semantic of ['fecha_vc', 'fecha_retiro'] as const) {
-      const col = findColumnBySemantic(allHeaders, semantic);
-      if (col) cols.add(col);
-    }
-    allHeaders.forEach((h) => {
-      if (/fecha|vencimiento|retiro/i.test(h) && !/dias|d[ií]as/i.test(h)) cols.add(h);
-    });
-    return cols;
-  }, [allHeaders]);
-
-  // Columnas fijas a la izquierda, configurables por tabla en
-  // sheetConfig.stickyColumns[activeView].left (pin en Vistas & Ajustes).
-  // Sin configuración mandan los defaults: SKU y Descripción.
-  const pinnedLeft = shownHeaders.filter((h) => wantedPinnedLeft.includes(h));
-  const pinnedLeftOffset = new Map<string, number>();
-  {
-    let acc = 48; // casilla de selección
-    for (const h of pinnedLeft) {
-      pinnedLeftOffset.set(h, acc);
-      acc += h === skuCol ? 144 : h === descriptionCol ? 256 : 160;
-    }
-  }
-  const lastPinnedLeft = pinnedLeft[pinnedLeft.length - 1];
-  const pinnedMinWidth = (header: string) =>
-    header === skuCol ? 'min-w-36' : header === descriptionCol ? 'min-w-64 max-w-sm' : 'min-w-40';
-  // La descripción solo se ancla desde md (en móvil taparía la pantalla);
-  // el resto de columnas pineadas se ancla siempre.
-  const pinnedStickyClass = (header: string) =>
-    header === descriptionCol ? 'md:sticky' : 'sticky';
-
-  // Densidad de filas (Vistas & Ajustes → Diseño & Densidad)
-  const density = dashboard.tableDensity ?? 'compact';
-  const cellPad =
-    density === 'comfortable' ? 'px-4 py-4' : density === 'ultra' ? 'px-2.5 py-1.5' : 'px-3 py-3';
-  const cellText = density === 'ultra' ? 'text-xs' : 'text-sm';
-
-  // Anchos personalizados por arrastre en cabecera: solo se aplican si hay alguno.
-  const customColWidth = (header: string): number | undefined =>
-    dashboard.hasCustomColWidths && dashboard.getColWidth
-      ? dashboard.getColWidth(header, header)
-      : undefined;
-
-  // Filas a renderizar: las agrupadas (con encabezados) cuando hay
-  // agrupación activa; si no, todos los ítems filtrados. Ojo: sin agrupar,
-  // paginatedDisplayRows pagina a 100 y el resto quedaría inalcanzable.
-  const hasGroupHeaders = Array.isArray(displayRows) && displayRows.some((r) => r.type === 'header');
-  const rows: DisplayRow[] = hasGroupHeaders
-    ? (displayRows as DisplayRow[])
-    : items.map((item, index) => ({ type: 'item' as const, item, index }));
-
-  // Virtualización: con muchas filas solo se montan en el DOM las visibles
-  // (+ overscan). Antes se renderizaban todas (miles de celdas) en cada filtro.
-  const shouldVirtualize = rows.length > 60;
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: (index) =>
-      rows[index]?.type === 'header'
-        ? 41
-        : density === 'comfortable'
-          ? 57
-          : density === 'ultra'
-            ? 37
-            : 49,
-    overscan: 10,
-    enabled: shouldVirtualize,
-  });
-  const virtualItems = rowVirtualizer.getVirtualItems();
-  const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0;
-  const paddingBottom =
-    virtualItems.length > 0
-      ? rowVirtualizer.getTotalSize() - virtualItems[virtualItems.length - 1].end
-      : 0;
-
-  // Selección masiva eficiente: un solo updater de conjunto (no N llamadas)
-  const applySelectionToIds = (ids: number[], checked: boolean) => {
-    if (typeof dashboard.setSelectedRowIds === 'function') {
-      dashboard.setSelectedRowIds((prev) => {
-        const next = new Set((prev ?? []).map(Number));
-        ids.forEach((id) => (checked ? next.add(id) : next.delete(id)));
-        return [...next];
-      });
-    } else {
-      ids.forEach((id) => dashboard.onSelectRow?.(id, checked));
-    }
-  };
-
-  const visibleIds = items.map((item) => Number(item._rowIndex));
-  const selectedVisibleCount = visibleIds.filter((id) => selected.has(id)).length;
-  const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
-  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
-
-  const renderItemRow = (item: InventoryItem, rowIdx: number, virtualIndex?: number) => {
-    const index = Number(item._rowIndex);
-    const status = getItemStatus(item, allHeaders);
-    const isSelected = selected.has(index);
-    const stickyBg = isSelected
-      ? 'bg-blue-50 group-hover:bg-blue-50 dark:bg-blue-950 dark:group-hover:bg-blue-950'
-      : rowIdx % 2 === 1
-        ? 'bg-slate-50 group-hover:bg-blue-50 dark:bg-slate-800 dark:group-hover:bg-slate-800'
-        : 'bg-white group-hover:bg-blue-50 dark:bg-slate-900 dark:group-hover:bg-slate-800';
-    const openItem = () => {
-      if (dashboard.onClickItem) dashboard.onClickItem(item);
-      else dashboard.setSelectedProduct?.(item);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedRowIndex(prev => (prev === null ? 0 : Math.min(prev + 1, filteredItems.length - 1)));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedRowIndex(prev => (prev === null ? 0 : Math.max(prev - 1, 0)));
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        if (focusedRowIndex !== null && filteredItems[focusedRowIndex]) {
+          const item = filteredItems[focusedRowIndex];
+          const rowIdx = Number(item._rowIndex);
+          onSelectRow(rowIdx, !selectedRowIdSet.has(rowIdx));
+        }
+      }
     };
-    // Fila activa: la que alimenta el panel de detalle abierto.
-    const isActive = Number(dashboard.selectedProduct?._rowIndex) === Number(item._rowIndex);
-    return (
-      <tr
-        key={item._entityKey ?? item._rowIndex}
-        ref={virtualIndex !== undefined ? rowVirtualizer.measureElement : undefined}
-        data-index={virtualIndex}
-        onClick={openItem}
-        className={cn(
-          'group cursor-pointer border-b border-slate-100 transition-colors dark:border-slate-800',
-          isActive && 'ring-1 ring-inset ring-blue-500',
-          isSelected
-            ? 'bg-blue-50/70 hover:bg-blue-50 dark:bg-blue-950/30 dark:hover:bg-blue-950/40'
-            : rowIdx % 2 === 1
-              ? 'bg-slate-50/60 hover:bg-blue-50/50 dark:bg-slate-800/20 dark:hover:bg-slate-800/60'
-              : 'hover:bg-blue-50/50 dark:hover:bg-slate-800/60',
-        )}
-      >
-        <td
-          className={cn('sticky left-0 z-[5] w-12 text-center', cellPad, stickyBg)}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={(e) => dashboard.onSelectRow?.(index, e.target.checked)}
-            aria-label="Seleccionar fila"
-            className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
-          />
-        </td>
-        {displayCols.map((header) => {
-          if (header === '_status') {
-            return (
-              <td
-                key={header}
-                className={cn(
-                  'whitespace-nowrap',
-                  cellPad,
-                  cellText,
-                  isEstadoLast && 'sticky right-0 z-[5] border-l border-slate-200 dark:border-slate-700',
-                  isEstadoLast && stickyBg,
-                )}
-              >
-                <span className={cn('inline-flex rounded-full border px-2 py-1 text-xs font-semibold', status.color)}>
-                  {status.label}
-                </span>
-              </td>
-            );
-          }
-          const value = item[header];
-          const rawText = value === undefined || value === null || value === ''
-            ? '-'
-            : dateCols.has(header)
-              ? String(formatDisplayDate(value))
-              : String(value);
-          const text = isRutProviderCol(header) && rawText !== '-'
-            ? resolveProviderDisplay(rawText, providerNameMap)
-            : rawText;
-          const emphasis =
-            header === skuCol
-              ? 'font-mono font-bold text-blue-700 dark:text-blue-300'
-              : header === descriptionCol
-                ? 'font-medium text-slate-800 dark:text-slate-100'
-                : 'text-slate-600 dark:text-slate-300';
-          const pinnedOffset = pinnedLeftOffset.get(header);
-          const colW = customColWidth(header);
-          return (
-            <td
-              key={header}
-              title={rawText !== text ? 'RUT: ' + rawText : text}
-              style={{
-                ...(pinnedOffset !== undefined ? { left: pinnedOffset } : {}),
-                ...(colW !== undefined ? { width: colW } : {}),
-              }}
-              className={cn(
-                'max-w-xs truncate',
-                cellPad,
-                cellText,
-                emphasis,
-                pinnedOffset !== undefined && pinnedStickyClass(header),
-                pinnedOffset !== undefined && 'z-[5]',
-                pinnedOffset !== undefined && pinnedMinWidth(header),
-                pinnedOffset !== undefined && stickyBg,
-                header === lastPinnedLeft && 'border-r border-slate-200 dark:border-slate-700',
-              )}
-            >
-              {text}
-            </td>
-          );
-        })}
-      </tr>
-    );
-  };
 
-  const renderGroupHeader = (row: Extract<DisplayRow, { type: 'header' }>, virtualIndex?: number) => {
-    const rawLabel = row.groupKey === '(Sin asignar / Vacío)' ? 'Sin asignar' : row.groupKey;
-    const label = groupByColumn && isRutProviderCol(groupByColumn)
-      ? resolveProviderDisplay(rawLabel, providerNameMap)
-      : rawLabel;
-    const groupIds = row.items.map((item) => Number(item._rowIndex));
-    const groupSelectedCount = groupIds.filter((id) => selected.has(id)).length;
-    const allGroupSelected = groupIds.length > 0 && groupSelectedCount === groupIds.length;
-    const someGroupSelected = groupSelectedCount > 0 && !allGroupSelected;
-    return (
-      <tr key={'group-' + row.groupKey} ref={virtualIndex !== undefined ? rowVirtualizer.measureElement : undefined} data-index={virtualIndex} className="border-b border-blue-200 bg-blue-100/80 dark:border-blue-950 dark:bg-blue-950/40">
-        <td colSpan={displayCols.length + 1} className="sticky left-0 bg-blue-100 px-3 py-2 dark:bg-blue-950">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={allGroupSelected}
-              ref={(el) => { if (el) el.indeterminate = someGroupSelected; }}
-              onChange={(e) => applySelectionToIds(groupIds, e.target.checked)}
-              onClick={(e) => e.stopPropagation()}
-              aria-label={'Seleccionar todos los registros del grupo ' + label}
-              title="Seleccionar todos los registros del grupo"
-              className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
-            />
-          <button
-            type="button"
-            aria-expanded={!row.isCollapsed}
-            onClick={() => dashboard.toggleGroupCollapse?.(row.groupKey)}
-            className="flex flex-1 items-center gap-2 text-left font-bold text-blue-800 transition-colors hover:text-blue-600 dark:text-blue-200 dark:hover:text-blue-300"
-            title={row.isCollapsed ? 'Expandir grupo' : 'Contraer grupo'}
-          >
-            {row.isCollapsed ? <ChevronRight size={16} className="shrink-0" /> : <ChevronDown size={16} className="shrink-0" />}
-            <span className="truncate text-sm uppercase tracking-wide">
-              {groupByColumn && groupByColumn !== 'none' ? groupByColumn + ': ' : ''}
-              {label}
-            </span>
-            <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-900/60 dark:text-blue-200">
-              {row.count} {row.count === 1 ? 'registro' : 'registros'}
-            </span>
-          </button>
-          </div>
-        </td>
-      </tr>
-    );
-  };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [filteredItems, focusedRowIndex, onSelectRow, selectedRowIdSet]);
 
-  if (items.length === 0) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-12 text-center">
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Sin registros para mostrar</p>
-        <p className="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">
-          Ajusta los filtros o agrega un nuevo vencimiento para verlo aquí.
-        </p>
-      </div>
-    );
-  }
+  React.useEffect(() => {
+    if (focusedRowIndex !== null && filteredItems[focusedRowIndex]) {
+      onClickItem?.(filteredItems[focusedRowIndex]);
+    }
+  }, [focusedRowIndex, filteredItems, onClickItem]);
+
+  // Calculate padding class based on table density
+  const paddingClass = useMemo(() => {
+    if (tableDensity === 'comfortable') return 'p-4';
+    if (tableDensity === 'ultra') return 'p-1.5 text-[11px]';
+    return 'p-2.5 text-xs'; // default is 'compact'
+  }, [tableDensity]);
+
+  // Dynamic width calculation for '#' column
+  const rowColWidth = useMemo(() => {
+    const defaultWidth = getColWidth('_row', '#');
+    if (groupByColumn && groupByColumn !== 'none') {
+      return Math.max(defaultWidth, 68);
+    }
+    return defaultWidth;
+  }, [getColWidth, groupByColumn]);
+
+  // Offset for freezing first data column (SKU / Key)
+  const firstDataColOffset = useMemo(() => {
+    let offset = 48 + (showRowCol ? rowColWidth : 0);
+    if (showExpiryCol) offset += getColWidth('_status', 'Estado / Radar PM');
+    if (showResolutionCol) offset += getColWidth('_res_status', 'Estado Gestión');
+    return offset;
+  }, [rowColWidth, showRowCol, showExpiryCol, showResolutionCol, getColWidth]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-300/80 bg-white shadow-md dark:border-slate-800 dark:bg-slate-900 dark:shadow-sm">
-      {hasGroupHeaders && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Grupos
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => dashboard.expandAllGroups?.()}
-              className="rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-              title="Expandir todos los grupos"
-            >
-              Expandir todos
-            </button>
-            <button
-              type="button"
-              onClick={() => dashboard.collapseAllGroups?.()}
-              className="rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-              title="Contraer todos los grupos"
-            >
-              Contraer todos
-            </button>
-          </div>
-        </div>
-      )}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-      <table className="w-full min-w-max border-collapse text-left text-sm">
-        <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800">
-          <tr>
-            <th className="sticky left-0 z-20 w-12 border-b border-slate-200 bg-slate-50 px-3 py-3 text-center dark:border-slate-700 dark:bg-slate-800">
-              <input
-                type="checkbox"
-                checked={allVisibleSelected}
-                ref={(el) => { if (el) el.indeterminate = someVisibleSelected; }}
-                onChange={(e) => applySelectionToIds(visibleIds, e.target.checked)}
-                aria-label="Seleccionar todos los registros visibles"
-                title="Seleccionar todos los registros visibles"
-                className="h-4 w-4 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
-              />
-            </th>
-            {displayCols.map((header) => {
-              if (header === '_status') {
-                return (
-                  <th
-                    key={header}
-                    className={cn(
-                      'border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:text-slate-300',
-                      cellPad,
-                      isEstadoLast && 'sticky right-0 z-20 border-l bg-slate-50 dark:bg-slate-800',
-                    )}
+    <div className="flex-1 overflow-hidden flex flex-col h-full min-h-0 [contain:layout_style]">
+      <div className="flex-1 overflow-auto relative p-0 [contain:strict]" ref={tableContainerRef}>
+        <table className="text-left border-collapse block md:table w-full md:w-[max-content] md:table-fixed" style={{ minWidth: '100%', tableLayout: 'fixed' }}>
+          <thead className="hidden md:table-header-group bg-slate-50/95 dark:bg-slate-900/95 sticky top-0 border-b border-slate-200/90 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider select-none z-10 backdrop-blur-xs">
+            <tr>
+              <th 
+                className={`${paddingClass} text-center bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800 ${
+                  isSticky ? 'sticky left-0 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]' : ''
+                }`} 
+                style={{ width: '48px', minWidth: '48px', maxWidth: '48px', ...(isSticky ? { left: 0 } : {}) }}
+              >
+                <div className="flex items-center justify-center">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 text-blue-600 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 focus:ring-blue-500 cursor-pointer"
+                    checked={filteredItems.length > 0 && filteredItems.every((i: InventoryItem) => selectedRowIdSet.has(Number(i._rowIndex)))}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedRowIds(filteredItems.map((i: InventoryItem) => Number(i._rowIndex)));
+                      } else {
+                        setSelectedRowIds([]);
+                      }
+                    }}
+                    title="Seleccionar todos"
+                  />
+                </div>
+              </th>
+              {showRowCol && (
+                <th 
+                  style={{ width: `${rowColWidth}px`, minWidth: `${rowColWidth}px`, maxWidth: `${rowColWidth}px`, ...(isSticky ? { left: '48px' } : {}) }} 
+                  className={`${paddingClass} text-center text-slate-500 dark:text-slate-400 bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold ${
+                    isSticky ? 'sticky left-[48px] z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]' : ''
+                  }`}
+                >
+                  {groupByColumn && groupByColumn !== 'none' ? (
+                    <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={collapseAllGroups}
+                        className="p-1 rounded bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-500 transition-colors cursor-pointer shrink-0"
+                        title="Contraer todos los grupos"
+                      >
+                        <svg className="w-3 h-3 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+                      <button
+                        onClick={expandAllGroups}
+                        className="p-1 rounded bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-500 transition-colors cursor-pointer shrink-0"
+                        title="Expandir todos los grupos"
+                      >
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+                    </div>
+                  ) : (
+                    <span>#</span>
+                  )}
+                  <div
+                    onMouseDown={(e) => handleStartResize('_row', rowColWidth, e)}
+                    onDoubleClick={() => handleAutoFitColumn('_row', '#')}
+                    className={`absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-blue-400/80 transition-colors z-20 flex items-center justify-center ${
+                      resizingCol?.colId === '_row' ? 'bg-blue-600 w-2.5' : ''
+                    }`}
                   >
-                    Estado
+                    <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                  </div>
+                </th>
+              )}
+
+              {showExpiryCol && (
+                <th 
+                  style={{ width: `${getColWidth('_status', 'Estado / Radar PM')}px`, minWidth: `${getColWidth('_status', 'Estado / Radar PM')}px`, maxWidth: `${getColWidth('_status', 'Estado / Radar PM')}px` }} 
+                  className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold`}
+                >
+                  <div className="flex items-center justify-between gap-1 w-full min-w-0 pr-1">
+                    <span className="truncate pr-1">Estado / Radar PM</span>
+                    <ColumnFilterMenu
+                      title="Estado Radar PM"
+                      options={[
+                        { label: 'En Regla', value: 'en_regla', badgeClass: 'text-emerald-600 dark:text-emerald-400' },
+                        { label: 'Drenaje PM', value: 'drainage', badgeClass: 'text-amber-600 dark:text-amber-400' },
+                        { label: 'Próximo a Retiro', value: 'upcoming', badgeClass: 'text-rose-600 dark:text-rose-400' },
+                        { label: 'Retirar YA / Vencido', value: 'retire_now', badgeClass: 'text-red-600 dark:text-red-400' },
+                        { label: 'Canje Proveedor', value: 'canje_proveedor', badgeClass: 'text-indigo-600 dark:text-indigo-400 font-semibold' },
+                        { label: 'Merma Directa', value: 'merma_directa', badgeClass: 'text-rose-600 dark:text-rose-400 font-semibold' }
+                      ]}
+                      selectedValues={pmRadarFilter}
+                      onToggle={(val, isMulti) => setPmRadarFilter((prev: string[]) => handleFilterToggle(prev, val, isMulti))}
+                      onClear={() => setPmRadarFilter([])}
+                    />
+                  </div>
+                  <div
+                    onMouseDown={(e) => handleStartResize('_status', getColWidth('_status', 'Estado / Radar PM'), e)}
+                    onDoubleClick={() => handleAutoFitColumn('_status', 'Estado / Radar PM')}
+                    className={`absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-blue-400/80 transition-colors z-20 flex items-center justify-center ${
+                      resizingCol?.colId === '_status' ? 'bg-blue-600 w-2.5' : ''
+                    }`}
+                  >
+                     <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                  </div>
+                </th>
+              )}
+
+              {showResolutionCol && (
+                <th 
+                  style={{ width: `${getColWidth('_res_status', 'Estado Gestión')}px`, minWidth: `${getColWidth('_res_status', 'Estado Gestión')}px`, maxWidth: `${getColWidth('_res_status', 'Estado Gestión')}px` }} 
+                  className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold`}
+                >
+                  <div className="truncate pr-2">Estado Gestión</div>
+                  <div
+                    onMouseDown={(e) => handleStartResize('_res_status', getColWidth('_res_status', 'Estado Gestión'), e)}
+                    onDoubleClick={() => handleAutoFitColumn('_res_status', 'Estado Gestión')}
+                    className={`absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-blue-400/80 transition-colors z-20 flex items-center justify-center ${
+                      resizingCol?.colId === '_res_status' ? 'bg-blue-600 w-2.5' : ''
+                    }`}
+                  >
+                    <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                  </div>
+                </th>
+              )}
+
+              {visibleHeaders.map((header: string, idx: number) => {
+                const colSchema = sheetConfig.schema?.[activeSheet?.title || '']?.[header];
+                const width = getColWidth(header, header, colSchema?.type);
+                const isResizingThis = resizingCol?.colId === header;
+                const isDraggingThis = draggedCol === header;
+                const isDropTarget = dragOverCol === header && draggedCol !== header;
+                
+                const isEventCol = /^frc(_|\s)?even/i.test(header.trim()) || findColumnBySemantic(headers, 'tipo_evento') === header;
+                const isTraspasoCol = /traspaso/i.test(header) || findColumnBySemantic(headers, 'n_traspaso') === header;
+                const isBodCol = header === frcBodCol || /^frc(_|\s)?bod/i.test(header.trim()) || findColumnBySemantic(headers, 'frc_bod') === header || /bodega/i.test(header.trim());
+
+                const alignRight = idx > visibleHeaders.length - 3;
+
+                return (
+                  <th 
+                    key={header} 
+                    style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
+                    className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group transition-all cursor-grab active:cursor-grabbing hover:bg-slate-100/90 dark:hover:bg-slate-800 select-none ${
+                      isDraggingThis ? 'opacity-40 scale-[0.98]' : ''
+                    } ${
+                      isDropTarget ? 'ring-2 ring-blue-500 ring-inset bg-blue-50/50 dark:bg-blue-950/50 shadow-inner' : ''
+                    }`}
+                    draggable={true}
+                    onDragStart={(e) => {
+                      setDraggedCol(header);
+                      e.dataTransfer.setData('text/plain', header);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverCol !== header) {
+                        setDragOverCol(header);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverCol === header) {
+                        setDragOverCol(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const droppedHeader = e.dataTransfer.getData('text/plain');
+                      setDraggedCol(null);
+                      setDragOverCol(null);
+                      if (droppedHeader) {
+                        handleColumnDrop(header, droppedHeader);
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setDraggedCol(null);
+                      setDragOverCol(null);
+                    }}
+                    title="Mantén presionado y arrastra para reordenar columna"
+                  >
+                    <div className="flex items-center justify-between gap-1 w-full min-w-0 pr-1">
+                      <div 
+                        className="flex items-center gap-1 min-w-0 truncate cursor-pointer flex-1"
+                        onClick={() => handleToggleSort(header)}
+                        title={`Click para ordenar por ${header} (${sortConfig.column === header ? (sortConfig.direction === 'asc' ? 'Ascendente ➔ Descendente' : 'Descendente ➔ Quitar') : 'Ascendente'})`}
+                      >
+                        <GripVertical className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 group-hover:text-blue-400 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <span className="truncate font-bold tracking-tight">{header}</span>
+                        {sortConfig.column === header && (
+                          <span className="shrink-0 text-blue-600 dark:text-blue-400 font-bold text-xs ml-0.5">
+                            {sortConfig.direction === 'asc' ? '▲' : '▼'}
+                          </span>
+                        )}
+                        {colSchema?.isKey && (
+                          <span className="text-[9px] bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-1 py-0.2 rounded font-mono font-bold shrink-0">
+                            ID
+                          </span>
+                        )}
+                        {colSchema?.type === 'ref' && (
+                          <span className="text-[9px] bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 px-1 py-0.2 rounded font-mono shrink-0">
+                            REF
+                          </span>
+                        )}
+                        {(colSchema?.isVirtual || colSchema?.type === 'calculated') && (
+                          <span className="text-[9px] bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/80 px-1 py-0.2 rounded font-mono font-bold shrink-0" title="Columna Virtual Calculada (AppSheet)">
+                            fx
+                          </span>
+                        )}
+                      </div>
+
+                      {isEventCol ? (
+                        <ColumnFilterMenu
+                          title="Incidencias"
+                          options={(Object.keys(EVENT_CATEGORIES) as EventCategory[]).map(cat => ({
+                            label: EVENT_CATEGORIES[cat].name,
+                            value: cat,
+                            badgeClass: EVENT_CATEGORIES[cat].badgeText
+                          }))}
+                          selectedValues={eventFilter}
+                          onToggle={(val, isMulti) => setEventFilter(prev => handleFilterToggle(prev, val, isMulti))}
+                          onClear={() => setEventFilter([])}
+                          alignRight={alignRight}
+                        />
+                      ) : isBodCol && frcBodValues.length > 0 ? (
+                        <ColumnFilterMenu
+                          title="Bodegas (FRC_BOD)"
+                          options={frcBodValues.map((bod: string) => ({
+                            label: `${bod} (${frcBodCounts[bod] || 0})`,
+                            value: bod,
+                            badgeClass: 'text-sky-600 dark:text-sky-400 font-bold'
+                          }))}
+                          selectedValues={frcBodFilter}
+                          onToggle={(val, isMulti) => setFrcBodFilter(prev => handleFilterToggle(prev, val, isMulti))}
+                          onClear={() => setFrcBodFilter([])}
+                          alignRight={alignRight}
+                        />
+                      ) : isTraspasoCol ? (
+                        <ColumnFilterMenu
+                          title="Traspaso / Estado"
+                          options={[
+                            { label: '--- Estado ---', value: 'header_status', disabled: true },
+                            { label: 'Pendientes', value: 'pending', badgeClass: 'text-amber-600 dark:text-amber-400' },
+                            { label: 'Realizados', value: 'completed', badgeClass: 'text-emerald-600 dark:text-emerald-400' },
+                            { label: '--- Documentos ---', value: 'header_docs', disabled: true },
+                            ...(columnOptionsMap[header] || [])
+                          ]}
+                          selectedValues={eventResolutionFilter}
+                          onToggle={(val, isMulti) => setEventResolutionFilter(prev => handleFilterToggle(prev, val, isMulti))}
+                          onClear={() => setEventResolutionFilter([])}
+                          alignRight={alignRight}
+                        />
+                      ) : (
+                        <ColumnFilterMenu
+                          title={header}
+                          options={columnOptionsMap[header] || []}
+                          selectedValues={columnFilters[header] || []}
+                          onToggle={(val, isMulti) => setColumnFilters(prev => ({
+                            ...prev,
+                            [header]: handleFilterToggle(prev[header] || [], val, isMulti)
+                          }))}
+                          onClear={() => setColumnFilters(prev => ({ ...prev, [header]: [] }))}
+                          alignRight={alignRight}
+                        />
+                      )}
+                    </div>
+                    <div
+                      onMouseDown={(e) => handleStartResize(header, width, e)}
+                      onDoubleClick={() => handleAutoFitColumn(header, header)}
+                      className={`absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-blue-400/80 transition-colors z-20 flex items-center justify-center ${
+                        isResizingThis ? 'bg-blue-600 w-2.5' : ''
+                      }`}
+                    >
+                      <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                    </div>
                   </th>
                 );
-              }
-              const pinnedOffset = pinnedLeftOffset.get(header);
-              const colW = customColWidth(header);
-              return (
-                <th
-                  key={header}
-                  style={{
-                    ...(pinnedOffset !== undefined ? { left: pinnedOffset } : {}),
-                    ...(colW !== undefined ? { width: colW } : {}),
-                  }}
-                  className={cn(
-                    'border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:text-slate-300',
-                    cellPad,
-                    pinnedOffset === undefined && 'relative',
-                    pinnedOffset !== undefined && pinnedStickyClass(header),
-                    pinnedOffset !== undefined && 'z-20 bg-slate-50 dark:bg-slate-800',
-                    pinnedOffset !== undefined && pinnedMinWidth(header),
-                    header === lastPinnedLeft && 'border-r border-slate-200 dark:border-slate-700',
-                    header === skuCol && 'font-mono',
-                  )}
-                >
-                  {header}
-                  <span
-                    onMouseDown={(e) => dashboard.handleStartResize?.(header, colW ?? dashboard.getColWidth?.(header, header) ?? 180, e)}
-                    className="absolute right-0 top-0 h-full w-2 cursor-col-resize opacity-0 transition-opacity hover:bg-blue-400/40 hover:opacity-100"
-                    title="Arrastrar para ajustar el ancho"
-                  />
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {shouldVirtualize ? (
-            <>
-              <tr aria-hidden="true">
-                <td colSpan={displayCols.length + 1} style={{ height: paddingTop, padding: 0, border: 0 }} />
-              </tr>
-              {virtualItems.map((virtualRow) => {
-                const row = rows[virtualRow.index];
-                if (!row) return null;
-                return row.type === 'header'
-                  ? renderGroupHeader(row, virtualRow.index)
-                  : renderItemRow(row.item, row.index, virtualRow.index);
               })}
-              <tr aria-hidden="true">
-                <td colSpan={displayCols.length + 1} style={{ height: paddingBottom, padding: 0, border: 0 }} />
+
+              {/* Fixed Actions Column Header */}
+              {showActionsCol && (
+                <th className={`${paddingClass} text-right bg-slate-50/95 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 border-b border-slate-200/90 dark:border-slate-800 font-bold ${
+                  isSticky ? 'sticky right-0 z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.03)]' : ''
+                }`} style={{ width: '110px', minWidth: '110px', maxWidth: '110px' }}>
+                  Acciones
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm text-slate-700 dark:text-slate-200 block md:table-row-group">
+            {filteredItems.length === 0 ? (
+              <tr>
+                <td colSpan={visibleHeaders.length + extraCols} className="p-8 text-center text-slate-400 dark:text-slate-500">
+                  No hay datos en esta hoja.
+                </td>
               </tr>
-            </>
-          ) : (
-            rows.map((row) =>
-              row.type === 'header'
-                ? renderGroupHeader(row)
-                : renderItemRow(row.item, row.index),
-            )
-          )}
-        </tbody>
-      </table>
+            ) : (<>
+              {paddingTop > 0 && (
+                <tr><td style={{ height: `${paddingTop}px` }} colSpan={visibleHeaders.length + extraCols} /></tr>
+              )}
+              {virtualRows.map((virtualRow: any) => {
+                const rowData = paginatedDisplayRows[virtualRow.index];
+                const idx = virtualRow.index;
+                if (!rowData) return null;
+
+                // Render group header
+                if (rowData.type === 'header') {
+                  const isCollapsed = rowData.isCollapsed;
+                  const groupItems: InventoryItem[] = rowData.items || [];
+                  const groupRowIndexes: number[] = groupItems
+                    .map((it) => it._rowIndex)
+                    .filter((id): id is number => typeof id === 'number');
+                  
+                  const isAllGroupSelected = groupRowIndexes.length > 0 && groupRowIndexes.every(id => selectedRowIdSet.has(Number(id)));
+                  const isSomeGroupSelected = groupRowIndexes.some(id => selectedRowIdSet.has(Number(id))) && !isAllGroupSelected;
+
+                  return (
+                    <tr
+                      key={`group-hdr-${rowData.groupKey}-${idx}`}
+                      data-index={virtualRow.index}
+                      ref={measureElementRef}
+                      onClick={() => toggleGroupCollapse?.(rowData.groupKey)}
+                      className="bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 cursor-pointer select-none border-y-2 border-slate-200 dark:border-slate-700 transition-colors"
+                      title={isCollapsed ? 'Clic para expandir grupo' : 'Clic para contraer grupo'}
+                    >
+                      <td
+                        colSpan={visibleHeaders.length + extraCols}
+                        className="p-2 sm:px-4 sm:py-2"
+                      >
+                        <div className="flex items-center gap-2 sm:gap-3.5 flex-wrap min-w-0 max-w-full overflow-hidden">
+                          {/* Chevron Icon */}
+                          <div className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`} />
+                          </div>
+
+                          {/* Group Field Name & Value */}
+                          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+                              {groupByColumn}:
+                            </span>
+                            <span className="font-extrabold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate max-w-[200px] sm:max-w-none">
+                              {rowData.groupKey}
+                            </span>
+                          </div>
+
+                          {/* Count Badge */}
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono font-bold shrink-0">
+                            {rowData.count} {rowData.count === 1 ? 'reg.' : 'registros'}
+                          </span>
+
+                          {/* Group Selection Checkbox Button */}
+                          {groupRowIndexes.length > 0 && (
+                            <div 
+                              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-600 hover:border-blue-500 transition-colors shadow-2xs cursor-pointer shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isAllGroupSelected}
+                                ref={(el) => {
+                                  if (el) el.indeterminate = isSomeGroupSelected;
+                                }}
+                                onChange={(e) => {
+                                  if (onSelectGroupRows) {
+                                    onSelectGroupRows(groupRowIndexes, e.target.checked);
+                                  } else {
+                                    if (e.target.checked) {
+                                      const newSelected = Array.from(new Set([...selectedRowIds.map(Number), ...groupRowIndexes.map(Number)]));
+                                      setSelectedRowIds(newSelected);
+                                    } else {
+                                      const groupSet = new Set(groupRowIndexes.map(Number));
+                                      setSelectedRowIds(selectedRowIds.filter((id: number) => !groupSet.has(Number(id))));
+                                    }
+                                  }
+                                }}
+                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                title={isAllGroupSelected ? 'Deseleccionar grupo' : 'Seleccionar grupo'}
+                              />
+                              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                {isAllGroupSelected 
+                                  ? 'Grupo' 
+                                  : isSomeGroupSelected 
+                                  ? `${groupRowIndexes.filter(id => selectedRowIdSet.has(Number(id))).length}/${groupRowIndexes.length}` 
+                                  : 'Grupo'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Collapse State Indicator */}
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 italic shrink-0 ml-auto sm:ml-0">
+                            {isCollapsed ? 'Contraído' : 'Expandido'}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+                
+                const item = rowData.item;
+                const isInlineActive = isInlineDetail && activeDetailRowIndex === item._rowIndex;
+                return (
+                  <React.Fragment key={`row-group-${item._rowIndex ?? idx}`}>
+                    <InventoryTableRow
+                      key={`item-${item._rowIndex || idx}`}
+                      item={item}
+                      virtualIndex={idx}
+                      headers={headers}
+                      visibleColumnMeta={visibleColumnMeta}
+                      columnsContext={columnsContext}
+                      precomputedPhoneCol={phoneCol}
+                      precomputedEmailCol={emailCol}
+                      showRowCol={showRowCol}
+                      showActionsCol={showActionsCol}
+                      showExpiryCol={showExpiryCol}
+                      showResolutionCol={showResolutionCol}
+                      isCatalog={caps?.has('catalogo') ?? false}
+                      isSelected={selectedRowIdSet.has(Number(item._rowIndex))}
+                      isActiveDetail={activeDetailRowIndex === item._rowIndex}
+                      frcBodFilter={frcBodFilter}
+                      getColWidth={getColWidth}
+                      measureElementRef={measureElementRef}
+                      onSelectRow={onSelectRow}
+                      onClickItem={onClickItem}
+                      onDeleteRow={onDeleteRow}
+                      onCopyRow={isCopyEnabled ? handleOpenCopyModal : undefined}
+                      onPmRadarFilterClick={onPmRadarFilterClick}
+                      onEventResolutionFilterClick={onEventResolutionFilterClick}
+                      onEventFilterClick={onEventFilterClick}
+                      onFrcBodFilterClick={onFrcBodFilterClick}
+                      onOpenQuickTraspaso={onOpenQuickTraspaso}
+                      onOpenWhatsApp={onOpenWhatsApp}
+                      onOpenEmail={onOpenEmail}
+                      isWhatsAppEnabled={isWhatsAppEnabled}
+                      isEmailEnabled={isEmailEnabled}
+                      isStickyEnabled={isSticky}
+                      tableDensity={tableDensity}
+                      formatRules={formatRules}
+                      currentTableKey={dashboard.activeView}
+                      customAliases={dashboard.sheetConfig?.customAliases}
+                      onInlineSave={handleInlineSave}
+                      isInlineEditMode={dashboard.isInlineEditMode ?? false}
+                    />
+                    {isInlineActive && (() => {
+                      const currentNavIdx = filteredItems.findIndex(
+                        (fi: InventoryItem) => (fi._entityKey && item._entityKey && fi._entityKey === item._entityKey) || fi._rowIndex === item._rowIndex
+                      );
+                      const handleNavPrev = currentNavIdx > 0 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx - 1]) : undefined;
+                      const handleNavNext = currentNavIdx >= 0 && currentNavIdx < filteredItems.length - 1 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx + 1]) : undefined;
+
+                      return (
+                        <InlineItemDetailRow
+                          product={item}
+                          colSpan={visibleHeaders.length + extraCols}
+                          onClose={() => dashboard.setSelectedProduct?.(null)}
+                          onNavigatePrev={handleNavPrev}
+                          onNavigateNext={handleNavNext}
+                          currentIndex={currentNavIdx >= 0 ? currentNavIdx + 1 : undefined}
+                          totalCount={filteredItems.length}
+                          onEdit={(prod) => {
+                            dashboard.setSelectedProduct?.(null);
+                            dashboard.handleOpenModal?.(prod);
+                          }}
+                          onCopy={isCopyEnabled ? (prod) => {
+                            dashboard.setSelectedProduct?.(null);
+                            handleOpenCopyModal?.(prod);
+                          } : undefined}
+                          onDeleteRow={onDeleteRow}
+                          onPrintBarcode={isBarcodeEnabled ? (prod) => dashboard.handlePrintTicket([prod], 'barcode') : undefined}
+                          onPrintBluetooth={(prod) => modalsActions.openBluetoothPrinter([prod])}
+                          allMainItems={dashboard.allMainItems ?? []}
+                          policies={dashboard.policies ?? []}
+                          products={dashboard.products ?? []}
+                          customAliases={dashboard.sheetConfig?.customAliases}
+                          formatRules={formatRules}
+                          position={detailDrawerPosition}
+                          onChangePosition={dashboard.setDetailDrawerPosition}
+                          onOpenParentChildInspector={(entityType, entityValue) => {
+                            modalsActions.openRelationalMenu?.(entityType, entityValue);
+                          }}
+                          onSelectRelatedItem={(relatedItem) => dashboard.setSelectedProduct?.(relatedItem)}
+                        />
+                      );
+                    })()}
+                  </React.Fragment>
+                );
+              })}
+              {paddingBottom > 0 && (
+                <tr><td style={{ height: `${paddingBottom}px` }} colSpan={visibleHeaders.length + extraCols} /></tr>
+              )}
+            </>)}
+          </tbody>
+        </table>
       </div>
     </div>
   );
-});
-
-InventoryTable.displayName = 'InventoryTable';
+};

@@ -9,6 +9,7 @@ import {
   setTableActionOverride, 
   resetTableBulkActionsToAuto 
 } from '../../utils/bulkActionsRegistry';
+import { getTableCapabilitySetting } from '../../utils/sliceRegistry';
 
 export interface TableBulkActionsPanelProps {
   sheetConfig: SheetConfig;
@@ -55,13 +56,14 @@ export const TableBulkActionsPanel: React.FC<TableBulkActionsPanelProps> = ({
     return list;
   }, [metadata, sheetConfig]);
 
-  // Context for selected table
   const evalContext = useMemo(() => {
     const currentTable = activeSheetTitle || activeView;
     const isCurrent = selectedTableKey === currentTable;
     const targetHeaders = isCurrent ? headers : [];
-    return buildBulkActionContext(targetHeaders, activeView, selectedTableKey);
-  }, [selectedTableKey, activeSheetTitle, activeView, headers]);
+    const targetView = isCurrent ? activeView : selectedTableKey;
+    const override = getTableCapabilitySetting(sheetConfig, targetView, selectedTableKey);
+    return buildBulkActionContext(targetHeaders, targetView, selectedTableKey, override, sheetConfig.customAliases);
+  }, [selectedTableKey, activeSheetTitle, activeView, headers, sheetConfig]);
 
   const handleSetOverride = (actionId: string, override: 'auto' | 'enabled' | 'disabled') => {
     const updated = setTableActionOverride(sheetConfig, selectedTableKey, actionId, override);

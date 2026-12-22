@@ -47,6 +47,7 @@ export const DashboardModalsManager: React.FC = () => {
     activeSheet = null,
     activeView = 'main',
     headers = [],
+    tableCapabilities,
     formData = {},
     formErrors = {},
     selectedEventCategory = 'TRANSPORTE' as EventCategory,
@@ -181,6 +182,7 @@ export const DashboardModalsManager: React.FC = () => {
               onSave={handleSave}
               isSaving={isSaving}
               sheetConfig={sheetConfig}
+              onSaveConfig={saveConfig}
               products={products}
               onBatchUpdateFormData={handleBatchFormUpdate}
               policies={policies}
@@ -322,6 +324,8 @@ export const DashboardModalsManager: React.FC = () => {
             sampleItems={selectedRowIds && selectedRowIds.length > 0 
               ? filteredItems.filter(i => new Set(selectedRowIds.map(Number)).has(Number(i._rowIndex))) 
               : filteredItems}
+            capabilities={tableCapabilities}
+            customAliases={sheetConfig.customAliases}
           />
         </Suspense>
       )}

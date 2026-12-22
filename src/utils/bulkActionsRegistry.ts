@@ -11,7 +11,7 @@ import {
   RefreshCw,
   LucideIcon 
 } from 'lucide-react';
-import { SheetConfig, TableCapabilitySetting } from '../types';
+import { SheetConfig, TableCapability, TableCapabilitySetting } from '../types';
 import { findPhoneColumn, findEmailColumn, findColumnBySemantic } from './columnAliases';
 import { resolveTableCapabilities } from './sliceRegistry';
 
@@ -232,13 +232,15 @@ export function buildBulkActionContext(
   headers: string[],
   activeView: string,
   activeSheetTitle?: string,
-  capabilityOverride?: TableCapabilitySetting
+  capabilityOverride?: TableCapabilitySetting,
+  customAliases?: Record<string, string[]>,
+  precomputedCapabilities?: Set<TableCapability>
 ): BulkActionContext {
   const tableKey = activeSheetTitle || activeView;
   const hasPhone = !!findPhoneColumn(headers);
   const hasEmail = !!findEmailColumn(headers);
   const hasDate = headers.some(h => /fecha|date|vto|venc|retiro/i.test(h));
-  const caps = resolveTableCapabilities(headers, undefined, capabilityOverride);
+  const caps = precomputedCapabilities ?? resolveTableCapabilities(headers, customAliases, capabilityOverride, activeView);
 
   return {
     activeView,

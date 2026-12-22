@@ -1,11 +1,15 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { X, Loader2, Plus, Sparkles, CheckCircle2 } from 'lucide-react';
-import { SheetProperties, InventoryItem, EventCategory, SheetConfig, ColumnSchema, SheetRecord } from '../../types';
+import { SheetProperties, InventoryItem, EventCategory, SheetConfig, ColumnSchema, SheetRecord, TableFormConfig } from '../../types';
 import { 
   EVENT_CATEGORIES, 
   parseLocaleNumber
 } from '../../utils/dateCalculations';
-import { evaluateShowIf } from '../../utils/dynamicFormRules';
+import {
+  evaluateFormFieldVisibility,
+  getTableFormConfig,
+  orderFormHeaders
+} from '../../utils/dynamicFormRules';
 import { 
   findMasterProduct, 
   searchMasterProducts, 
@@ -24,6 +28,7 @@ import { ItemFormPolicyCard } from './itemForm/ItemFormPolicyCard';
 import { ItemFormCuVcBanner } from './itemForm/ItemFormCuVcBanner';
 import { ItemFormControlsHeader } from './itemForm/ItemFormControlsHeader';
 import { ItemFormFieldInput } from './itemForm/ItemFormFieldInput';
+import { ItemFormFieldCustomizer } from './itemForm/ItemFormFieldCustomizer';
 
 interface ItemFormModalProps {
   isOpen: boolean;
@@ -45,6 +50,7 @@ interface ItemFormModalProps {
   onSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
+  onSaveConfig?: (newConfig: SheetConfig) => void;
   products: SheetRecord[];
   onBatchUpdateFormData?: (updates: Record<string, string>) => void;
   policies?: SheetRecord[];
@@ -63,16 +69,19 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   formData,
   formErrors,
   selectedEventCategory,
+  onSelectEventCategory,
   onChange,
   onSave,
   isSaving,
   sheetConfig,
+  onSaveConfig,
   products,
   onBatchUpdateFormData,
   policies = []
 }) => {
   // Show_If state: whether to force show all fields or keep conditional filter
   const [showAllFields, setShowAllFields] = useState(false);
+  const [isCustomizingFields, setIsCustomizingFields] = useState(false);
 
   // Continuous Entry state (ingreso ágil consecutivo de vencimientos y lotes)
   const [continuousStrategy, setContinuousStrategy] = useState<'same_product' | 'new_product'>('same_product');
@@ -81,6 +90,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSessionSavedCount(0);
+      setIsCustomizingFields(false);
     }
   }, [isOpen]);
 
@@ -240,38 +250,87 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     return Array.from(set);
   }, [products, policies, sheetConfig.customAliases]);
 
-  // Evaluate Show_If for all headers
-  const evaluatedFields: Array<{ header: string; colSchema?: ColumnSchema; isKey?: boolean; isRequired?: boolean; isVisible: boolean; isCoreField: boolean; reason?: string }> = headers.map(header => {
-    const colSchema = activeSheet?.title ? sheetConfig.schema?.[activeSheet.title]?.[header] : undefined;
-    const isKey = colSchema?.isKey;
-    const isRequired = colSchema?.required;
-    const showIfRule = colSchema?.showIfRule;
-    const evaluation = evaluateShowIf(header, selectedEventCategory, formData, isKey, showAllFields, isRequired, showIfRule);
-    return {
-      header,
-      colSchema,
-      isKey,
-      isRequired,
-      ...evaluation
-    };
-  });
+  const activeTableSchemaMap = useMemo(() => {
+    const title = activeSheet?.title;
+    if (!title) return undefined;
+    const base = { ...(sheetConfig.schema?.[title] || {}) };
+    const hasRetiroCalc = headers.some(h => /fecha(_|\s)?retiro/i.test(h) || /retiro(_|\s)?calc/i.test(h));
+    if (canExpire && !hasRetiroCalc) {
+      base['FECHA_RETIRO_CALC'] = { visible: true, searchable: false, type: 'date', behavior: 'calc_retiro', label: 'Fecha Retiro Calc.' };
+    }
+    return base;
+  }, [activeSheet?.title, sheetConfig.schema, headers, canExpire]);
 
-  // Inject virtual FECHA_RETIRO_CALC in the form of the Vencimientos view if not physically present in headers
-  const hasRetiroCalc = headers.some(h => /fecha(_|\s)?retiro/i.test(h) || /retiro(_|\s)?calc/i.test(h));
-  if (canExpire && !hasRetiroCalc) {
-    evaluatedFields.push({
-      header: 'FECHA_RETIRO_CALC',
-      colSchema: { visible: true, searchable: false, type: 'date', behavior: 'calc_retiro', label: 'Fecha Retiro Calc.' },
-      isKey: false,
-      isRequired: false,
-      isVisible: true,
-      isCoreField: true,
-      reason: 'virtual_field'
+  const allFormHeaders = useMemo(() => {
+    const hasRetiroCalc = headers.some(h => /fecha(_|\s)?retiro/i.test(h) || /retiro(_|\s)?calc/i.test(h));
+    return canExpire && !hasRetiroCalc ? [...headers, 'FECHA_RETIRO_CALC'] : headers;
+  }, [headers, canExpire]);
+
+  const activeFormConfig = useMemo(
+    () => getTableFormConfig(activeSheet?.title, sheetConfig),
+    [activeSheet?.title, sheetConfig]
+  );
+
+  const customHiddenSet = useMemo(
+    () => new Set(activeFormConfig?.hiddenFields || []),
+    [activeFormConfig?.hiddenFields]
+  );
+
+  const orderedFormHeaders = useMemo(
+    () => orderFormHeaders(allFormHeaders, activeFormConfig?.fieldOrder),
+    [allFormHeaders, activeFormConfig?.fieldOrder]
+  );
+
+  // Evaluate form layout visibility + Show_If for all ordered headers
+  const evaluatedFields = useMemo(() => {
+    return orderedFormHeaders.map(header => {
+      const colSchema = activeTableSchemaMap?.[header];
+      const evaluation = evaluateFormFieldVisibility({
+        header,
+        selectedCategory: selectedEventCategory,
+        formData,
+        colSchema,
+        canExpire,
+        showAllFields,
+        customHiddenSet
+      });
+      return {
+        header,
+        colSchema,
+        isKey: colSchema?.isKey,
+        isRequired: colSchema?.required,
+        ...evaluation
+      };
     });
-  }
+  }, [orderedFormHeaders, activeTableSchemaMap, selectedEventCategory, formData, canExpire, showAllFields, customHiddenSet]);
 
   const visibleFields = evaluatedFields.filter(f => f.isVisible);
   const hiddenFieldsCount = evaluatedFields.length - visibleFields.length;
+  const customHiddenCount = evaluatedFields.filter(f => f.isCustomHidden).length;
+  const hasCustomOrder = Boolean(activeFormConfig?.fieldOrder && activeFormConfig.fieldOrder.length > 0);
+
+  const handleSaveFormConfig = (nextTableFormConfig: TableFormConfig) => {
+    if (!activeSheet?.title || !onSaveConfig) return;
+    const sheetKey = activeSheet.title;
+    const nextFormConfigs: Record<string, TableFormConfig> = {};
+    Object.entries(sheetConfig.formConfigs || {}).forEach(([k, v]) => {
+      if (k.toLowerCase() !== sheetKey.toLowerCase()) {
+        nextFormConfigs[k] = v;
+      }
+    });
+
+    const hasHidden = (nextTableFormConfig.hiddenFields?.length || 0) > 0;
+    const hasOrder = (nextTableFormConfig.fieldOrder?.length || 0) > 0;
+    if (hasHidden || hasOrder) {
+      nextFormConfigs[sheetKey] = nextTableFormConfig;
+    }
+
+    onSaveConfig({
+      ...sheetConfig,
+      formConfigs: nextFormConfigs
+    });
+    setIsCustomizingFields(false);
+  };
 
   // Handler for selecting a product from the Ref Catalog
   const handleSelectMasterProduct = (selectedProd: MasterProductSummary) => {
@@ -440,6 +499,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       if (idVcCol) {
         updates[idVcCol] = `VC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       }
+      const idFrcCol = headers.find(h => /^ID_FRC$/i.test(h.trim()));
+      if (idFrcCol) {
+        updates[idFrcCol] = `FRC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      }
       if (onBatchUpdateFormData) {
         onBatchUpdateFormData(updates);
       }
@@ -451,6 +514,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       const idVcCol = headers.find(h => /^ID_VC$/i.test(h.trim()));
       if (idVcCol) {
         updates[idVcCol] = `VC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      }
+      const idFrcCol = headers.find(h => /^ID_FRC$/i.test(h.trim()));
+      if (idFrcCol) {
+        updates[idFrcCol] = `FRC-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       }
       if (onBatchUpdateFormData) {
         onBatchUpdateFormData(updates);
@@ -494,7 +561,20 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
+        {/* Form Body or AppSheet Field Customizer */}
+        {isCustomizingFields ? (
+          <ItemFormFieldCustomizer
+            sheetTitle={activeSheet.title}
+            allHeaders={allFormHeaders}
+            schemaMap={activeTableSchemaMap}
+            canExpire={canExpire}
+            canLogEvents={canLogEvents}
+            formData={formData}
+            initialConfig={activeFormConfig}
+            onSave={handleSaveFormConfig}
+            onCancel={() => setIsCustomizingFields(false)}
+          />
+        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
           <div className="p-6 overflow-y-auto space-y-5 flex-1">
 
@@ -537,6 +617,9 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
               showAllFields={showAllFields}
               setShowAllFields={setShowAllFields}
               hiddenFieldsCount={hiddenFieldsCount}
+              customHiddenCount={customHiddenCount}
+              hasCustomOrder={hasCustomOrder}
+              onOpenFieldCustomizer={onSaveConfig ? () => setIsCustomizingFields(true) : undefined}
             />
 
             {/* Input Fields Grid */}
@@ -581,7 +664,9 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                   className="w-full py-2.5 px-4 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Mostrar {hiddenFieldsCount} campos secundarios no habituales para {categoryDef.shortLabel}</span>
+                  <span>
+                    Mostrar {hiddenFieldsCount} campos ocultos en este formulario ({customHiddenCount > 0 ? `${customHiddenCount} personalizados` : categoryDef.shortLabel})
+                  </span>
                 </button>
               </div>
             )}
@@ -656,6 +741,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
             </div>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

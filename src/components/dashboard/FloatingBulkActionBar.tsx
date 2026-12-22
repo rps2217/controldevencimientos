@@ -46,7 +46,7 @@ export const FloatingBulkActionBar: React.FC = () => {
   const setIsPmReportOpen = modalsActions.setIsPmReportOpen;
   const setIsBulkEditOpen = modalsActions.setIsBulkEditOpen;
   const setIsBulkActionsConfigOpen = modalsActions.setIsBulkActionsConfigOpen;
-  const bulkActionCtx = dataBulkCtx ?? buildBulkActionContext(headers, activeView, activeView);
+  const bulkActionCtx = dataBulkCtx ?? buildBulkActionContext(headers, activeView, activeView, sheetConfig?.tableCapabilities?.[activeView], sheetConfig?.customAliases);
 
   // Close menus on outside click
   useEffect(() => {

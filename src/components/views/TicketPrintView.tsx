@@ -1,5 +1,5 @@
 import React from 'react';
-import { InventoryItem, ViewTicketConfig, TicketColumnConfig } from '../../types';
+import { InventoryItem, ViewTicketConfig, TicketColumnConfig, TableCapability } from '../../types';
 import { findColumnBySemantic } from '../../utils/columnAliases';
 import { normalizeTicketConfig } from '../../utils/ticketUtils';
 import { generateBarcodeSvgString } from '../../utils/barcodeGenerator';
@@ -14,6 +14,8 @@ interface TicketPrintViewProps {
   mode?: 'standard' | 'barcode';
   /** Identificador del contenedor imprimible. Debe ser único por instancia. */
   domId?: string;
+  capabilities?: Set<TableCapability>;
+  customAliases?: Record<string, string[]>;
 }
 
 export const TicketPrintView: React.FC<TicketPrintViewProps> = ({ 
@@ -22,13 +24,15 @@ export const TicketPrintView: React.FC<TicketPrintViewProps> = ({
   config,
   activeView = 'main',
   mode = 'standard',
-  domId = 'thermal-ticket-root'
+  domId = 'thermal-ticket-root',
+  capabilities,
+  customAliases
 }) => {
   if (!items || items.length === 0) return null;
 
   // Normalize configuration with backward and forward compatibility. El título por
-  // defecto sale de las columnas (capacidad), no del nombre de la vista.
-  const normalized = normalizeTicketConfig(config, headers, activeView);
+  // defecto sale de las columnas y capacidades efectivas de la tabla.
+  const normalized = normalizeTicketConfig(config, headers, activeView, { capabilities, customAliases });
   const colConfig = normalized.columns;
   const isBarcodeMode = mode === 'barcode';
   const general = normalized.general;

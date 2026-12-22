@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Sparkles, Sliders, Eye, EyeOff } from 'lucide-react';
+import { Search, Sparkles, Sliders, Eye, EyeOff, Settings2 } from 'lucide-react';
 import { MasterProductSummary } from '../../../utils/referenceResolver';
 
 interface ItemFormControlsHeaderProps {
@@ -14,6 +14,9 @@ interface ItemFormControlsHeaderProps {
   showAllFields: boolean;
   setShowAllFields: React.Dispatch<React.SetStateAction<boolean>>;
   hiddenFieldsCount: number;
+  customHiddenCount?: number;
+  hasCustomOrder?: boolean;
+  onOpenFieldCustomizer?: () => void;
 }
 
 export const ItemFormControlsHeader: React.FC<ItemFormControlsHeaderProps> = ({
@@ -27,8 +30,13 @@ export const ItemFormControlsHeader: React.FC<ItemFormControlsHeaderProps> = ({
   onSelectMasterProduct,
   showAllFields,
   setShowAllFields,
-  hiddenFieldsCount
+  hiddenFieldsCount,
+  customHiddenCount = 0,
+  hasCustomOrder = false,
+  onOpenFieldCustomizer
 }) => {
+  const isCustomActive = customHiddenCount > 0 || hasCustomOrder;
+
   return (
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-1">
       {/* Search in Master Catalog Typeahead */}
@@ -94,34 +102,57 @@ export const ItemFormControlsHeader: React.FC<ItemFormControlsHeaderProps> = ({
         </div>
       ) : <div className="flex-1" />}
 
-      {/* Show_If Mode Switch (Smart Filter vs Show All) */}
-      <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
-        <button
-          type="button"
-          onClick={() => setShowAllFields(false)}
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${
-            !showAllFields 
-              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' 
-              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-          }`}
-          title="Muestra solo los campos relevantes para este tipo de evento (Show_If inteligente)"
-        >
-          <Sliders className="w-3 h-3 text-blue-500" />
-          <span>Campos Relevantes</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowAllFields(true)}
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${
-            showAllFields 
-              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' 
-              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-          }`}
-          title="Muestra todas las columnas de la hoja sin filtros"
-        >
-          {showAllFields ? <Eye className="w-3 h-3 text-slate-400" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
-          <span>Todos ({hiddenFieldsCount > 0 && !showAllFields ? `+${hiddenFieldsCount}` : 'Todos'})</span>
-        </button>
+      {/* Show_If Mode Switch + Customize Form Fields Trigger */}
+      <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0 flex-wrap justify-end">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setShowAllFields(false)}
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+              !showAllFields 
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' 
+                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+            }`}
+            title="Muestra solo los campos relevantes y configurados para este formulario"
+          >
+            <Sliders className="w-3 h-3 text-blue-500" />
+            <span>Relevantes</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAllFields(true)}
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+              showAllFields 
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs' 
+                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+            }`}
+            title="Muestra todas las columnas de la hoja sin filtros"
+          >
+            {showAllFields ? <Eye className="w-3 h-3 text-slate-400" /> : <EyeOff className="w-3 h-3 text-slate-400" />}
+            <span>Todos ({hiddenFieldsCount > 0 && !showAllFields ? `+${hiddenFieldsCount}` : 'Todos'})</span>
+          </button>
+        </div>
+
+        {onOpenFieldCustomizer && (
+          <button
+            type="button"
+            onClick={onOpenFieldCustomizer}
+            className={`text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer ${
+              isCustomActive
+                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-300'
+            }`}
+            title="Elegir qué campos mostrar y en qué orden en este formulario"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            <span>Personalizar</span>
+            {customHiddenCount > 0 && (
+              <span className="text-[10px] font-mono bg-blue-600 text-white px-1.5 py-0.2 rounded-full">
+                {customHiddenCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

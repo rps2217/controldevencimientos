@@ -10,11 +10,13 @@ import {
   getSlicesForTable,
   getDeletedSlicesForTable,
   getVisibleSlicesForTable,
-  computeSliceCounts
+  computeSliceCounts,
+  getTableCapabilitySetting
 } from '../utils/sliceRegistry';
 
 interface UseTableSlicesParams {
   activeView: string;
+  activeSheetTitle?: string;
   sheetConfig: SheetConfig;
   setSheetConfig: (c: SheetConfig) => void;
   saveConfig: (c: SheetConfig) => void;
@@ -44,6 +46,7 @@ interface UseTableSlicesParams {
 
 export function useTableSlices({
   activeView,
+  activeSheetTitle,
   sheetConfig,
   setSheetConfig,
   saveConfig,
@@ -108,6 +111,11 @@ export function useTableSlices({
     }
   }, [sheetConfig.slices]);
 
+  const tableCapabilityOverride = useMemo(
+    () => getTableCapabilitySetting(sheetConfig, activeView, activeSheetTitle),
+    [sheetConfig, activeView, activeSheetTitle]
+  );
+
   // Compute active slices available for current table (excluding deleted ones)
   const currentTableSlices = useMemo(() => {
     return getSlicesForTable(
@@ -116,10 +124,10 @@ export function useTableSlices({
       sheetConfig.slices,
       headers,
       sheetConfig.customAliases,
-      sheetConfig.tableCapabilities?.[activeView],
+      tableCapabilityOverride,
       deletedSliceIds
     );
-  }, [activeView, customSlices, sheetConfig.slices, headers, sheetConfig.customAliases, sheetConfig.tableCapabilities, deletedSliceIds]);
+  }, [activeView, customSlices, sheetConfig.slices, headers, sheetConfig.customAliases, tableCapabilityOverride, deletedSliceIds]);
 
   // Compute deleted/trash slices for current table
   const deletedTableSlices = useMemo(() => {
@@ -130,9 +138,9 @@ export function useTableSlices({
       deletedSliceIds,
       headers,
       sheetConfig.customAliases,
-      sheetConfig.tableCapabilities?.[activeView]
+      tableCapabilityOverride
     );
-  }, [activeView, customSlices, sheetConfig.slices, deletedSliceIds, headers, sheetConfig.customAliases, sheetConfig.tableCapabilities]);
+  }, [activeView, customSlices, sheetConfig.slices, deletedSliceIds, headers, sheetConfig.customAliases, tableCapabilityOverride]);
 
   // Filtered slices visible in the top bar (excluding hidden & deleted ones)
   const visibleTableSlices = useMemo(() => {
@@ -143,10 +151,10 @@ export function useTableSlices({
       hiddenSliceIds,
       headers,
       sheetConfig.customAliases,
-      sheetConfig.tableCapabilities?.[activeView],
+      tableCapabilityOverride,
       deletedSliceIds
     );
-  }, [activeView, customSlices, sheetConfig.slices, hiddenSliceIds, headers, sheetConfig.customAliases, sheetConfig.tableCapabilities, deletedSliceIds]);
+  }, [activeView, customSlices, sheetConfig.slices, hiddenSliceIds, headers, sheetConfig.customAliases, tableCapabilityOverride, deletedSliceIds]);
 
   const activeSlice = useMemo(() => {
     if (!activeSliceId) return null;
@@ -279,7 +287,7 @@ export function useTableSlices({
 
   const handleResetDefaultSlices = useCallback(() => {
     // Remove all built-in slice IDs from deletedSliceIds and hiddenSliceIds for current view
-    const allBuiltIns = getSlicesForTable(activeView, [], [], headers, sheetConfig.customAliases, sheetConfig.tableCapabilities?.[activeView], []);
+    const allBuiltIns = getSlicesForTable(activeView, [], [], headers, sheetConfig.customAliases, tableCapabilityOverride, []);
     const builtInIds = new Set(allBuiltIns.filter(s => s.isBuiltIn).map(s => s.id));
 
     const nextDeletedIds = deletedSliceIds.filter(id => !builtInIds.has(id));

@@ -223,27 +223,27 @@ self.onmessage = (e: MessageEvent<WorkerInMessage>) => {
     for (let i = 0; i < len; i++) {
       const item = cachedNormalizedItems[i];
 
-      // View constraints. `VENC. CERC.` es un evento FRC, no vencimiento: el radar
-      // sólo admite VENCIMIENTO puro y el registro FRC todo lo demás.
+      // View constraints. `VENC. CERC.` es un evento FRC, no vencimiento: cuando la tabla
+      // es solo de vencimientos (`canExpire && !canLogEvents`), el radar sólo admite
+      // VENCIMIENTO puro. Si ambas capacidades están activas, se aplican ambos filtros.
+      const isPureExpiry = canExpire && !canLogEvents;
+      if (isPureExpiry && !isExpiryDomainItem(item.eventCategory)) {
+        continue;
+      }
+      if ((canExpire || canLogEvents) && frcBodFilterSet && frcBodCol) {
+        if (!frcBodFilterSet.has(item.bodegaVal)) continue;
+      }
       if (canExpire) {
-        if (!isExpiryDomainItem(item.eventCategory)) {
-          continue;
-        }
-        if (frcBodFilterSet && frcBodCol) {
-          if (!frcBodFilterSet.has(item.bodegaVal)) continue;
-        }
         if (pmRadarFilterSet && !matchesPmRadarFilter(item, pmRadarFilterSet)) {
           continue;
         }
         if (!matchesMonthOffsetFilter(item.expiryMonthOffset, dynamicMonthRange, dynamicMonthFilter)) {
           continue;
         }
-      } else if (canLogEvents) {
+      }
+      if (canLogEvents) {
         if (eventFilterSet && !eventFilterSet.has(item.eventCategory)) {
           continue;
-        }
-        if (frcBodFilterSet && frcBodCol) {
-          if (!frcBodFilterSet.has(item.bodegaVal)) continue;
         }
         if (eventResFilterSet && !matchesEventResolutionFilter(item.isResolved, item.traspasoVal, eventResFilterSet)) {
           continue;

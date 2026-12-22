@@ -71,10 +71,10 @@ export function useColumnManager({
   const virtualMap = useMemo(() => {
     const map: Record<string, string> = {};
     map['_row'] = '# (N° de Fila)';
-    if (tableCapabilities?.has('vencimiento') || activeView === 'main') {
+    if (tableCapabilities ? tableCapabilities.has('vencimiento') : activeView === 'main') {
       map['_status'] = 'Estado / Radar PM';
     }
-    if (tableCapabilities?.has('incidencia') || activeView === 'events') {
+    if (tableCapabilities ? tableCapabilities.has('incidencia') : activeView === 'events') {
       map['_res_status'] = 'Estado Gestión';
     }
     map['_actions'] = 'Acciones';
@@ -88,16 +88,17 @@ export function useColumnManager({
       });
     }
     return map;
-  }, [activeSheetTitle, activeView, sheetConfig, tableCapabilities]);
+  }, [activeSheetTitle, activeView, sheetConfig.schema, tableCapabilities]);
 
   // Combined list of base candidate column IDs: real headers + virtual status cols + schema virtual cols
   // [MODIFIED FOR STATUS, ROW, AND ACTIONS IN COLUMN MANAGER]
   const combinedCandidates = useMemo(() => {
     const result = [...headers];
-    const hasExpiry = tableCapabilities?.has('vencimiento') || activeView === 'main';
-    const hasIncidence = tableCapabilities?.has('incidencia') || activeView === 'events';
-    // _status se agrega al final (antes de _actions): es el default histórico
-    // de la tabla y permite moverla con ↑/↓ desde el primer clic.
+    const hasExpiry = tableCapabilities ? tableCapabilities.has('vencimiento') : activeView === 'main';
+    if (hasExpiry && !result.includes('_status')) {
+      result.unshift('_status');
+    }
+    const hasIncidence = tableCapabilities ? tableCapabilities.has('incidencia') : activeView === 'events';
     if (hasIncidence && !result.includes('_res_status')) {
       result.unshift('_res_status');
     }
@@ -112,14 +113,11 @@ export function useColumnManager({
         }
       });
     }
-    if (hasExpiry && !result.includes('_status')) {
-      result.push('_status');
-    }
     if (!result.includes('_actions')) {
       result.push('_actions');
     }
     return result;
-  }, [headers, tableCapabilities, activeSheetTitle, activeView, sheetConfig]);
+  }, [headers, tableCapabilities, activeSheetTitle, activeView, sheetConfig.schema]);
 
   // Ordered list of all candidate columns for activeView
   const orderedColumnIds = useMemo(() => {
@@ -162,7 +160,7 @@ export function useColumnManager({
         isSchemaHidden
       };
     });
-  }, [orderedColumnIds, hiddenColumns, activeView, activeSheetTitle, sheetConfig, virtualMap]);
+  }, [orderedColumnIds, hiddenColumns, activeView, activeSheetTitle, sheetConfig.schema, virtualMap]);
 
   // Visible headers list (ordered) - Only data columns (excludes structural columns like _row, _status, _res_status, _actions)
   const visibleHeaders = useMemo(() => {
@@ -185,10 +183,7 @@ export function useColumnManager({
   const reorderColumns = useCallback((fromIndex: number, toIndex: number) => {
     if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
     setColumnOrders(prev => {
-      // Ojo: operar sobre orderedColumnIds (filtrado a candidatas vigentes),
-      // no sobre el array guardado crudo: puede contener ids fantasma que
-      // desplazan los índices y mueven la columna equivocada.
-      const currentOrder = orderedColumnIds;
+      const currentOrder = prev[activeView] || orderedColumnIds;
       const newOrder = [...currentOrder];
       const [moved] = newOrder.splice(fromIndex, 1);
       newOrder.splice(toIndex, 0, moved);
@@ -199,10 +194,7 @@ export function useColumnManager({
   const handleColumnDrop = useCallback((targetHeader: string, droppedHeader: string) => {
     if (targetHeader === droppedHeader) return;
     setColumnOrders(prev => {
-      // Ojo: operar sobre orderedColumnIds (filtrado a candidatas vigentes),
-      // no sobre el array guardado crudo: puede contener ids fantasma que
-      // desplazan los índices y mueven la columna equivocada.
-      const currentOrder = orderedColumnIds;
+      const currentOrder = prev[activeView] || orderedColumnIds;
       const newOrder = [...currentOrder];
       if (!newOrder.includes(droppedHeader)) newOrder.push(droppedHeader);
       if (!newOrder.includes(targetHeader)) newOrder.push(targetHeader);

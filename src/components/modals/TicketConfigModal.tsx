@@ -19,7 +19,8 @@ import {
   ViewTicketConfig, 
   TicketColumnConfig, 
   TicketGeneralSettings, 
-  InventoryItem 
+  InventoryItem,
+  TableCapability
 } from '../../types';
 import { 
   normalizeTicketConfig, 
@@ -47,6 +48,8 @@ interface TicketConfigModalProps {
   config: ViewTicketConfig;
   onSave: (view: string, newConfig: ViewTicketConfig) => void;
   sampleItems?: InventoryItem[];
+  capabilities?: Set<TableCapability>;
+  customAliases?: Record<string, string[]>;
 }
 
 export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({ 
@@ -56,7 +59,9 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
   activeView, 
   config, 
   onSave,
-  sampleItems = []
+  sampleItems = [],
+  capabilities,
+  customAliases
 }) => {
   const [localColumns, setLocalColumns] = useState<Record<string, TicketColumnConfig>>({});
   const [localGeneral, setLocalGeneral] = useState<TicketGeneralSettings>({
@@ -97,7 +102,7 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      const normalized = normalizeTicketConfig(config, headers, activeView);
+      const normalized = normalizeTicketConfig(config, headers, activeView, { capabilities, customAliases });
       setLocalColumns(normalized.columns);
       setLocalGeneral(normalized.general);
       if (normalized.general.labelRollId) {
@@ -106,7 +111,7 @@ export const TicketConfigModal: React.FC<TicketConfigModalProps> = ({
       setColumnSearch('');
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, headers, activeView, config, setBleRollId]);
+  }, [isOpen, headers, activeView, config, setBleRollId, capabilities, customAliases]);
 
   // Sincronizar el rollo seleccionado con los ajustes generales
   const currentRollId = localGeneral.labelRollId || bleRollId || '12x40';

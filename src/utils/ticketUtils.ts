@@ -4,13 +4,14 @@ import {
   ViewTicketConfig, 
   NormalizedTicketSettings, 
   GlobalTicketConfig,
-  TableCapability
+  TableCapability,
+  TableCapabilitySetting
 } from '../types';
 import { findColumnBySemantic } from './columnAliases';
 
 import { z } from 'zod';
 import { STORAGE_KEYS, readStorage } from '../utils/appStorage';
-import { detectTableCapabilities } from './sliceRegistry';
+import { resolveTableCapabilities } from './sliceRegistry';
 
 /**
  * Título por defecto del ticket, decidido por las COLUMNAS (capacidad), no por el
@@ -38,9 +39,11 @@ export function getDefaultTicketTitle(params: {
   headers?: string[];
   customAliases?: Record<string, string[]>;
   activeView?: string;
+  capabilityOverride?: TableCapabilitySetting;
+  capabilities?: Set<TableCapability>;
 } = {}): string {
-  const { headers, customAliases, activeView = 'main' } = params;
-  const caps = detectTableCapabilities(headers ?? [], customAliases);
+  const { headers, customAliases, activeView = 'main', capabilityOverride, capabilities } = params;
+  const caps = capabilities ?? resolveTableCapabilities(headers ?? [], customAliases, capabilityOverride, activeView);
   for (const [cap, titulo] of TITULO_POR_CAPACIDAD) {
     if (caps.has(cap)) return titulo;
   }
@@ -52,7 +55,12 @@ export function getDefaultTicketTitle(params: {
  */
 export function getDefaultTicketGeneralSettings(
   activeView: string = 'main',
-  opts: { headers?: string[]; customAliases?: Record<string, string[]> } = {}
+  opts: {
+    headers?: string[];
+    customAliases?: Record<string, string[]>;
+    capabilityOverride?: TableCapabilitySetting;
+    capabilities?: Set<TableCapability>;
+  } = {}
 ): TicketGeneralSettings {
   return {
     title: getDefaultTicketTitle({ ...opts, activeView }),
@@ -124,7 +132,11 @@ export function getDefaultColumnConfig(header: string): TicketColumnConfig {
 export function getDefaultViewTicketSettings(
   headers: string[],
   activeView: string = 'main',
-  opts: { customAliases?: Record<string, string[]> } = {}
+  opts: {
+    customAliases?: Record<string, string[]>;
+    capabilityOverride?: TableCapabilitySetting;
+    capabilities?: Set<TableCapability>;
+  } = {}
 ): NormalizedTicketSettings {
   const columns: Record<string, TicketColumnConfig> = {};
   headers.forEach(h => {
@@ -144,7 +156,11 @@ export function normalizeTicketConfig(
   rawConfig: ViewTicketConfig | undefined,
   headers: string[],
   activeView: string = 'main',
-  opts: { customAliases?: Record<string, string[]> } = {}
+  opts: {
+    customAliases?: Record<string, string[]>;
+    capabilityOverride?: TableCapabilitySetting;
+    capabilities?: Set<TableCapability>;
+  } = {}
 ): NormalizedTicketSettings {
   const defaultGeneral = getDefaultTicketGeneralSettings(activeView, { ...opts, headers });
 

@@ -1,10 +1,11 @@
-import { EventCategory } from '../types';
+import { ColumnSchema, EventCategory, SheetConfig, TableFormConfig } from '../types';
 import { evaluateBooleanCondition } from './appSheetFormulaEngine';
 
 export interface ShowIfEvaluation {
   isVisible: boolean;
   isCoreField: boolean;
   reason?: string;
+  isCustomHidden?: boolean;
 }
 
 /**
@@ -207,3 +208,120 @@ export function getOperationalSuggestions(category: EventCategory): string[] {
  * Quick quantity presets for fast warehouse operations
  */
 export const QUICK_QUANTITY_PRESETS = [1, 5, 10, 25, 50, 100];
+
+/**
+ * Resolves saved form layout config (hidden fields & field order) for a sheet title.
+ */
+export function getTableFormConfig(
+  sheetTitle: string | undefined,
+  sheetConfig?: SheetConfig
+): TableFormConfig | undefined {
+  if (!sheetTitle || !sheetConfig?.formConfigs) return undefined;
+  if (sheetConfig.formConfigs[sheetTitle]) {
+    return sheetConfig.formConfigs[sheetTitle];
+  }
+  const lower = sheetTitle.toLowerCase();
+  const entry = Object.entries(sheetConfig.formConfigs).find(([k]) => k.toLowerCase() === lower);
+  return entry?.[1];
+}
+
+/**
+ * Orders headers according to a saved custom order, appending any new/unlisted columns at the end.
+ */
+export function orderFormHeaders(headers: string[], fieldOrder?: string[]): string[] {
+  if (!fieldOrder || fieldOrder.length === 0) return headers;
+  const headerSet = new Set(headers);
+  const ordered: string[] = [];
+  const added = new Set<string>();
+
+  fieldOrder.forEach(h => {
+    if (headerSet.has(h) && !added.has(h)) {
+      ordered.push(h);
+      added.add(h);
+    }
+  });
+
+  headers.forEach(h => {
+    if (!added.has(h)) {
+      ordered.push(h);
+      added.add(h);
+    }
+  });
+
+  return ordered;
+}
+
+/**
+ * Detects whether a field is automatically populated/calculated so it can be hidden safely in forms.
+ */
+export function isFormFieldAutoCalculated(
+  header: string,
+  colSchema?: ColumnSchema,
+  canExpire?: boolean
+): boolean {
+  const trimmed = String(header).trim();
+  return Boolean(
+    (colSchema?.formula && colSchema.formula.trim()) ||
+    colSchema?.editable === false ||
+    colSchema?.isVirtual ||
+    (colSchema?.behavior === 'calc_fecha_vc' && canExpire) ||
+    (colSchema?.behavior === 'calc_retiro' && canExpire) ||
+    colSchema?.behavior === 'auto_id' ||
+    colSchema?.type === 'calculated' ||
+    colSchema?.type === 'datetime' ||
+    /^ID_VC$/i.test(trimmed) ||
+    /^ID_FRC$/i.test(trimmed) ||
+    /^CU_VC$/i.test(trimmed) ||
+    /^CU$/i.test(trimmed) ||
+    /^CODIGO_UNICO$/i.test(trimmed) ||
+    /FECHA_RETIRO_CALC/i.test(trimmed) ||
+    /timestamp|created_at|fecha_creaci[oó]n|fecha_registro/i.test(trimmed)
+  );
+}
+
+/**
+ * Identifies core operational fields for quick FRC minimal form preset.
+ */
+export function isFrcEssentialField(header: string): boolean {
+  return /^(frc(_|\s)?even|tipo(_|\s)?evento|^evento$|sku|c[oó]digo|cod_prod|desc|producto|art[ií]culo|cant|unidades|stock|n(_|\s)?traspaso|traspaso|folio_traspaso|frc_bod|responsable|observ|motivo|detalle)/i.test(
+    String(header).trim()
+  );
+}
+
+/**
+ * Evaluates form field visibility combining explicit user form layout customization
+ * (AppSheet-style column visibility) with dynamic Show_If rules.
+ */
+export function evaluateFormFieldVisibility(params: {
+  header: string;
+  selectedCategory: EventCategory;
+  formData: Record<string, string>;
+  colSchema?: ColumnSchema;
+  canExpire?: boolean;
+  showAllFields?: boolean;
+  customHiddenSet?: Set<string>;
+}): ShowIfEvaluation {
+  const { header, selectedCategory, formData, colSchema, canExpire, showAllFields, customHiddenSet } = params;
+  const isKey = colSchema?.isKey;
+  const isRequired = colSchema?.required;
+  const showIfRule = colSchema?.showIfRule;
+  const isAutoCalc = isFormFieldAutoCalculated(header, colSchema, canExpire);
+  const isLockedRequired = Boolean((isKey || isRequired) && !isAutoCalc);
+
+  if (showAllFields) {
+    return { isVisible: true, isCoreField: true, reason: 'Modo expandido' };
+  }
+
+  // Explicit per-form hidden override takes precedence over auto-filled values (e.g. ID_FRC, TIMESTAMP)
+  if (customHiddenSet?.has(header) && !isLockedRequired) {
+    return {
+      isVisible: false,
+      isCoreField: false,
+      reason: 'Oculto por configuración de este formulario',
+      isCustomHidden: true
+    };
+  }
+
+  return evaluateShowIf(header, selectedCategory, formData, isKey, showAllFields, isRequired, showIfRule);
+}
+

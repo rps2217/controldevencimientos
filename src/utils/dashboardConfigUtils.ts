@@ -77,19 +77,20 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     ...(primary.tableBulkActions || {})
   };
 
-  // Non-destructive Merge for Table Groupings: sin esto, el spread completo
-  // dejaba la agrupación de todas las tablas en manos de la config ganadora
-  // y un merge tardío revertía la columna elegida por el usuario.
-  const mergedGroupings = {
-    ...(secondary.tableGroupings || {}),
-    ...(primary.tableGroupings || {})
-  };
+  // Non-destructive Merge for Per-Table Capabilities
+  const mergedTableCapabilities = (secondary.tableCapabilities || primary.tableCapabilities)
+    ? {
+        ...(secondary.tableCapabilities || {}),
+        ...(primary.tableCapabilities || {})
+      }
+    : undefined;
 
-
-  // Idem para columnas fijas por tabla: gana la config primaria por tabla,
-  // la secundaria rellena las tablas que la primaria no define.
-  const mergedStickyColumns = (secondary.stickyColumns || primary.stickyColumns)
-    ? { ...(secondary.stickyColumns || {}), ...(primary.stickyColumns || {}) }
+  // Non-destructive Merge for Per-Table Form Layouts
+  const mergedFormConfigs = (secondary.formConfigs || primary.formConfigs)
+    ? {
+        ...(secondary.formConfigs || {}),
+        ...(primary.formConfigs || {})
+      }
     : undefined;
 
   // Non-destructive Merge for Operational Shift Tasks & Daily Completion Map
@@ -117,8 +118,8 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     deletedSliceIds: mergedDeletedIds,
     schema: mergedSchema,
     tableBulkActions: mergedBulk,
-    tableGroupings: mergedGroupings,
-    ...(mergedStickyColumns ? { stickyColumns: mergedStickyColumns } : {}),
+    ...(mergedTableCapabilities ? { tableCapabilities: mergedTableCapabilities } : {}),
+    ...(mergedFormConfigs ? { formConfigs: mergedFormConfigs } : {}),
     ...(mergedTasks ? { operationalTasks: mergedTasks } : {}),
     ...(mergedCompletedDates ? { operationalTasksCompletedDates: mergedCompletedDates } : {}),
     updatedAt: new Date(Math.max(localTime, remoteTime, Date.now())).toISOString()

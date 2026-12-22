@@ -56,6 +56,87 @@ export function detectTableCapabilities(
 }
 
 /**
+ * Detalle diagnóstico de qué encabezados de columna dispararon cada capacidad detectada.
+ * Permite a `TableCapabilitiesPanel` explicar exactamente el porqué de la detección.
+ */
+export function getCapabilityDetectionDetails(
+  headers: string[],
+  customAliases?: Record<string, string[]>
+): { detected: Set<TableCapability>; reasons: Record<TableCapability, string[]> } {
+  const reasons: Record<TableCapability, string[]> = {
+    vencimiento: [],
+    incidencia: [],
+    conteo: [],
+    catalogo: []
+  };
+  if (!Array.isArray(headers) || headers.length === 0) {
+    return { detected: new Set(), reasons };
+  }
+  const find = (semantic: KnownFieldSemantic) =>
+    findColumnBySemantic(headers, semantic, customAliases);
+
+  const skuCol = find('sku');
+  const descCol = find('descripcion');
+  const qtyCol = find('cantidad');
+  const vcCol = find('fecha_vc');
+  const retCol = find('fecha_retiro');
+  const mesCol = find('mes');
+  const anioCol = find('anio');
+  const eventCol = find('tipo_evento');
+
+  const detected = new Set<TableCapability>();
+
+  if (skuCol && qtyCol) {
+    detected.add('conteo');
+    reasons.conteo.push(skuCol, qtyCol);
+  }
+
+  if (vcCol || retCol || (mesCol && anioCol)) {
+    detected.add('vencimiento');
+    if (vcCol) reasons.vencimiento.push(vcCol);
+    if (retCol && retCol !== vcCol) reasons.vencimiento.push(retCol);
+    if (!vcCol && !retCol && mesCol && anioCol) reasons.vencimiento.push(mesCol, anioCol);
+  } else if (eventCol) {
+    detected.add('incidencia');
+    reasons.incidencia.push(eventCol);
+  } else if (skuCol && descCol) {
+    detected.add('catalogo');
+    reasons.catalogo.push(skuCol, descCol);
+  }
+
+  // Informativo: aunque no gane precedencia, registrar columnas presentes en otros dominios
+  if (!detected.has('incidencia') && eventCol) reasons.incidencia.push(eventCol);
+  if (!detected.has('catalogo') && skuCol && descCol) reasons.catalogo.push(skuCol, descCol);
+
+  return { detected, reasons };
+}
+
+/**
+ * Obtiene el override manual de capacidades para una tabla, respetando compatibilidad
+ * entre clave de vista (`activeView`: 'main'/'events'/...) y título de pestaña (`activeSheetTitle`).
+ */
+export function getTableCapabilitySetting(
+  sheetConfig: SheetConfig | undefined,
+  activeView: string,
+  activeSheetTitle?: string
+): TableCapabilitySetting | undefined {
+  const map = sheetConfig?.tableCapabilities;
+  if (!map) return undefined;
+  if (activeView && map[activeView]) return map[activeView];
+  if (activeSheetTitle && map[activeSheetTitle]) return map[activeSheetTitle];
+
+  const lowerView = activeView?.trim().toLowerCase();
+  const lowerTitle = activeSheetTitle?.trim().toLowerCase();
+  for (const [k, val] of Object.entries(map)) {
+    const lk = k.trim().toLowerCase();
+    if ((lowerView && lk === lowerView) || (lowerTitle && lk === lowerTitle)) {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Capacidades efectivas = detección por columnas + corrección manual del usuario.
  *
  * El automático es el valor por defecto (Ponytail: sin UI obligatoria, una hoja nueva
@@ -98,9 +179,10 @@ export const ALL_TABLE_CAPABILITIES: { id: TableCapability; label: string; descr
 export function getCapabilityOverrideStatus(
   capability: TableCapability,
   tableKey: string,
-  sheetConfig?: SheetConfig
+  sheetConfig?: SheetConfig,
+  activeSheetTitle?: string
 ): 'auto' | 'enabled' | 'disabled' {
-  const setting = sheetConfig?.tableCapabilities?.[tableKey];
+  const setting = getTableCapabilitySetting(sheetConfig, tableKey, activeSheetTitle);
   if (setting?.disabled?.includes(capability)) return 'disabled';
   if (setting?.enabled?.includes(capability)) return 'enabled';
   return 'auto';

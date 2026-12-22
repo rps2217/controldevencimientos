@@ -17,6 +17,12 @@ import { UiSettingsProvider } from '../src/context/UiSettingsContext';
 import { ViewConfigControlDrawer } from '../src/components/drawers/ViewConfigControlDrawer';
 import { DashboardTopNav } from '../src/components/navigation/DashboardTopNav';
 import { DashboardPageHeader } from '../src/components/navigation/DashboardPageHeader';
+import { ShiftMissionsBar } from '../src/components/dashboard/ShiftMissionsBar';
+import { CampaignMatrixTable } from '../src/components/campaign/CampaignMatrixTable';
+import { CampaignProviderProgress } from '../src/components/campaign/CampaignProviderProgress';
+import { CampaignLocationProgress } from '../src/components/campaign/CampaignLocationProgress';
+import { computeCampaignConsolidationMatrix } from '../src/utils/campaignUtils';
+import { computeProviderProgress, getProviderPendingSkus } from '../src/utils/campaignAggregation';
 import { useTableGrouping } from '../src/hooks/useTableGrouping';
 import { TicketConfigModal } from '../src/components/modals/TicketConfigModal';
 import { useTicketPrinting } from '../src/hooks/useTicketPrinting';
@@ -29,6 +35,7 @@ import {
   setDemoEntry,
 } from '../src/utils/appStorage';
 import { ROLLOS } from '../src/utils/labelMediaProfile';
+import { useHardwareBarcodeScanner } from '../src/hooks/useHardwareBarcodeScanner';
 import { ScopedErrorBoundary } from '../src/components/common/ScopedErrorBoundary';
 import { DashboardFilterPanels } from '../src/components/views/DashboardFilterPanels';
 import { GlobalConfigModal } from '../src/components/modals/GlobalConfigModal';
@@ -36,7 +43,18 @@ import { ItemDetailStatusBanner } from '../src/components/drawers/itemDetail/Ite
 import { useDashboardData } from '../src/context/DashboardDataProvider';
 import { useDashboardUI } from '../src/context/DashboardUIProvider';
 import { mergeCloudConfigs } from '../src/utils/dashboardConfigUtils';
-import type { SheetConfig, ViewTicketSettings, InventoryItem } from '../src/types';
+import { ItemFormModal } from '../src/components/modals/ItemFormModal';
+import { orderFormHeaders } from '../src/utils/dynamicFormRules';
+import { TableCapabilitiesPanel } from '../src/components/settings/TableCapabilitiesPanel';
+import { InventoryTableRow } from '../src/components/views/InventoryTableRow';
+import {
+  getCapabilityDetectionDetails,
+  getTableCapabilitySetting,
+  resolveTableCapabilities
+} from '../src/utils/sliceRegistry';
+import { buildBulkActionContext } from '../src/utils/bulkActionsRegistry';
+import { getDefaultTicketTitle } from '../src/utils/ticketUtils';
+import type { SheetConfig, CampaignAuditRow, CampaignConsolidationMatrix, ViewTicketSettings, InventoryItem, InventoryCampaign, StockCountSession } from '../src/types';
 
 let passed = 0;
 let failed = 0;
@@ -201,6 +219,210 @@ async function testGroupingRestoredWhenConfigArrivesLate() {
 
   await view.unmount();
 }
+async function testPostCorteBadgeRenders() {
+  console.log('\n--- 5. El badge POST-CORTE se pinta sólo en las filas marcadas ---');
+
+  const rowBase: CampaignAuditRow = {
+    sku: 'SKU-A',
+    descripcion: 'Producto A',
+    proveedor: 'Proveedor',
+    stockTeorico: 100,
+    stockFisicoTotal: 100,
+    ventaRegistrada: 0,
+    ajusteManualVenta: 0,
+    stockTeoricoEfectivo: 100,
+    diferenciaNeta: 0,
+    estadoGlobal: 'VALIDADO_OK',
+    conteoPosteriorAlCorte: true,
+    esCerrado: false,
+    sesionesDondeAparece: []
+  };
+
+  const matrix = {
+    campaignId: 'c1', nombreCampana: 'Inv', fechaCalculo: '2026-09-19T00:00:00.000Z',
+    corte: { fechaCorte: '2026-09-10T09:00:00.000Z', skusConLecturaPosterior: ['SKU-A'], skusPendientesDeConteo: [] },
+    totalSkusTeoricos: 1, porcentajeCobertura: 100,
+    cuadradosCount: 1, discrepanciasCount: 0, nuncaPistoleadosCount: 0, hallazgosCount: 0,
+    totalFisicoContado: 100, totalTeoricoEsperado: 100, diferenciaNetaTotal: 0,
+    cuadrados: [rowBase], discrepancias: [], nuncaPistoleados: [], hallazgos: [],
+    resumenPorUbicacion: []
+  } as unknown as CampaignConsolidationMatrix;
+
+  const props = {
+    matrix,
+    displayedRows: [rowBase],
+    providerList: [],
+    matrixFilter: 'ALL' as const,
+    searchTerm: '',
+    selectedProvider: '',
+    onMatrixFilterChange: () => {},
+    onSearchTermChange: () => {},
+    onSelectedProviderChange: () => {},
+    onQuickScan: () => {},
+    onExportDiscrepancies: () => {},
+    onLaunchTargetedRecount: () => {},
+    onToggleCloseSku: () => {},
+    onUpdateSalesAdjustment: () => {}
+  };
+
+  const conMarca = await mount(<CampaignMatrixTable {...props} />);
+  assert(conMarca.text().includes('POST-CORTE'),
+    'la fila marcada muestra el badge POST-CORTE en la tabla real', conMarca.text().slice(0, 120));
+  await conMarca.unmount();
+
+  const sinMarca = await mount(
+    <CampaignMatrixTable {...props} displayedRows={[{ ...rowBase, conteoPosteriorAlCorte: false }]} />
+  );
+  assert(!sinMarca.text().includes('POST-CORTE'),
+    'una fila sin la marca no muestra el badge (badge vivo, no decorativo)');
+  await sinMarca.unmount();
+}
+
+async function testIconoCoherenteConEstado() {
+  console.log('\n--- 6. El icono de fila sigue a estadoGlobal, no a diferenciaNeta ---');
+
+  // Un SKU del ERP con stock 0 y cero lecturas tiene diferenciaNeta 0, pero NO está
+  // validado: es NUNCA_PISTOLEADO. El icono verde "Validado / Cuadrado" contradecía
+  // al KPI rojo para el mismo SKU.
+  const rowNunca: CampaignAuditRow = {
+    sku: 'SKU-CERO',
+    descripcion: 'Sin stock',
+    proveedor: '',
+    stockTeorico: 0,
+    stockFisicoTotal: 0,
+    ventaRegistrada: 0,
+    ajusteManualVenta: 0,
+    stockTeoricoEfectivo: 0,
+    diferenciaNeta: 0,
+    estadoGlobal: 'NUNCA_PISTOLEADO',
+    conteoPosteriorAlCorte: false,
+    esCerrado: false,
+    sesionesDondeAparece: []
+  };
+
+  const matrix = {
+    campaignId: 'c1', nombreCampana: 'Inv', fechaCalculo: '2026-09-19T00:00:00.000Z',
+    corte: { fechaCorte: null, skusConLecturaPosterior: [], skusPendientesDeConteo: [] },
+    totalSkusTeoricos: 1, porcentajeCobertura: 0,
+    cuadradosCount: 0, discrepanciasCount: 0, nuncaPistoleadosCount: 1, hallazgosCount: 0,
+    totalFisicoContado: 0, totalTeoricoEsperado: 0, diferenciaNetaTotal: 0,
+    cuadrados: [], discrepancias: [], nuncaPistoleados: [rowNunca], hallazgos: [],
+    resumenPorUbicacion: []
+  } as unknown as CampaignConsolidationMatrix;
+
+  const props = {
+    matrix,
+    displayedRows: [rowNunca],
+    providerList: [],
+    matrixFilter: 'ALL' as const,
+    searchTerm: '',
+    selectedProvider: '',
+    onMatrixFilterChange: () => {},
+    onSearchTermChange: () => {},
+    onSelectedProviderChange: () => {},
+    onQuickScan: () => {},
+    onExportDiscrepancies: () => {},
+    onLaunchTargetedRecount: () => {},
+    onToggleCloseSku: () => {},
+    onUpdateSalesAdjustment: () => {}
+  };
+
+  const view = await mount(<CampaignMatrixTable {...props} />);
+  const html = view.container.innerHTML;
+  assert(!html.includes('Validado / Cuadrado'),
+    'un SKU NUNCA_PISTOLEADO con diferencia 0 NO muestra el check verde de validado');
+  assert(html.includes('Nunca Pistoleado'),
+    'muestra el icono rojo de nunca pistoleado, coherente con el KPI');
+  await view.unmount();
+}
+
+async function testProviderPanelFiltra() {
+  console.log('\n--- 7. El panel por proveedor se pinta y filtra la matriz ---');
+
+  const providers = [
+    { proveedor: 'Lab Norte', totalSkus: 2, contados: 2, cuadrados: 1, discrepancias: 1,
+      porContar: 0, hallazgos: 0, cobertura: 100, totalTeorico: 150, totalFisico: 140 },
+    { proveedor: 'Lab Centro', totalSkus: 1, contados: 0, cuadrados: 0, discrepancias: 0,
+      porContar: 1, hallazgos: 0, cobertura: 0, totalTeorico: 30, totalFisico: 0 }
+  ];
+
+  let elegido = '';
+  const view = await mount(
+    <CampaignProviderProgress
+      providers={providers}
+      selectedProvider="ALL"
+      onSelectProvider={(p) => { elegido = p; }}
+    />
+  );
+  const texto = view.text();
+  assert(texto.includes('Lab Norte') && texto.includes('Lab Centro'),
+    'el panel lista los proveedores de la campana', texto.slice(0, 100));
+  assert(texto.includes('100%') && texto.includes('0%'),
+    'el panel muestra la cobertura de cada proveedor');
+  assert(texto.includes('1 por contar'),
+    'el panel destaca cuanto falta por contar, no solo el porcentaje');
+
+  const botones = view.container.querySelectorAll('button');
+  assert(botones.length === 2, 'hay un boton por proveedor');
+  (botones[1] as HTMLButtonElement).click();
+  await view.run(() => {});
+  assert(elegido === 'Lab Centro',
+    'tocar un proveedor lo selecciona para filtrar la matriz (no es un panel decorativo)');
+  await view.unmount();
+}
+
+async function testProviderPanelLanzaConteo() {
+  console.log('\n--- 8. El panel por proveedor lanza un conteo acotado ---');
+
+  const providers = [
+    { proveedor: 'Lab Norte', totalSkus: 2, contados: 2, cuadrados: 2, discrepancias: 0,
+      porContar: 0, hallazgos: 0, cobertura: 100, totalTeorico: 150, totalFisico: 150 },
+    { proveedor: 'Lab Centro', totalSkus: 1, contados: 0, cuadrados: 0, discrepancias: 0,
+      porContar: 4, hallazgos: 0, cobertura: 0, totalTeorico: 30, totalFisico: 0 }
+  ];
+
+  let lanzado = '';
+  const view = await mount(
+    <CampaignProviderProgress
+      providers={providers}
+      selectedProvider="ALL"
+      onSelectProvider={() => {}}
+      onStartCount={(p) => { lanzado = p; }}
+    />
+  );
+
+  // Solo el proveedor con pendientes ofrece arrancar el conteo: uno ya completo no
+  // debe mostrar un boton que iniciaria una sesion vacia.
+  const botones = Array.from(view.container.querySelectorAll('button'));
+  const botonesContar = botones.filter(b => (b.textContent || '').includes('Contar'));
+  assert(botonesContar.length === 1,
+    'solo el proveedor con pendientes ofrece lanzar el conteo', String(botones.length));
+
+  (botonesContar[0] as HTMLButtonElement).click();
+  await view.run(() => {});
+  assert(lanzado === 'Lab Centro',
+    'el boton Contar entrega el proveedor exacto para acotar la sesion');
+
+  // El boton de contar no debe seleccionar al proveedor: son acciones distintas.
+  await view.unmount();
+
+  // Sin `onStartCount` el panel no inventa el boton (YAGNI: no siempre se puede lanzar).
+  const sinLanzador = await mount(
+    <CampaignProviderProgress
+      providers={providers}
+      selectedProvider="ALL"
+      onSelectProvider={() => {}}
+    />
+  );
+  const sinContar = Array.from(sinLanzador.container.querySelectorAll('button'))
+    .filter(b => (b.textContent || '').includes('Contar'));
+  assert(sinContar.length === 0,
+    'sin handler de conteo el panel no muestra el boton Contar');
+  await sinLanzador.unmount();
+}
+
+
+
 async function testSelectorPapelUnificado() {
   console.log('\n--- 9. Ancho de Papel agrupa ticket continuo y rollo troquelado ---');
 
@@ -310,6 +532,138 @@ async function testImpresionEtiquetaRespetaConfig() {
   await new Promise(r => setTimeout(r, 4200));
 }
 
+async function testLocationProgressPanel() {
+  console.log('\n--- 11. Barrido Físico por Mueble / Ubicación (resumenPorUbicacion) ---');
+
+  const locations = [
+    { ubicacion: 'Mueble 1 - Analgésicos', sesionesCount: 2, skusContados: 15, totalUnidades: 120 },
+    { ubicacion: 'Góndola Central', sesionesCount: 1, skusContados: 8, totalUnidades: 45 },
+  ];
+
+  let selected = 'ALL';
+  const view = await mount(
+    <CampaignLocationProgress
+      locations={locations}
+      selectedLocation={selected}
+      onSelectLocation={(loc) => { selected = loc; }}
+    />
+  );
+
+  const text = view.container.textContent || '';
+  assert(text.includes('Mueble 1 - Analgésicos'), 'el panel lista el primer mueble');
+  assert(text.includes('Góndola Central'), 'el panel lista el segundo mueble');
+  assert(text.includes('165 unids contadas'), 'muestra el total de unidades contadas');
+  assert(text.includes('2 sesiones'), 'muestra el conteo de sesiones por mueble');
+
+  // Pulsar una ubicación invoca onSelectLocation
+  const btn = view.container.querySelector('button');
+  assert(!!btn, 'cada ubicación tiene un botón seleccionable');
+  btn?.click();
+  assert(selected === 'Mueble 1 - Analgésicos', 'pulsar un mueble lo selecciona para filtrar la matriz', selected);
+
+  await view.unmount();
+}
+
+async function testFullFlowContarCycle() {
+  console.log('\n--- 12. Ciclo Completo Campaña ↔ Terminal ("Contar") ---');
+
+  const camp: InventoryCampaign = {
+    id: 'camp-test-e2e',
+    nombre: 'Campaña Farmacia',
+    local: 'Central',
+    fechaInicio: '2026-09-01T00:00:00.000Z',
+    fechaActualizacion: '2026-09-01T00:00:00.000Z',
+    estado: 'ACTIVA',
+    snapshotTeoricoActual: {
+      'SKU-101': { sku: 'SKU-101', descripcion: 'Paracetamol', proveedor: 'Lab Norte', stockTeorico: 100, fechaCarga: '2026-09-01' },
+      'SKU-102': { sku: 'SKU-102', descripcion: 'Ibuprofeno', proveedor: 'Lab Norte', stockTeorico: 50, fechaCarga: '2026-09-01' },
+      'SKU-201': { sku: 'SKU-201', descripcion: 'Amoxicilina', proveedor: 'Lab Sur', stockTeorico: 30, fechaCarga: '2026-09-01' },
+    },
+    historialSnapshots: [],
+    sessionIds: [],
+    itemsValidadosCerrados: {},
+    ajustesVentaManual: {}
+  };
+
+  // 1. Matriz inicial sin sesiones: Lab Norte tiene 2 pendientes, 0% cobertura
+  const mInitial = computeCampaignConsolidationMatrix(camp, []);
+  const progInitial = computeProviderProgress(mInitial);
+  const labNorteInitial = progInitial.find(p => p.proveedor === 'Lab Norte')!;
+  assert(labNorteInitial.porContar === 2, 'Lab Norte arranca con 2 SKUs por contar', labNorteInitial.porContar);
+  assert(labNorteInitial.cobertura === 0, 'Lab Norte arranca con 0% de cobertura', labNorteInitial.cobertura);
+
+  // 2. Extraer SKUs pendientes para acotar la sesión (skuScope)
+  const pendingSkus = getProviderPendingSkus(mInitial, 'Lab Norte');
+  assert(pendingSkus.length === 2 && pendingSkus.includes('SKU-101') && pendingSkus.includes('SKU-102'),
+    'getProviderPendingSkus extrae exactamente los SKUs pendientes del proveedor', pendingSkus);
+
+  // 3. Crear sesión acotada al proveedor y simular registro físico de SKU-101 (100 u.)
+  const sessionNorte: StockCountSession = {
+    id: 'ses-norte-1',
+    nombre: 'Lab Norte - Conteo (2 SKUs)',
+    modo: 'DOCUMENT',
+    requiereVencimiento: false,
+    hojaOrigen: 'main',
+    estado: 'COMPLETED',
+    fechaInicio: '2026-09-02T10:00:00.000Z',
+    ubicacion: 'Lab Norte',
+    conteos: [
+      { id: 'c1', sku: 'SKU-101', descripcion: 'Paracetamol', cantidad: 100, timestamp: '2026-09-02T10:05:00.000Z' }
+    ],
+    skuScope: pendingSkus,
+    deviceId: 'test'
+  };
+
+  // 4. Re-consolidar matriz de campaña con la nueva sesión
+  const mAfter = computeCampaignConsolidationMatrix(camp, [sessionNorte]);
+  const skuA = [...mAfter.cuadrados, ...mAfter.discrepancias].find(r => r.sku === 'SKU-101')!;
+  assert(skuA.estadoGlobal === 'VALIDADO_OK', 'SKU-101 pasa a estado VALIDADO_OK tras el conteo físico', skuA.estadoGlobal);
+  assert(skuA.stockFisicoTotal === 100, 'SKU-101 registra 100 unidades físicas contadas', skuA.stockFisicoTotal);
+  assert(skuA.diferenciaNeta === 0, 'SKU-101 tiene diferencia neta 0', skuA.diferenciaNeta);
+
+  // 5. Verificar que el progreso del proveedor aumentó a 50% de cobertura y 1 pendiente
+  const progAfter = computeProviderProgress(mAfter);
+  const labNorteAfter = progAfter.find(p => p.proveedor === 'Lab Norte')!;
+  assert(labNorteAfter.cobertura === 50, 'la cobertura de Lab Norte sube a 50%', labNorteAfter.cobertura);
+  assert(labNorteAfter.porContar === 1, 'los pendientes de Lab Norte bajan de 2 a 1', labNorteAfter.porContar);
+  assert(labNorteAfter.contados === 1, 'Lab Norte tiene 1 SKU contado de 2', labNorteAfter.contados);
+}
+
+function TestScannerConsumer({ onScan }: { onScan: (code: string) => void }) {
+  useHardwareBarcodeScanner({
+    enabled: true,
+    onScan,
+    minBarcodeLength: 3,
+    maxIntervalMs: 50,
+  });
+  return <div>Scanner Active</div>;
+}
+
+async function testHardwareBarcodeScanner() {
+  console.log('\n--- 13. Lector Físico de Códigos de Barra (Hardware Laser / USB HID) ---');
+
+  const scans: string[] = [];
+  await mount(<TestScannerConsumer onScan={(code) => scans.push(code)} />);
+
+  // Simular ráfaga de escáner (< 50ms entre caracteres) seguida de Enter
+  const chars = ['7', '8', '0', '1', '2', '3', '4'];
+  for (const char of chars) {
+    window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: char, bubbles: true }));
+  }
+  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+  assert(scans.length === 1, 'una ráfaga con Enter dispara exactamente un escaneo', scans.length);
+  assert(scans[0] === '7801234', 'el código de barras capturado coincide con la ráfaga', scans[0]);
+
+  // Simular código demasiado corto (< minBarcodeLength 3)
+  scans.length = 0;
+  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: '1', bubbles: true }));
+  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: '2', bubbles: true }));
+  window.dispatchEvent(new (window as any).KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+  assert(scans.length === 0, 'códigos menores a la longitud mínima se descartan', scans.length);
+}
+
 function BrokenComponent(): React.ReactElement {
   throw new Error('Error simulado en módulo secundario');
 }
@@ -402,10 +756,11 @@ async function testTopNavGroupedToolsMenu() {
   await view.unmount();
 }
 
-async function testPageHeaderProgressiveFilters() {
-  console.log('\n--- 16. Cabecera unificada: Filtros progresivos (sin botón Turno) ---');
+async function testPageHeaderProgressiveFiltersAndShift() {
+  console.log('\n--- 16. Cabecera unificada: Filtros progresivos y botón Turno ---');
 
   let filtersToggled: boolean | undefined;
+  let shiftToggled: boolean | undefined;
 
   const ctx = makeContext({
     activeView: 'main',
@@ -415,6 +770,8 @@ async function testPageHeaderProgressiveFilters() {
     pmMetrics: { total: 10, retireNow: 2, drainage: 3, upcoming: 1, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
     areFiltersVisible: false,
     setAreFiltersVisible: (next: React.SetStateAction<boolean>) => { filtersToggled = typeof next === 'function' ? next(false) : next; },
+    isShiftMissionsOpen: false,
+    setIsShiftMissionsOpen: (next: React.SetStateAction<boolean>) => { shiftToggled = typeof next === 'function' ? next(false) : next; },
   });
 
   const view = await mount(
@@ -433,12 +790,57 @@ async function testPageHeaderProgressiveFilters() {
 
   assert(!!filtrosBtn && (filtrosBtn.textContent || '').includes('2'),
     'el botón Filtros muestra el contador de filtros activos (2)', filtrosBtn?.textContent);
-  assert(!turnoBtn,
-    'la cabecera ya no muestra el botón Turno (función eliminada por ruido visual)', turnoBtn?.textContent);
+  assert(!!turnoBtn && (turnoBtn.textContent || '').includes('5'),
+    'el botón Turno suma críticos (retireNow 2 + drainage 3 = 5)', turnoBtn?.textContent);
 
   if (filtrosBtn) await view.run(() => { filtrosBtn.click(); });
+  if (turnoBtn) await view.run(() => { turnoBtn.click(); });
 
   assert(filtersToggled === true, 'pulsar Filtros invoca setAreFiltersVisible(true)', filtersToggled);
+  assert(shiftToggled === true, 'pulsar Turno invoca setIsShiftMissionsOpen(true)', shiftToggled);
+
+  await view.unmount();
+}
+
+async function testShiftMissionsBarMetricsAndDomain() {
+  console.log('\n--- 17. ShiftMissionsBar: suma pmMetrics.drainage y filtra en minúsculas ---');
+
+  let appliedRadarFilter: string[] = [];
+  const ctx = makeContext({
+    activeView: 'main',
+    isShiftMissionsOpen: true,
+    tableCapabilities: new Set(['vencimiento']),
+    pmMetrics: { total: 12, retireNow: 2, drainage: 4, upcoming: 2, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
+    visibleTableSlices: [],
+    setPmRadarFilter: (updater: React.SetStateAction<string[]>) => {
+      appliedRadarFilter = typeof updater === 'function' ? updater(appliedRadarFilter) : updater;
+    },
+  });
+
+  const view = await mount(
+    <ModalsProvider>
+      <DashboardProvider value={ctx}>
+        <ShiftMissionsBar />
+      </DashboardProvider>
+    </ModalsProvider>
+  );
+
+  const text = view.text();
+  assert(text.includes('6 críticos'),
+    'suma retireNow (2) + drainage (4) = 6 críticos (fix del bug drainagePm)', text);
+  assert(!text.includes('Traspasos FRC'),
+    'en vista solo de vencimientos no muestra la tarjeta ajena de Traspasos FRC');
+
+  const filterBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => (b.textContent || '').trim() === 'Filtrar');
+  if (filterBtn) {
+    await view.run(() => { filterBtn.click(); });
+  }
+  assert(
+    appliedRadarFilter.includes('retire_now') && appliedRadarFilter.includes('drainage'),
+    'el filtro de respaldo usa claves minúsculas compatibles con matchesPmRadarFilter',
+    appliedRadarFilter
+  );
 
   await view.unmount();
 }
@@ -567,15 +969,15 @@ async function testDashboardContextSplitIsolation() {
   });
 
   const UiSpy = React.memo(() => {
-    const { isSummaryView } = useDashboardUI();
+    const { isShiftMissionsOpen } = useDashboardUI();
     uiRenders++;
-    return <div data-testid="ui-spy">{isSummaryView ? 'open' : 'closed'}</div>;
+    return <div data-testid="ui-spy">{isShiftMissionsOpen ? 'open' : 'closed'}</div>;
   });
 
   const dataSlice = makeContext({ headers: HEADERS });
   const filterSlice = makeContext({ searchTerm: '' });
-  const uiSlice1 = makeContext({ isSummaryView: false });
-  const uiSlice2 = makeContext({ isSummaryView: true });
+  const uiSlice1 = makeContext({ isShiftMissionsOpen: false });
+  const uiSlice2 = makeContext({ isShiftMissionsOpen: true });
 
   const view = await mount(
     <DashboardProvider dataValue={dataSlice} filterValue={filterSlice} uiValue={uiSlice1}>
@@ -697,6 +1099,301 @@ async function testBuiltInScriptUrlResolution() {
   }
 }
 
+async function testFrcFormFieldCustomization() {
+  console.log('\n--- 24. Personalización de campos visibles y orden en formulario FRC ---');
+
+  const headers = ['ID_FRC', 'SKU', 'DESCRIPCION', 'CANTIDAD', 'FRC_EVEN', 'N_TRASPASO', 'OBSERVACION', 'TIMESTAMP'];
+  const formData: Record<string, string> = {
+    ID_FRC: 'FRC-998877',
+    SKU: '',
+    DESCRIPCION: '',
+    CANTIDAD: '',
+    FRC_EVEN: 'DET. PED',
+    N_TRASPASO: '',
+    OBSERVACION: '',
+    TIMESTAMP: '2026-12-12T10:30'
+  };
+
+  let savedConfig: SheetConfig = {
+    schema: {
+      FRC: {
+        ID_FRC: { visible: true, searchable: true, type: 'text', behavior: 'auto_id', isKey: true }
+      }
+    }
+  };
+
+  const renderModal = (cfg: SheetConfig) => (
+    <ItemFormModal
+      isOpen={true}
+      onClose={() => {}}
+      editingItem={null}
+      activeSheet={{ sheetId: 2, title: 'FRC' }}
+      canExpire={false}
+      canLogEvents={true}
+      headers={headers}
+      formData={formData}
+      formErrors={{}}
+      selectedEventCategory="TRANSPORTE"
+      onSelectEventCategory={() => {}}
+      onChange={() => {}}
+      onSave={async () => {}}
+      isSaving={false}
+      sheetConfig={cfg}
+      onSaveConfig={(next) => { savedConfig = next; }}
+      products={[]}
+    />
+  );
+
+  const view = await mount(renderModal(savedConfig));
+
+  assert(
+    view.container.querySelector('input[name="ID_FRC"]') !== null &&
+    view.container.querySelector('input[name="TIMESTAMP"]') !== null,
+    'inicialmente los campos automáticos con valor se muestran en el formulario FRC'
+  );
+
+  const customizerBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => b.textContent?.includes('Personalizar'));
+  assert(Boolean(customizerBtn), 'muestra botón Personalizar en la cabecera del formulario');
+  await view.run(() => (customizerBtn as HTMLButtonElement).click());
+
+  const presetBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => b.textContent?.includes('Solo esenciales FRC'));
+  assert(Boolean(presetBtn), 'ofrece preset rápido Solo esenciales FRC');
+  await view.run(() => (presetBtn as HTMLButtonElement).click());
+
+  // Reorder SKU up above ID_FRC in the customizer
+  const moveSkuUpBtn = view.container.querySelector('button[aria-label="Subir SKU"]');
+  assert(Boolean(moveSkuUpBtn), 'ofrece controles para reordenar campos en el formulario');
+  await view.run(() => (moveSkuUpBtn as HTMLButtonElement).click());
+
+  const saveLayoutBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => b.textContent?.includes('Guardar Diseño'));
+  assert(Boolean(saveLayoutBtn), 'muestra botón Guardar Diseño');
+  await view.run(() => (saveLayoutBtn as HTMLButtonElement).click());
+
+  const frcLayout = savedConfig.formConfigs?.FRC;
+  assert(
+    Boolean(frcLayout?.hiddenFields?.includes('ID_FRC')) &&
+    Boolean(frcLayout?.hiddenFields?.includes('TIMESTAMP')),
+    'persiste ID_FRC y TIMESTAMP en sheetConfig.formConfigs.FRC.hiddenFields',
+    frcLayout
+  );
+  assert(
+    Array.isArray(frcLayout?.fieldOrder) && frcLayout!.fieldOrder![0] === 'SKU',
+    'persiste el orden personalizado poniendo SKU primero',
+    frcLayout?.fieldOrder
+  );
+
+  await view.update(renderModal(savedConfig));
+
+  assert(
+    view.container.querySelector('input[name="ID_FRC"]') === null &&
+    view.container.querySelector('input[name="TIMESTAMP"]') === null,
+    'oculta los campos personalizados en el formulario incluso si están autocompletados'
+  );
+  assert(
+    view.container.querySelector('input[name="SKU"]') !== null &&
+    view.container.querySelector('input[name="CANTIDAD"]') !== null,
+    'mantiene visibles los campos operativos elegidos'
+  );
+
+  const showAllBtn = Array.from(view.container.querySelectorAll('button'))
+    .find(b => b.textContent?.includes('Todos ('));
+  assert(Boolean(showAllBtn), 'botón Todos muestra contador de campos ocultos');
+  await view.run(() => (showAllBtn as HTMLButtonElement).click());
+
+  assert(
+    view.container.querySelector('input[name="ID_FRC"]') !== null,
+    'activar Todos vuelve a mostrar temporalmente los campos ocultos'
+  );
+
+  // Cloud merge preserves formConfigs across devices
+  const merged = mergeCloudConfigs(
+    { formConfigs: { main: { hiddenFields: ['LOTE'] } }, updatedAt: '2026-12-12T10:00:00.000Z' },
+    { formConfigs: { FRC: frcLayout! }, updatedAt: '2026-12-12T12:00:00.000Z' }
+  );
+  assert(
+    Boolean(merged.formConfigs?.main?.hiddenFields?.includes('LOTE')) &&
+    Boolean(merged.formConfigs?.FRC?.hiddenFields?.includes('ID_FRC')),
+    'mergeCloudConfigs combina formConfigs por tabla sin destruir configuraciones de otros formularios'
+  );
+
+  assert(
+    orderFormHeaders(['ID_FRC', 'SKU', 'NUEVA_COL'], ['SKU', 'ID_FRC']).join(',') === 'SKU,ID_FRC,NUEVA_COL',
+    'orderFormHeaders conserva columnas nuevas agregadas en Sheets al final del orden personalizado'
+  );
+
+  await view.unmount();
+}
+
+async function testTableCapabilitiesHardening() {
+  console.log('\n[25] Endurecimiento de tableCapabilities (SSOT, merge, exclusión y diagnóstico)');
+
+  // 1. mergeCloudConfigs combina tableCapabilities por tabla sin destruir overrides de otros dispositivos
+  const merged = mergeCloudConfigs(
+    {
+      tableCapabilities: { Clientes: { enabled: ['vencimiento'], disabled: [] } },
+      updatedAt: '2026-12-12T10:00:00.000Z'
+    },
+    {
+      tableCapabilities: { main: { enabled: [], disabled: ['conteo'] } },
+      updatedAt: '2026-12-12T12:00:00.000Z'
+    }
+  );
+  assert(
+    Boolean(merged.tableCapabilities?.Clientes?.enabled?.includes('vencimiento')) &&
+      Boolean(merged.tableCapabilities?.main?.disabled?.includes('conteo')),
+    'mergeCloudConfigs conserva tableCapabilities de ambos dispositivos'
+  );
+
+  // 2. getCapabilityDetectionDetails devuelve exactamente los encabezados disparadores
+  const det = getCapabilityDetectionDetails(['SKU', 'Producto', 'Cantidad', 'Fecha Vto', 'Tipo Evento']);
+  assert(
+    det.detected.has('vencimiento') &&
+      det.reasons.vencimiento.includes('Fecha Vto') &&
+      det.detected.has('conteo') &&
+      det.reasons.conteo.includes('SKU') &&
+      det.reasons.conteo.includes('Cantidad') &&
+      det.reasons.incidencia.includes('Tipo Evento'),
+    'getCapabilityDetectionDetails identifica exactamente las columnas disparadoras',
+    { detected: Array.from(det.detected), reasons: det.reasons }
+  );
+
+  // 3. Paridad entre módulos en `events` cuando existe columna de fecha
+  const eventHeaders = ['ID_FRC', 'SKU', 'Tipo Evento', 'Fecha Vto'];
+  const eventCaps = resolveTableCapabilities(eventHeaders, undefined, undefined, 'events');
+  const bulkCtx = buildBulkActionContext(eventHeaders, 'events', 'Incidencias FRC', undefined, undefined);
+  const ticketTitle = getDefaultTicketTitle({ headers: eventHeaders, activeView: 'events' });
+  assert(
+    eventCaps.has('incidencia') &&
+      !eventCaps.has('vencimiento') &&
+      bulkCtx.canLogEvents &&
+      !bulkCtx.canExpire &&
+      ticketTitle === 'REGISTRO DE INCIDENCIAS',
+    'resolveTableCapabilities, buildBulkActionContext y getDefaultTicketTitle coinciden en vista events con fecha',
+    { caps: Array.from(eventCaps), bulkCtx: { e: bulkCtx.canExpire, l: bulkCtx.canLogEvents }, ticketTitle }
+  );
+
+  // 4. getTableCapabilitySetting encuentra por activeView, activeSheetTitle o case-insensitive
+  const cfgLookup: SheetConfig = {
+    tableCapabilities: { 'Bodega Norte': { enabled: ['vencimiento'], disabled: [] } }
+  };
+  assert(
+    Boolean(getTableCapabilitySetting(cfgLookup, 'other', 'Bodega Norte')?.enabled?.includes('vencimiento')) &&
+      Boolean(getTableCapabilitySetting(cfgLookup, 'bodega norte')?.enabled?.includes('vencimiento')),
+    'getTableCapabilitySetting resuelve por activeView, activeSheetTitle y sin distinguir mayúsculas'
+  );
+
+  // 5. DashboardPageHeader respeta Excluir en `main` (tableCapabilities vacío NO muestra botón de Turno)
+  const headerExcluded = await mount(
+    <DashboardProvider value={makeContext({
+      activeView: 'main',
+      tableCapabilities: new Set(),
+      pmMetrics: { retireNow: 5, drainage: 3, upcoming: 0, healthy: 0, total: 8, orphanCount: 0, canjeCount: 0, mermaCount: 0, drainageActionCount: 0 }
+    })}>
+      <RightDrawerProvider>
+        <ModalsProvider>
+          <DashboardPageHeader />
+        </ModalsProvider>
+      </RightDrawerProvider>
+    </DashboardProvider>
+  );
+  assert(
+    !headerExcluded.container.textContent?.includes('Turno'),
+    'DashboardPageHeader oculta el botón Turno cuando vencimiento e incidencia están excluidos en main'
+  );
+  await headerExcluded.unmount();
+
+  // 6. TableCapabilitiesPanel muestra selector, columna disparadora y alerta de coexistencia
+  let savedCfg: SheetConfig = {
+    main: 'Vencimientos_Inventario',
+    events: 'FRC',
+    tableCapabilities: {
+      main: { enabled: ['incidencia'], disabled: [] }
+    }
+  };
+  const panelView = await mount(
+    <TableCapabilitiesPanel
+      sheetConfig={savedCfg}
+      setSheetConfig={(next) => { savedCfg = typeof next === 'function' ? next(savedCfg) : next; }}
+      saveConfig={(next) => { savedCfg = next; }}
+      tableKey="main"
+      activeSheetTitle="Vencimientos_Inventario"
+      headers={['SKU', 'Cantidad', 'Fecha Vto', 'FRC_EVEN']}
+      metadata={{
+        spreadsheetId: 'test-id',
+        sheets: [
+          { properties: { title: 'Vencimientos_Inventario', sheetId: 1 } },
+          { properties: { title: 'Clientes', sheetId: 2 } }
+        ]
+      }}
+    />
+  );
+  const panelText = panelView.container.textContent || '';
+  assert(
+    panelView.container.querySelector('select[aria-label="Seleccionar tabla a configurar"]') !== null &&
+      panelText.includes('Fecha Vto') &&
+      panelText.includes('Vencimientos e Incidencias están activos a la vez'),
+    'TableCapabilitiesPanel muestra selector de tabla, columnas disparadoras y aviso de coexistencia',
+    panelText.slice(0, 300)
+  );
+  await panelView.unmount();
+
+  // 7. TableCapabilitiesPanel sigue reportando "Sin semántica de dominio" en hoja genérica (compat E2E)
+  const genericPanel = await mount(
+    <TableCapabilitiesPanel
+      sheetConfig={{}}
+      setSheetConfig={() => {}}
+      saveConfig={() => {}}
+      tableKey="Clientes"
+      activeSheetTitle="Clientes"
+      headers={['Razon Social', 'Telefono', 'Email']}
+    />
+  );
+  assert(
+    /Sin semántica de dominio/i.test(genericPanel.container.textContent || '') &&
+      (genericPanel.container.textContent || '').includes('Clientes'),
+    'TableCapabilitiesPanel reporta "Sin semántica de dominio" para hojas genéricas'
+  );
+  await genericPanel.unmount();
+
+  // 8. InventoryTableRow NO muestra badge "Evento" en vista móvil cuando no tiene vencimiento ni incidencia
+  const rowView = await mount(
+    <ModalsProvider>
+      <table>
+        <tbody>
+          <InventoryTableRow
+            item={{ _rowIndex: 2, 'Razon Social': 'Acme', 'Telefono': '555-1234' }}
+            virtualIndex={0}
+            headers={['Razon Social', 'Telefono']}
+            visibleColumnMeta={[]}
+            showExpiryCol={false}
+            showResolutionCol={false}
+            isCatalog={false}
+            isSelected={false}
+            frcBodFilter={[]}
+            getColWidth={() => 120}
+            onSelectRow={() => {}}
+            onClickItem={() => {}}
+            onDeleteRow={() => {}}
+            onPmRadarFilterClick={() => {}}
+            onEventResolutionFilterClick={() => {}}
+            onEventFilterClick={() => {}}
+            onFrcBodFilterClick={() => {}}
+            onOpenQuickTraspaso={() => {}}
+          />
+        </tbody>
+      </table>
+    </ModalsProvider>
+  );
+  assert(
+    !(rowView.container.textContent || '').includes('Evento'),
+    'InventoryTableRow móvil no muestra badge "Evento" cuando no hay vencimiento ni incidencia'
+  );
+  await rowView.unmount();
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -706,17 +1403,27 @@ async function main() {
   await testGroupingDirectionToggle();
   await testDrawerClosedRendersNothing();
   await testGroupingRestoredWhenConfigArrivesLate();
+  await testPostCorteBadgeRenders();
+  await testIconoCoherenteConEstado();
+  await testProviderPanelFiltra();
+  await testProviderPanelLanzaConteo();
   await testSelectorPapelUnificado();
   await testImpresionEtiquetaRespetaConfig();
+  await testLocationProgressPanel();
+  await testFullFlowContarCycle();
+  await testHardwareBarcodeScanner();
   await testScopedErrorBoundary();
   await testTopNavGroupedToolsMenu();
-  await testPageHeaderProgressiveFilters();
+  await testPageHeaderProgressiveFiltersAndShift();
+  await testShiftMissionsBarMetricsAndDomain();
   await testDashboardFilterPanelsOrthogonal();
   await testGlobalConfigModalInitialTab();
   await testMergeCloudConfigsOperationalTasks();
   await testDashboardContextSplitIsolation();
   await testItemDetailStatusBannerCanjeAndMermaActions();
   await testBuiltInScriptUrlResolution();
+  await testFrcFormFieldCustomization();
+  await testTableCapabilitiesHardening();
 
   teardownDom();
 

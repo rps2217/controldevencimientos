@@ -476,7 +476,9 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
                     setSheetConfig={setSheetConfig}
                     saveConfig={saveConfig}
                     tableKey={activeView}
+                    activeSheetTitle={activeSheetTitle}
                     headers={headers}
+                    metadata={metadata}
                   />
                 </div>
               ) : activeTab === 'globalModules' ? (
