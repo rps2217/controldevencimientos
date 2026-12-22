@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { Sidebar } from '../navigation/Sidebar';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
 import { useUiSettings } from '../../context/UiSettingsContext';
+import { AppBrandIcon } from '../common/AppBrandIcon';
 
 export const DashboardMobileDrawer: React.FC = () => {
   const modalsActions = useModalsActions();
@@ -19,7 +20,10 @@ export const DashboardMobileDrawer: React.FC = () => {
       <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs" onClick={onClose} />
       <div className="relative w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200">
         <div className="px-4 h-14 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <span className="font-bold text-slate-900 dark:text-slate-100 text-base tracking-tight">Vencimientos</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AppBrandIcon className="w-7 h-7 shrink-0" />
+            <span className="font-bold text-slate-900 dark:text-slate-100 text-base tracking-tight truncate">Vencimientos</span>
+          </div>
           <button
             type="button"
             onClick={onClose}

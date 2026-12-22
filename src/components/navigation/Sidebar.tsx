@@ -5,6 +5,7 @@ import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { isModuleEnabled } from '../../utils/modulesRegistry';
+import { AppBrandIcon } from '../common/AppBrandIcon';
 
 export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; onNavigate?: () => void }> = ({ forceExpanded = false, hideHeader = false, onNavigate }) => {
   const { isSidebarCollapsed: collapsed = false, setIsSidebarCollapsed = () => {}, activeView, setActiveView } = useDashboardUI();
@@ -29,9 +30,12 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; 
       {!hideHeader && (
         <div className={`flex items-center border-b border-slate-100 px-3.5 h-13 dark:border-slate-800 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
           {!isCollapsed && (
-            <span className="truncate px-1 text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Vencimientos
-            </span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AppBrandIcon className="w-7 h-7 shrink-0" />
+              <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                Vencimientos
+              </span>
+            </div>
           )}
           {!forceExpanded && (
             <button

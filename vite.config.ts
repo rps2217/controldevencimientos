@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
           'icon.svg',
           'pwa-192x192.png',
           'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: '/',
@@ -27,8 +28,8 @@ export default defineConfig(({ mode }) => {
           short_name: 'Vencimientos',
           description:
             'Gestión especializada de vencimientos, auditoría de inventario y terminal de pistoleo para farmacias y bodegas.',
-          theme_color: '#064e3b',
-          background_color: '#0f172a',
+          theme_color: '#0f172a',
+          background_color: '#090f1d',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
