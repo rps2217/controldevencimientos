@@ -17,7 +17,7 @@ import { RightDrawerProvider } from '../src/context/RightDrawerContext';
 import { ModalsProvider, useModalsState } from '../src/context/ModalsContext';
 import { UiSettingsProvider } from '../src/context/UiSettingsContext';
 import { ViewConfigControlDrawer } from '../src/components/drawers/ViewConfigControlDrawer';
-import { DashboardTopNav } from '../src/components/navigation/DashboardTopNav';
+import { DashboardTopNav, INCIDENCIAS_APPS_SCRIPT_URL } from '../src/components/navigation/DashboardTopNav';
 import { DashboardPageHeader } from '../src/components/navigation/DashboardPageHeader';
 import { ShiftMissionsBar } from '../src/components/dashboard/ShiftMissionsBar';
 import { useTableGrouping } from '../src/hooks/useTableGrouping';
@@ -1133,6 +1133,70 @@ async function testAjustesViewUnifiedHub() {
   await view.unmount();
 }
 
+async function testTopNavIncidenciasScriptButton() {
+  console.log('\n--- 27. DashboardTopNav muestra el botón de Apps Script solo en Incidencias ---');
+
+  const eventsCtx = makeContext({
+    activeView: 'events',
+    activeSheet: { title: 'FRC_EVENTOS', sheetId: 2 },
+    headers: HEADERS,
+    filteredItems: [],
+    searchableHeaders: HEADERS,
+    handleOpenModal: () => {},
+  });
+
+  const eventsView = await mount(
+    <UiSettingsProvider value={{ themeMode: 'light', setThemeMode: () => {}, onEditBackendUrl: () => {} }}>
+      <RightDrawerProvider>
+        <ModalsProvider>
+          <DashboardProvider value={eventsCtx}>
+            <DashboardTopNav />
+          </DashboardProvider>
+        </ModalsProvider>
+      </RightDrawerProvider>
+    </UiSettingsProvider>
+  );
+
+  const scriptLink = eventsView.container.querySelector(`a[href="${INCIDENCIAS_APPS_SCRIPT_URL}"]`) as HTMLAnchorElement | null;
+  assert(
+    Boolean(scriptLink) &&
+      scriptLink?.getAttribute('target') === '_blank' &&
+      (scriptLink?.textContent || '').includes('Ejecutar Script') &&
+      eventsView.text().includes('Nueva Incidencia'),
+    'en el módulo de incidencias muestra el botón Ejecutar Script junto a Nueva Incidencia',
+    { href: scriptLink?.href, text: scriptLink?.textContent }
+  );
+  await eventsView.unmount();
+
+  const mainCtx = makeContext({
+    activeView: 'main',
+    activeSheet: { title: 'VENCIMIENTOS', sheetId: 1 },
+    headers: HEADERS,
+    filteredItems: [],
+    searchableHeaders: HEADERS,
+    handleOpenModal: () => {},
+  });
+
+  const mainView = await mount(
+    <UiSettingsProvider value={{ themeMode: 'light', setThemeMode: () => {}, onEditBackendUrl: () => {} }}>
+      <RightDrawerProvider>
+        <ModalsProvider>
+          <DashboardProvider value={mainCtx}>
+            <DashboardTopNav />
+          </DashboardProvider>
+        </ModalsProvider>
+      </RightDrawerProvider>
+    </UiSettingsProvider>
+  );
+
+  const mainScriptLink = mainView.container.querySelector(`a[href="${INCIDENCIAS_APPS_SCRIPT_URL}"]`);
+  assert(
+    mainScriptLink === null,
+    'fuera del módulo de incidencias no muestra el botón del script de incidencias'
+  );
+  await mainView.unmount();
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -1158,6 +1222,7 @@ async function main() {
   await testTableCapabilitiesHardening();
   await testViewSheetResolution();
   await testAjustesViewUnifiedHub();
+  await testTopNavIncidenciasScriptButton();
 
   teardownDom();
 

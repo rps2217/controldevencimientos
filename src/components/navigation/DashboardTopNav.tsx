@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Truck, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command } from 'lucide-react';
+import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Truck, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command, ExternalLink } from 'lucide-react';
 import { ThemeSelector } from './ThemeSelector';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -7,6 +7,9 @@ import { useRightDrawer } from '../../context/RightDrawerContext';
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
 import { exportToExcel } from '../../utils/exportUtils';
 import { parseGs1Barcode, formatGs1Summary } from '../../utils/gs1Parser';
+
+export const INCIDENCIAS_APPS_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbyl4GhcNwT_gjVlplf54qgysIdcchRovGkCO4oeCG-BivOrCSzZFASud_qqmpdInmjy/exec';
 
 export const DashboardTopNav: React.FC = () => {
   const dashboard = useDashboard();
@@ -268,6 +271,21 @@ export const DashboardTopNav: React.FC = () => {
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span className="hidden sm:inline">{viewMeta.actionLabel}</span>
             </button>
+          )}
+
+          {/* INCIDENCIAS EXTERNAL SCRIPT LAUNCHER */}
+          {activeView === 'events' && (
+            <a
+              href={INCIDENCIAS_APPS_SCRIPT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="app-button border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 flex items-center gap-1.5 px-3 sm:px-3.5 whitespace-nowrap shrink-0"
+              title="Llamar al script de incidencias en Google Apps Script"
+              aria-label="Ejecutar Script de Incidencias"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Ejecutar Script</span>
+            </a>
           )}
 
           {/* GROUPED TOOLS MENU (Alternativa 3: Consolidates secondary operational & admin actions) */}
