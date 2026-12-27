@@ -41,7 +41,8 @@ export const InventoryTable: React.FC = () => {
   const hiddenColumns = dashboard.hiddenColumns?.[activeView] || [];
   const showRowCol = !hiddenColumns.includes('_row');
   const showExpiryCol = (caps ? caps.has('vencimiento') : activeView === 'main') && !hiddenColumns.includes('_status');
-  const showResolutionCol = (caps ? caps.has('incidencia') : activeView === 'events') && !hiddenColumns.includes('_res_status');
+  const hasIncidenciaDomain = caps ? caps.has('incidencia') : activeView === 'events';
+  const showResolutionCol = hasIncidenciaDomain && !hiddenColumns.includes('_res_status');
   const showActionsCol = !hiddenColumns.includes('_actions');
   // Columnas extra del colSpan: checkbox (1) + fila + acciones + las virtuales de estado presentes.
   const extraCols = 1 + (showRowCol ? 1 : 0) + (showExpiryCol ? 1 : 0) + (showResolutionCol ? 1 : 0) + (showActionsCol ? 1 : 0);
@@ -611,6 +612,7 @@ export const InventoryTable: React.FC = () => {
                       showActionsCol={showActionsCol}
                       showExpiryCol={showExpiryCol}
                       showResolutionCol={showResolutionCol}
+                      isIncidenciaModule={hasIncidenciaDomain}
                       isCatalog={caps?.has('catalogo') ?? false}
                       isSelected={selectedRowIdSet.has(Number(item._rowIndex))}
                       isActiveDetail={activeDetailRowIndex === item._rowIndex}

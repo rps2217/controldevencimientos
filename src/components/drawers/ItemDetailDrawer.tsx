@@ -383,6 +383,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
                     handleShowAllFields={handleShowAllFields}
                     customAliases={customAliases}
                     formatResult={formatResult}
+                    isIncidencia={detailMode === 'incidencia'}
                   />
                 </div>
                 <div>
@@ -529,6 +530,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
                   handleShowAllFields={handleShowAllFields}
                   customAliases={customAliases}
                   formatResult={formatResult}
+                  isIncidencia={detailMode === 'incidencia'}
                 />
               </div>
 
@@ -714,6 +716,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
                 handleShowAllFields={handleShowAllFields}
                 customAliases={customAliases}
                 formatResult={formatResult}
+                isIncidencia={detailMode === 'incidencia'}
               />
             </div>
 
@@ -812,6 +815,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
                 handleShowAllFields={handleShowAllFields}
                 customAliases={customAliases}
                 formatResult={formatResult}
+                isIncidencia={detailMode === 'incidencia'}
               />
             </div>
 

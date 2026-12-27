@@ -1,9 +1,14 @@
 import React from 'react';
-import { Eye, EyeOff, SlidersHorizontal, Copy, Check } from 'lucide-react';
+import { Eye, EyeOff, SlidersHorizontal, Copy, Check, Mail, ExternalLink } from 'lucide-react';
 import { InventoryItem } from '../../../types';
 import { findColumnBySemantic, getFieldLabel } from '../../../utils/columnAliases';
 import { formatDisplayDate } from '../../../utils/dateCalculations';
 import { EvaluatedFormatResult, getColumnFormatStyle, renderFormatRuleIcon } from '../../../utils/formatRulesEngine';
+import {
+  buildGuiaInternaGmailSearchUrl,
+  buildGuiaInternaSearchQuery,
+  isGuiaInternaHeader
+} from '../../../utils/gmailSearch';
 
 interface ItemDetailFieldsGridProps {
   product: InventoryItem;
@@ -18,6 +23,7 @@ interface ItemDetailFieldsGridProps {
   handleShowAllFields: () => void;
   customAliases?: Record<string, string[]>;
   formatResult?: EvaluatedFormatResult | null;
+  isIncidencia?: boolean;
 }
 
 /**
@@ -40,7 +46,8 @@ export const ItemDetailFieldsGrid: React.FC<ItemDetailFieldsGridProps> = ({
   toggleFieldVisibility,
   handleShowAllFields,
   customAliases,
-  formatResult
+  formatResult,
+  isIncidencia = false
 }) => {
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
 
@@ -98,6 +105,10 @@ export const ItemDetailFieldsGrid: React.FC<ItemDetailFieldsGridProps> = ({
         : String(rawVal);
     const isCopied = copiedKey === key;
     const fieldStyle = getColumnFormatStyle(formatResult, key, productKeys, customAliases);
+    const isGuiaField = isIncidencia && isGuiaInternaHeader(key);
+    const skuValue = isGuiaField && skuCol ? product[skuCol] : undefined;
+    const gmailSearchUrl = isGuiaField ? buildGuiaInternaGmailSearchUrl(rawVal, skuValue) : null;
+    const gmailSearchQuery = isGuiaField && gmailSearchUrl ? buildGuiaInternaSearchQuery(rawVal, skuValue) : null;
 
     return (
       <div
@@ -112,27 +123,43 @@ export const ItemDetailFieldsGrid: React.FC<ItemDetailFieldsGridProps> = ({
           )}
           <span className="truncate">{getFieldLabel(key, customAliases)}</span>
         </span>
-        <span
-          style={fieldStyle ? {
-            color: fieldStyle.textColor,
-            fontWeight: fieldStyle.bold ? 700 : undefined,
-            fontStyle: fieldStyle.italic ? 'italic' : undefined
-          } : undefined}
-          className={
-            'min-w-0 flex-1 break-words text-right text-base font-semibold select-text ' +
-            (!fieldStyle?.textColor ? 'text-slate-800 dark:text-slate-100 ' : '') +
-            (fieldStyle?.backgroundColor ? 'rounded-md px-1.5 py-0.5 ' : '')
-          }
-        >
-          {fieldStyle?.backgroundColor && (
-            <span
-              aria-hidden="true"
-              className="mr-1 inline-block h-2 w-2 rounded-full align-middle"
-              style={{ backgroundColor: fieldStyle.backgroundColor }}
-            />
-          )}
-          {displayVal}
-        </span>
+        {gmailSearchUrl && gmailSearchQuery ? (
+          <div className="min-w-0 flex-1 flex justify-end">
+            <a
+              href={gmailSearchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-mono font-bold border border-rose-200 dark:border-rose-800/80 bg-rose-50/80 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors max-w-full"
+              title={`Buscar "${gmailSearchQuery}" en Gmail`}
+            >
+              <Mail className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span className="truncate underline decoration-rose-300 dark:decoration-rose-700 underline-offset-2">{String(rawVal).trim()}</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-70 shrink-0" />
+            </a>
+          </div>
+        ) : (
+          <span
+            style={fieldStyle ? {
+              color: fieldStyle.textColor,
+              fontWeight: fieldStyle.bold ? 700 : undefined,
+              fontStyle: fieldStyle.italic ? 'italic' : undefined
+            } : undefined}
+            className={
+              'min-w-0 flex-1 break-words text-right text-base font-semibold select-text ' +
+              (!fieldStyle?.textColor ? 'text-slate-800 dark:text-slate-100 ' : '') +
+              (fieldStyle?.backgroundColor ? 'rounded-md px-1.5 py-0.5 ' : '')
+            }
+          >
+            {fieldStyle?.backgroundColor && (
+              <span
+                aria-hidden="true"
+                className="mr-1 inline-block h-2 w-2 rounded-full align-middle"
+                style={{ backgroundColor: fieldStyle.backgroundColor }}
+              />
+            )}
+            {displayVal}
+          </span>
+        )}
         {rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '' && (
           <button
             type="button"

@@ -51,6 +51,12 @@ import {
 import { buildBulkActionContext } from '../src/utils/bulkActionsRegistry';
 import { getDefaultTicketTitle } from '../src/utils/ticketUtils';
 import { resolveViewSheetTitles } from '../src/features/inventory/hooks/inventoryViewSheets';
+import { ItemDetailFieldsGrid } from '../src/components/drawers/itemDetail/ItemDetailFieldsGrid';
+import {
+  buildGuiaInternaGmailSearchUrl,
+  buildGuiaInternaSearchQuery,
+  isGuiaInternaHeader
+} from '../src/utils/gmailSearch';
 import type { SheetConfig, ViewTicketSettings, InventoryItem } from '../src/types';
 
 let passed = 0;
@@ -1197,6 +1203,198 @@ async function testTopNavIncidenciasScriptButton() {
   await mainView.unmount();
 }
 
+async function testGuiaInternaGmailSearchLink() {
+  console.log('\n--- 28. GUIA_INTERNA en Incidencias FRC abre búsqueda en Gmail con guía + SKU ---');
+
+  assert(
+    isGuiaInternaHeader('GUIA_INTERNA') &&
+      isGuiaInternaHeader('Guía Interna') &&
+      !isGuiaInternaHeader('GUIA_DESPACHO'),
+    'detecta correctamente el encabezado GUIA_INTERNA'
+  );
+  assert(
+    buildGuiaInternaSearchQuery('G-98765', '2000210218569') === 'G-98765 2000210218569' &&
+      buildGuiaInternaGmailSearchUrl('G-98765', '2000210218569') ===
+        'https://mail.google.com/mail/u/0/#search/G-98765%202000210218569' &&
+      buildGuiaInternaGmailSearchUrl('-', '2000210218569') === null,
+    'construye URL de Gmail con "<GUIA_INTERNA> <SKU>" e ignora vacíos/guiones'
+  );
+
+  const frcHeaders = ['SKU', 'DESCRIPCION', 'FRC_EVEN', 'GUIA_INTERNA'];
+  const visibleColumnMeta = [
+    { header: 'SKU', isSku: true, isEventCol: false, isTraspasoCol: false, isBodCol: false, isDateCol: false },
+    { header: 'DESCRIPCION', isSku: false, isEventCol: false, isTraspasoCol: false, isBodCol: false, isDateCol: false },
+    { header: 'FRC_EVEN', isSku: false, isEventCol: true, isTraspasoCol: false, isBodCol: false, isDateCol: false },
+    { header: 'GUIA_INTERNA', isSku: false, isEventCol: false, isTraspasoCol: false, isBodCol: false, isDateCol: false },
+  ];
+
+  let rowClickCount = 0;
+  const frcView = await mount(
+    <ModalsProvider>
+      <table>
+        <tbody>
+          <InventoryTableRow
+            item={{
+              _rowIndex: 2,
+              SKU: '2000210218569',
+              DESCRIPCION: 'Producto Demo',
+              FRC_EVEN: 'TRANSPORTE',
+              GUIA_INTERNA: 'G-98765',
+            }}
+            virtualIndex={0}
+            headers={frcHeaders}
+            visibleColumnMeta={visibleColumnMeta}
+            showExpiryCol={false}
+            showResolutionCol={true}
+            isIncidenciaModule={true}
+            isCatalog={false}
+            isSelected={false}
+            frcBodFilter={[]}
+            getColWidth={() => 140}
+            onSelectRow={() => {}}
+            onClickItem={() => { rowClickCount++; }}
+            onDeleteRow={() => {}}
+            onPmRadarFilterClick={() => {}}
+            onEventResolutionFilterClick={() => {}}
+            onEventFilterClick={() => {}}
+            onFrcBodFilterClick={() => {}}
+            onOpenQuickTraspaso={() => {}}
+          />
+        </tbody>
+      </table>
+    </ModalsProvider>
+  );
+
+  const gmailLink = frcView.container.querySelector(
+    'a[href="https://mail.google.com/mail/u/0/#search/G-98765%202000210218569"]'
+  ) as HTMLAnchorElement | null;
+  assert(
+    Boolean(gmailLink) &&
+      gmailLink?.getAttribute('target') === '_blank' &&
+      gmailLink?.getAttribute('rel') === 'noopener noreferrer' &&
+      (gmailLink?.textContent || '').includes('G-98765'),
+    'en Incidencias FRC la celda GUIA_INTERNA renderiza el enlace a Gmail con guía + SKU',
+    gmailLink?.href
+  );
+
+  await viewClickLink(frcView, gmailLink);
+  assert(
+    rowClickCount === 0,
+    'pulsar el enlace de GUIA_INTERNA detiene la propagación y no abre el detalle de fila',
+    rowClickCount
+  );
+  await frcView.unmount();
+
+  // Celda con guión / vacía no debe generar enlace
+  const emptyView = await mount(
+    <ModalsProvider>
+      <table>
+        <tbody>
+          <InventoryTableRow
+            item={{ _rowIndex: 3, SKU: '2000210218569', DESCRIPCION: 'Producto Demo', FRC_EVEN: 'TRANSPORTE', GUIA_INTERNA: '-' }}
+            virtualIndex={1}
+            headers={frcHeaders}
+            visibleColumnMeta={visibleColumnMeta}
+            showExpiryCol={false}
+            showResolutionCol={true}
+            isIncidenciaModule={true}
+            isCatalog={false}
+            isSelected={false}
+            frcBodFilter={[]}
+            getColWidth={() => 140}
+            onSelectRow={() => {}}
+            onClickItem={() => {}}
+            onDeleteRow={() => {}}
+            onPmRadarFilterClick={() => {}}
+            onEventResolutionFilterClick={() => {}}
+            onEventFilterClick={() => {}}
+            onFrcBodFilterClick={() => {}}
+            onOpenQuickTraspaso={() => {}}
+          />
+        </tbody>
+      </table>
+    </ModalsProvider>
+  );
+  assert(
+    emptyView.container.querySelector('a[href^="https://mail.google.com"]') === null,
+    'cuando GUIA_INTERNA solo contiene "-" o está vacía no renderiza enlace'
+  );
+  await emptyView.unmount();
+
+  // Fuera del módulo de incidencias no debe activar el enlace
+  const nonFrcView = await mount(
+    <ModalsProvider>
+      <table>
+        <tbody>
+          <InventoryTableRow
+            item={{ _rowIndex: 4, SKU: '2000210218569', DESCRIPCION: 'Producto Demo', FRC_EVEN: '', GUIA_INTERNA: 'G-98765' }}
+            virtualIndex={0}
+            headers={frcHeaders}
+            visibleColumnMeta={visibleColumnMeta}
+            showExpiryCol={true}
+            showResolutionCol={false}
+            isIncidenciaModule={false}
+            isCatalog={false}
+            isSelected={false}
+            frcBodFilter={[]}
+            getColWidth={() => 140}
+            onSelectRow={() => {}}
+            onClickItem={() => {}}
+            onDeleteRow={() => {}}
+            onPmRadarFilterClick={() => {}}
+            onEventResolutionFilterClick={() => {}}
+            onEventFilterClick={() => {}}
+            onFrcBodFilterClick={() => {}}
+            onOpenQuickTraspaso={() => {}}
+          />
+        </tbody>
+      </table>
+    </ModalsProvider>
+  );
+  assert(
+    nonFrcView.container.querySelector('a[href^="https://mail.google.com"]') === null,
+    'fuera de Incidencias FRC la columna GUIA_INTERNA se mantiene como texto plano'
+  );
+  await nonFrcView.unmount();
+
+  // Detalle de registro también enlaza GUIA_INTERNA a Gmail cuando es incidencia
+  const detailView = await mount(
+    <ItemDetailFieldsGrid
+      product={{ _rowIndex: 2, SKU: '2000210218569', DESCRIPCION: 'Producto Demo', FRC_EVEN: 'TRANSPORTE', GUIA_INTERNA: 'G-98765' }}
+      productKeys={frcHeaders}
+      orderedKeys={frcHeaders}
+      hiddenFields={{}}
+      showAllFields={true}
+      isConfiguringFields={false}
+      setShowAllFields={() => {}}
+      setIsConfiguringFields={() => {}}
+      toggleFieldVisibility={() => {}}
+      handleShowAllFields={() => {}}
+      isIncidencia={true}
+    />
+  );
+  assert(
+    Boolean(
+      detailView.container.querySelector(
+        'a[href="https://mail.google.com/mail/u/0/#search/G-98765%202000210218569"]'
+      )
+    ),
+    'en el panel de detalle de una incidencia GUIA_INTERNA también abre Gmail con guía + SKU'
+  );
+  await detailView.unmount();
+}
+
+async function viewClickLink(
+  mounted: Awaited<ReturnType<typeof mount>>,
+  link: HTMLAnchorElement | null
+) {
+  if (!link) return;
+  await mounted.run(() => {
+    link.addEventListener('click', (ev) => ev.preventDefault(), { once: true });
+    link.click();
+  });
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -1223,6 +1421,7 @@ async function main() {
   await testViewSheetResolution();
   await testAjustesViewUnifiedHub();
   await testTopNavIncidenciasScriptButton();
+  await testGuiaInternaGmailSearchLink();
 
   teardownDom();
 

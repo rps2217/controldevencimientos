@@ -20,6 +20,11 @@ import { FormatRule } from '../../types';
 import { evaluateItemFormatRules, renderFormatRuleIcon, getColumnFormatStyle } from '../../utils/formatRulesEngine';
 import { InlineEditCell } from '../views/InlineEditCell';
 import { CalculationColumnsContext } from '../../utils/pureCalculations';
+import {
+  buildGuiaInternaGmailSearchUrl,
+  buildGuiaInternaSearchQuery,
+  isGuiaInternaHeader
+} from '../../utils/gmailSearch';
 
 const NUMERIC_HEADER_RE = /^(cant|cantidad|stock|saldo|dif|diferencia|precio|costo|valor|total|unidades|f[ií]sico|te[oó]rico|monto)/i;
 
@@ -39,6 +44,8 @@ export interface InventoryTableRowProps {
   showExpiryCol?: boolean;
   /** La hoja tiene dominio de incidencia (columna virtual de estado de gestion). */
   showResolutionCol?: boolean;
+  /** La hoja pertenece al dominio de incidencias FRC (incluso si _res_status está oculta). */
+  isIncidenciaModule?: boolean;
   /** La hoja describe productos (capacidad `catalogo`): el SKU se marca como enlace al detalle. */
   isCatalog?: boolean;
   isSelected: boolean;
@@ -83,6 +90,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   showActionsCol = true,
   showExpiryCol = false,
   showResolutionCol = false,
+  isIncidenciaModule,
   isCatalog = false,
   isSelected,
   isActiveDetail = false,
@@ -135,6 +143,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   }) : null;
   const status = getItemStatus(item, headers, columnsContext);
   const isEventView = showResolutionCol;
+  const isIncidenciaDomain = isIncidenciaModule ?? showResolutionCol;
   const eventResStatus = isEventView ? getItemResolutionStatus(item, headers, columnsContext) : null;
   const isProductsView = isCatalog ?? false;
 
@@ -145,7 +154,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   const hasEmail = !!emailCol && !!item[emailCol];
 
   // Extract core semantic columns for the mobile card view (O(1) using precomputed context)
-  const skuCol = columnsContext?.skuCol ?? findColumnBySemantic(headers, 'sku');
+  const skuCol = columnsContext?.skuCol ?? findColumnBySemantic(headers, 'sku', customAliases);
   const descCol = columnsContext?.descCol ?? findColumnBySemantic(headers, 'descripcion');
   const qtyCol = columnsContext?.qtyCol ?? findColumnBySemantic(headers, 'cantidad');
   const dateCol = (columnsContext?.vcCol || columnsContext?.retCol) ?? (findColumnBySemantic(headers, 'fecha_vc') || findColumnBySemantic(headers, 'fecha_retiro'));
@@ -540,6 +549,11 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
         const isProveedorCol = /proveedor|vendor|supplier/i.test(header) || proveedorCol === header;
         const isNumericCol = colSchema?.type === 'number' || NUMERIC_HEADER_RE.test(header.trim());
         const colFormatStyle = getColumnFormatStyle(formatResult, header, headers, customAliases);
+        const isGuiaInternaCol = isIncidenciaDomain && isGuiaInternaHeader(header);
+        const skuValForSearch = isGuiaInternaCol && skuCol ? item[skuCol] : undefined;
+        const gmailSearchUrl = isGuiaInternaCol ? buildGuiaInternaGmailSearchUrl(val, skuValForSearch) : null;
+        const gmailSearchQuery = isGuiaInternaCol && gmailSearchUrl ? buildGuiaInternaSearchQuery(val, skuValForSearch) : null;
+        const canInlineEditGuia = Boolean(colSchema?.isEditable && onInlineSave && isInlineEditMode);
 
         return (
           <td 
@@ -751,6 +765,32 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
                     <span className="truncate">Anotar Traspaso</span>
                   </button>
                 )
+              ) : gmailSearchUrl && gmailSearchQuery && !canInlineEditGuia ? (
+                <a
+                  href={gmailSearchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={colFormatStyle ? {
+                    color: colFormatStyle.textColor,
+                    backgroundColor: colFormatStyle.backgroundColor,
+                    fontWeight: colFormatStyle.bold ? 700 : undefined,
+                    fontStyle: colFormatStyle.italic ? 'italic' : undefined,
+                    borderColor: colFormatStyle.textColor ? `${colFormatStyle.textColor}40` : undefined
+                  } : undefined}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer group/guia truncate max-w-full ${
+                    colFormatStyle?.backgroundColor ? '' : 'border-rose-200 dark:border-rose-800/80 bg-rose-50/80 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60 hover:border-rose-300'
+                  }`}
+                  title={`Buscar "${gmailSearchQuery}" en Gmail`}
+                >
+                  {colFormatStyle?.icon ? (
+                    renderFormatRuleIcon(colFormatStyle.icon, 'w-3.5 h-3.5 shrink-0')
+                  ) : (
+                    <Mail className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 group-hover/guia:scale-110 transition-transform" />
+                  )}
+                  <span className="truncate underline decoration-rose-300 dark:decoration-rose-700 underline-offset-2">{String(val).trim()}</span>
+                  <ExternalLink className="w-3 h-3 opacity-60 group-hover/guia:opacity-100 transition-opacity shrink-0" />
+                </a>
               ) : colSchema?.type === 'price' && val !== undefined && val !== null && String(val).trim() !== '' ? (
                 <span 
                   style={colFormatStyle ? {
@@ -957,6 +997,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   if (prevProps.showActionsCol !== nextProps.showActionsCol) return false;
   if (prevProps.showExpiryCol !== nextProps.showExpiryCol) return false;
   if (prevProps.showResolutionCol !== nextProps.showResolutionCol) return false;
+  if (prevProps.isIncidenciaModule !== nextProps.isIncidenciaModule) return false;
   if (prevProps.isCatalog !== nextProps.isCatalog) return false;
   if (prevProps.visibleColumnMeta !== nextProps.visibleColumnMeta) return false;
   if (prevProps.frcBodFilter !== nextProps.frcBodFilter) return false;
@@ -964,5 +1005,6 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   if (prevProps.isInlineEditMode !== nextProps.isInlineEditMode) return false;
   if (prevProps.formatRules !== nextProps.formatRules) return false;
   if (prevProps.columnsContext !== nextProps.columnsContext) return false;
+  if (prevProps.customAliases !== nextProps.customAliases) return false;
   return true;
 });

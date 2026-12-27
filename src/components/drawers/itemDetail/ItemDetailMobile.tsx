@@ -287,6 +287,7 @@ export const ItemDetailMobile: React.FC<ItemDetailMobileProps> = ({
             handleShowAllFields={handleShowAllFields}
             customAliases={customAliases}
             formatResult={formatResult}
+            isIncidencia={detailMode === 'incidencia'}
           />
           {!showAllFields && hiddenFields[skuKey ?? 'SKU'] === false && (
             <div className="mt-3 flex items-center gap-2">
