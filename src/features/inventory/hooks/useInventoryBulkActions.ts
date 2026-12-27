@@ -1,5 +1,5 @@
 import { updateRow, deleteRow, deleteRows } from '../../../lib/sheets';
-import { InventoryItem, SheetConfig, EventCategory, SheetProperties, SheetRecord } from '../../../types';
+import { InventoryItem, SheetConfig, EventCategory, SheetProperties, SheetRecord, SpreadsheetMetadata } from '../../../types';
 import type { OfflineMutation, MutationValues } from '../../../db/indexedDbService';
 import type { FetchDataFn } from './useInventoryData';
 import { resolveItemIdentity } from '../../../utils/entityIdentityResolver';
@@ -11,6 +11,14 @@ import { saveStoredDemoItems } from '../../../utils/dashboardConfigUtils';
 import { useToast } from '../../../components/common/ToastContainer';
 import { useConfirm } from '../../../components/common/ConfirmDialog';
 import { findMasterProduct, dereferenceMasterProduct, resolveItemPolicyAndRetiro } from '../../../utils/referenceResolver';
+import { indexedDbService } from '../../../db/indexedDbService';
+import { getMemoryCachedSheet, syncMemoryCacheFromItems } from './sheetMemoryCache';
+import { resolveExpectedTargetSheet, resolveViewSheetTitles } from './inventoryViewSheets';
+import {
+  buildLocalRelationalSnapshot,
+  detectPolicyDivergences,
+  type PolicyDivergenceItem
+} from '../../../utils/localRelationalStore';
 
 /**
  * Acciones masivas sobre las filas seleccionadas: edición en lote, reconciliación
@@ -21,6 +29,7 @@ import { findMasterProduct, dereferenceMasterProduct, resolveItemPolicyAndRetiro
 export const useInventoryBulkActions = ({
   activeSheet,
   activeView,
+  metadata,
   sheetConfig,
   headers,
   items,
@@ -37,6 +46,7 @@ export const useInventoryBulkActions = ({
 }: {
   activeSheet: SheetProperties | null;
   activeView: string;
+  metadata?: SpreadsheetMetadata | null;
   sheetConfig: SheetConfig;
   headers: string[];
   items: InventoryItem[];
@@ -202,6 +212,13 @@ export const useInventoryBulkActions = ({
         saveStoredDemoItems('main', remainingMain);
       }
 
+      try {
+        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, remainingItems);
+        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
+      } catch (cacheErr) {
+        console.warn('Error updating cache after bulk delete:', cacheErr);
+      }
+
       // Sort row indices in DESCENDING order so that deleting earlier rows doesn't shift later row indices
       const sortedRowIds = [...selectedRowIds].map(Number).sort((a, b) => b - a);
 
@@ -324,11 +341,16 @@ export const useInventoryBulkActions = ({
 
         // Actualizar política y retiro si la tabla tiene esas columnas
         const polCol = findColumnBySemantic(headers, 'politica', sheetConfig.customAliases);
-        if (polCol && policyInfo.policy) {
+        if (polCol && policyInfo.hasExplicitPolicy && policyInfo.policy) {
           updated[polCol] = policyInfo.policy;
         }
         const diasCol = findColumnBySemantic(headers, 'dias_retiro', sheetConfig.customAliases);
-        if (diasCol && policyInfo.diasRetiro) {
+        if (
+          diasCol &&
+          policyInfo.hasExplicitPolicy &&
+          policyInfo.diasRetiro !== undefined &&
+          policyInfo.diasRetiro >= 0
+        ) {
           updated[diasCol] = String(policyInfo.diasRetiro);
         }
         const retCol = findColumnBySemantic(headers, 'fecha_retiro', sheetConfig.customAliases);
@@ -363,6 +385,13 @@ export const useInventoryBulkActions = ({
         if (isDemo) saveStoredDemoItems('main', updatedMain);
       }
       if (isDemo) saveStoredDemoItems(activeView, updatedItems);
+
+      try {
+        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, updatedItems);
+        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
+      } catch (cacheErr) {
+        console.warn('Error updating cache after bulk reconcile:', cacheErr);
+      }
 
       // Guardar en la nube o encolar offline
       if (!isDemo) {
@@ -425,5 +454,146 @@ export const useInventoryBulkActions = ({
     }
   };
 
-  return { handleApplyBulkEdit, handleBulkDelete, handleReconcileWithCatalog };
+  const handleSyncPolicyDivergences = async (divergencesInput?: PolicyDivergenceItem[]) => {
+    const allSheetTitles = metadata?.sheets?.map(s => s.properties.title) ?? [];
+    const resolvedTitles = allSheetTitles.length > 0
+      ? resolveViewSheetTitles(sheetConfig, 'main', allSheetTitles)
+      : null;
+    const mainSheetTitle = (activeView === 'main' && activeSheet?.title)
+      ? activeSheet.title
+      : (resolvedTitles?.main || resolveExpectedTargetSheet(sheetConfig, 'main'));
+
+    const sourceMainItems = activeView === 'main' ? items : allMainItems;
+    const cachedMainRows = getMemoryCachedSheet(mainSheetTitle)?.rows;
+    const mainHeaders = activeView === 'main' && headers.length > 0
+      ? headers
+      : (cachedMainRows && cachedMainRows[0]
+          ? cachedMainRows[0].map(String)
+          : (sourceMainItems[0] ? Object.keys(sourceMainItems[0]).filter(k => !k.startsWith('_')) : []));
+
+    if (!mainSheetTitle || mainHeaders.length === 0 || sourceMainItems.length === 0) {
+      showToast('Aún no se han cargado registros de Vencimientos para sincronizar.', 'warning', 'Sin datos');
+      return;
+    }
+
+    const divergences = divergencesInput && divergencesInput.length > 0
+      ? divergencesInput
+      : detectPolicyDivergences(
+          buildLocalRelationalSnapshot({
+            products,
+            policies,
+            items: sourceMainItems,
+            headers: mainHeaders,
+            customAliases: sheetConfig.customAliases
+          }),
+          sheetConfig.customAliases
+        );
+
+    if (divergences.length === 0) {
+      showToast('Todas las filas de Vencimientos ya están sincronizadas con Políticas y Catálogo.', 'info', 'Sin divergencias');
+      return;
+    }
+
+    const confirmed = await confirm({
+      title: 'Sincronizar Vencimientos con Políticas y Catálogo',
+      message: `Se actualizarán ${divergences.length} registro(s) desactualizados en "${mainSheetTitle}" (fecha de retiro, política vigente y proveedor). Las incidencias (FRC) no se modifican.`,
+      confirmLabel: `Sincronizar ${divergences.length}`
+    });
+    if (!confirmed) return;
+
+    const originalItems = [...items];
+    const originalMainItems = [...allMainItems];
+    const isDemo = isDemoMode();
+
+    try {
+      setIsSaving(true);
+      const toastId = showToast(`Sincronizando ${divergences.length} registro(s) en ${mainSheetTitle}...`, 'loading', 'Sincronización Relacional', 0);
+
+      const divergenceMap = new Map<number, PolicyDivergenceItem>();
+      for (const d of divergences) {
+        divergenceMap.set(d.rowIndex, d);
+      }
+
+      const rowsToSave: { rowIndex: number; rowValues: string[]; entityKey: string; entityKeyCol?: string }[] = [];
+      const updatedMainItems = sourceMainItems.map(item => {
+        const div = divergenceMap.get(Number(item._rowIndex));
+        if (!div) return item;
+        const updated: InventoryItem = { ...item, ...div.patchedValues, _isOrphan: false };
+        const ident = resolveItemIdentity(updated, mainHeaders, mainSheetTitle);
+        rowsToSave.push({
+          rowIndex: div.rowIndex,
+          rowValues: mainHeaders.map(h => (updated[h] !== undefined && updated[h] !== null ? String(updated[h]) : '')),
+          entityKey: ident.keyValue || div.entityKey || '',
+          entityKeyCol: ident.keyColumn || div.entityKeyCol
+        });
+        return updated;
+      });
+
+      setAllMainItems(updatedMainItems);
+      if (activeView === 'main') {
+        setItems(updatedMainItems);
+        saveStoredDemoItems('main', updatedMainItems);
+      } else if (isDemo) {
+        saveStoredDemoItems('main', updatedMainItems);
+      }
+
+      try {
+        const cachedRows = syncMemoryCacheFromItems(mainSheetTitle, mainHeaders, updatedMainItems);
+        await indexedDbService.saveCachedSheet(mainSheetTitle, cachedRows);
+      } catch (cacheErr) {
+        console.warn('Error updating cache after policy divergence sync:', cacheErr);
+      }
+
+      let queuedOffline = 0;
+      if (!isDemo) {
+        let remaining = rowsToSave.length;
+        for (const rowData of rowsToSave) {
+          try {
+            await updateRow(mainSheetTitle, rowData.rowIndex, rowData.rowValues, {
+              entityKey: rowData.entityKey,
+              keyValue: rowData.entityKey,
+              entityKeyCol: rowData.entityKeyCol
+            });
+          } catch (err) {
+            console.warn(`Error syncing row ${rowData.rowIndex} in ${mainSheetTitle}, queuing offline`, err);
+            queuedOffline++;
+            await enqueueMutation({
+              type: 'update',
+              sheetTitle: mainSheetTitle,
+              rowIndex: rowData.rowIndex,
+              entityKey: rowData.entityKey,
+              entityKeyCol: rowData.entityKeyCol,
+              keyValue: rowData.entityKey,
+              keyColumn: rowData.entityKeyCol,
+              headers: mainHeaders,
+              values: rowData.rowValues
+            });
+          }
+          remaining--;
+          if (remaining > 0) {
+            updateToast(toastId, `Sincronizando ${mainSheetTitle}... ${remaining} restantes`, 'loading', 'Sincronización Relacional', 0);
+          }
+        }
+        await fetchData(sheetConfig, activeView, true);
+      }
+
+      const finalMsg = queuedOffline > 0
+        ? `Sincronizadas ${rowsToSave.length - queuedOffline} fila(s); ${queuedOffline} encoladas para reintento offline.`
+        : `¡${rowsToSave.length} registro(s) de ${mainSheetTitle} sincronizados con Políticas y Catálogo!`;
+      updateToast(toastId, finalMsg, queuedOffline > 0 ? 'warning' : 'success', 'Sincronización Completada');
+    } catch (err: unknown) {
+      setItems(originalItems);
+      setAllMainItems(originalMainItems);
+      showToast(`Error al sincronizar divergencias: ${getErrorMessage(err)}`, 'error', 'Error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return {
+    handleApplyBulkEdit,
+    handleBulkDelete,
+    handleReconcileWithCatalog,
+    handleSyncPolicyDivergences
+  };
 };

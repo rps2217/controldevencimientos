@@ -37,6 +37,7 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
 }) => {
   const [selectedContactIndex, setSelectedContactIndex] = useState<number>(0);
   const [messageText, setMessageText] = useState<string>('');
+  const [showBatchLinks, setShowBatchLinks] = useState<boolean>(false);
 
   const phoneColumn = useMemo(() => {
     return findPhoneColumn(headers, customAliases);
@@ -65,6 +66,7 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setSelectedContactIndex(0);
+    setShowBatchLinks(false);
     if (validContacts.length > 0) {
       const first = validContacts[0];
       const firstName = nameColumn ? String(first[nameColumn] || 'Contacto') : 'Contacto';
@@ -72,33 +74,24 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
     }
   }, [isOpen, validContacts, nameColumn]);
 
-  const handleSendWhatsApp = (contactItem?: InventoryItem) => {
-    const targetItem = contactItem || currentContact;
-    if (!targetItem) return;
+  const encodedMessage = useMemo(() => encodeURIComponent(messageText), [messageText]);
+  const currentWaUrl = currentPhone ? `https://wa.me/${currentPhone}?text=${encodedMessage}` : '';
 
-    const rawPhone = phoneColumn ? formatPhoneNumber(targetItem[phoneColumn]) : '';
-    if (!rawPhone) {
-      alert('El contacto seleccionado no cuenta con un número de teléfono válido.');
-      return;
-    }
-
-    const url = `https://wa.me/${rawPhone}?text=${encodeURIComponent(messageText)}`;
-    window.open(url, '_blank');
-  };
-
-  const handleSendAll = () => {
-    if (validContacts.length === 0) return;
-
-    validContacts.forEach((item, idx) => {
-      const rawPhone = phoneColumn ? formatPhoneNumber(item[phoneColumn]) : '';
-      if (rawPhone) {
-        const url = `https://wa.me/${rawPhone}?text=${encodeURIComponent(messageText)}`;
-        setTimeout(() => {
-          window.open(url, '_blank');
-        }, idx * 600);
-      }
-    });
-  };
+  const batchLinks = useMemo(() => {
+    return validContacts
+      .map((item, idx) => {
+        const rawPhone = phoneColumn ? formatPhoneNumber(item[phoneColumn]) : '';
+        if (!rawPhone) return null;
+        const name = nameColumn ? String(item[nameColumn] || `Contacto ${idx + 1}`) : `Contacto ${idx + 1}`;
+        return {
+          key: `${rawPhone}-${idx}`,
+          name,
+          phone: rawPhone,
+          url: `https://wa.me/${rawPhone}?text=${encodedMessage}`,
+        };
+      })
+      .filter((entry): entry is { key: string; name: string; phone: string; url: string } => entry !== null);
+  }, [validContacts, phoneColumn, nameColumn, encodedMessage]);
 
   if (!isOpen) return null;
 
@@ -174,13 +167,19 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
                   {currentPhone || 'Sin número registrado'}
                 </span>
               </div>
-              {currentPhone && (
-                <button
-                  onClick={() => handleSendWhatsApp(currentContact)}
+              {currentWaUrl ? (
+                <a
+                  href={currentWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" /> Enviar Directo
-                </button>
+                </a>
+              ) : (
+                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                  Teléfono inválido
+                </span>
               )}
             </div>
           )}
@@ -228,6 +227,39 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
               placeholder="Escribe el cuerpo del mensaje..."
             />
           </div>
+
+          {/* Safe Batch Links List (avoids popup blocking) */}
+          {showBatchLinks && batchLinks.length > 1 && (
+            <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/60 rounded-xl space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                <span>Enlaces listos para enviar ({batchLinks.length})</span>
+                <button
+                  type="button"
+                  onClick={() => setShowBatchLinks(false)}
+                  className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  Ocultar
+                </button>
+              </div>
+              <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto">
+                {batchLinks.map((entry) => (
+                  <a
+                    key={entry.key}
+                    href={entry.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border border-emerald-200/60 dark:border-slate-700 rounded-lg text-xs hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                  >
+                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{entry.name}</span>
+                    <span className="flex items-center gap-1 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 shrink-0">
+                      {entry.phone}
+                      <ExternalLink className="w-3 h-3" />
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
@@ -240,21 +272,32 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({
           </button>
           
           <div className="flex items-center gap-2">
-            {validContacts.length > 1 && (
+            {batchLinks.length > 1 && (
               <button
-                onClick={handleSendAll}
+                type="button"
+                onClick={() => setShowBatchLinks(prev => !prev)}
                 className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> Enviar a Todos ({validContacts.length})
+                <ExternalLink className="w-3.5 h-3.5" /> {showBatchLinks ? 'Ocultar lista' : `Enviar a Todos (${batchLinks.length})`}
               </button>
             )}
-            <button
-              onClick={() => handleSendWhatsApp()}
-              disabled={!currentPhone}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 disabled:cursor-not-allowed shadow-xs"
-            >
-              <Send className="w-3.5 h-3.5" /> Abrir WhatsApp
-            </button>
+            {currentWaUrl ? (
+              <a
+                href={currentWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              >
+                <Send className="w-3.5 h-3.5" /> Abrir WhatsApp
+              </a>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="px-4 py-2 bg-slate-300 dark:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed shadow-xs"
+              >
+                <Send className="w-3.5 h-3.5" /> Abrir WhatsApp
+              </span>
+            )}
           </div>
         </div>
       </div>

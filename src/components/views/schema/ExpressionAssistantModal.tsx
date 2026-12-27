@@ -172,15 +172,15 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
       category: 'Fechas & Vencimientos',
       name: 'EOMONTH',
       syntax: 'EOMONTH(date, offsetMonths)',
-      example: 'EOMONTH([FECHA_VC], -([DIAS RETIRO_VC]/30))',
-      desc: 'Calcula el último día del mes retrocediendo o avanzando N meses.'
+      example: 'EOMONTH([FECHA_VC], -2)',
+      desc: 'Calcula el último día del mes retrocediendo o avanzando N meses calendario.'
     },
     {
       category: 'Fechas & Vencimientos',
       name: 'DATE',
       syntax: 'DATE(year, month, day)',
-      example: 'DATE([YYYY], [MM], 1)',
-      desc: 'Construye un objeto de fecha válido a partir de año, mes y día.'
+      example: 'DATE(YEAR([FECHA_VC]), MONTH([FECHA_VC]), DAY([FECHA_VC]) - [DIAS_RETIRO])',
+      desc: 'Construye una fecha válida (ideal para restar días exactos de retiro preventivo).'
     },
     {
       category: 'Fechas & Vencimientos',
@@ -414,7 +414,7 @@ export const ExpressionAssistantModal: React.FC<ExpressionAssistantModalProps> =
               rows={3}
               value={formula}
               onChange={(e) => setFormula(e.target.value)}
-              placeholder="Ej: EOMONTH([FECHA_VC], -([DIAS RETIRO_VC]/30)) o [SKU] & [YYYY] & [MM]"
+              placeholder="Ej: DATE(YEAR([FECHA_VC]), MONTH([FECHA_VC]), DAY([FECHA_VC]) - [DIAS_RETIRO]) o [SKU] & [YYYY] & [MM]"
               className="w-full p-3 font-mono text-xs text-slate-900 dark:text-slate-100 bg-transparent outline-none resize-y leading-relaxed"
               spellCheck={false}
             />

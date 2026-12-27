@@ -20,7 +20,7 @@ import { InventoryItem, TableSlice } from '../types';
  *   (el dashboard, el top nav, la barra flotante…) lo consumen sin suscribirse
  *   al estado, así que abrir un modal ya no los re-renderiza.
  */
-export type GlobalConfigTab = 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment';
+export type GlobalConfigTab = 'sheets' | 'dictionary' | 'bulkActions' | 'capabilities' | 'globalModules' | 'backendMirror' | 'environment' | 'ticketPrint';
 export type GmailDraftPreset = 'GENERAL' | 'CANJE_PROVEEDOR' | 'DRENAJE_PM';
 
 interface ModalsState {

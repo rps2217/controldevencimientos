@@ -18,40 +18,22 @@ import { getStoredDemoItems, mergeCloudConfigs } from '../../../utils/dashboardC
 import type { ConfigStorageMode } from '../../../hooks/useCloudConfigSync';
 import { resolveExpectedTargetSheet, resolveViewSheetTitles, planSheetsToFetch } from './inventoryViewSheets';
 import type { ToastType } from '../../../components/common/ToastContainer';
+import {
+  SESSION_META_TTL_MS,
+  prefetchInflight,
+  ensureCacheForBackend,
+  getMemoryCachedSheet,
+  setMemoryCachedSheet,
+  isRelationalSheetFresh,
+  getSessionMeta,
+  setSessionMeta,
+} from './sheetMemoryCache';
 
 export type FetchDataFn = (
   currentConfig?: SheetConfig,
   currentView?: string,
   forceRefresh?: boolean
 ) => Promise<void>;
-
-/**
- * Latencia entre cambios de módulo:
- * - memorySheetCache: filas ya descargadas en esta sesión; al volver a una
- *   vista se renderizan al instante (sin esperar IndexedDB) y luego se
- *   revalida en segundo plano.
- * - sessionMetaCache: metadata + config de nube se piden una vez por sesión
- *   (TTL 5 min); en cambios siguientes se va directo a los datos.
- */
-interface MemorySheetEntry { rows: SheetMatrix; ts: number }
-const memorySheetCache = new Map<string, MemorySheetEntry>();
-const prefetchInflight = new Set<string>();
-let sessionMetaCache: { meta: SpreadsheetMetadata; titles: string[]; at: number } | null = null;
-const SESSION_META_TTL_MS = 5 * 60_000;
-const RELATIONAL_FRESH_MS = 60_000;
-
-/**
- * Las cachés se indexan por título de hoja, que NO identifica un backend: dos
- * planillas pueden tener la misma pestaña. Al cambiar la URL del script (u otro
- * destino), se descartan para no reutilizar metadata ni filas de la hoja anterior.
- */
-let cacheBackendId: string | null = null;
-function ensureCacheForBackend(backendId: string): void {
-  if (cacheBackendId === backendId) return;
-  cacheBackendId = backendId;
-  memorySheetCache.clear();
-  sessionMetaCache = null;
-}
 
 function schemaKeysFor(config: SheetConfig, sheetTitle: string): string[] {
   return Object.entries(config.schema?.[sheetTitle] || {})
@@ -179,7 +161,7 @@ export function useInventoryData({
         try {
           const prodTitle = currentConfig.products || 'Catalogo_Productos';
           const polTitle = currentConfig.policies || 'Politicas_Canje';
-          const memTarget = memorySheetCache.get(expectedTargetSheet);
+          const memTarget = getMemoryCachedSheet(expectedTargetSheet);
           const [cachedTarget, cachedProds, cachedPols] = await Promise.all([
             memTarget ? Promise.resolve(null) : indexedDbService.getCachedSheet(expectedTargetSheet),
             indexedDbService.getCachedSheet(prodTitle),
@@ -192,7 +174,7 @@ export function useInventoryData({
             setHeaders(h);
             const parsed = parseSheetRows(targetRows, expectedTargetSheet, schemaKeysFor(currentConfig, expectedTargetSheet));
             if (isStale()) return;
-            memorySheetCache.set(expectedTargetSheet, { rows: targetRows, ts: memTarget?.ts ?? Date.now() });
+            setMemoryCachedSheet(expectedTargetSheet, targetRows, memTarget?.ts ?? Date.now());
             renderedViewRef.current = currentView;
             setItems(parsed);
             if (currentView === 'main') setAllMainItems(parsed);
@@ -201,16 +183,14 @@ export function useInventoryData({
             setLoading(false);
           }
           if (cachedProds && cachedProds.rows && cachedProds.rows.length > 1) {
-            const ph = cachedProds.rows[0];
             if (!isStale()) {
-              setProducts(cachedProds.rows.slice(1).map(r => rowToObject(ph, r)));
+              setProducts(parseSheetRows(cachedProds.rows, prodTitle, schemaKeysFor(currentConfig, prodTitle)));
               setIsRelationalActive(true);
             }
           }
           if (cachedPols && cachedPols.rows && cachedPols.rows.length > 1) {
-            const polH = cachedPols.rows[0];
             if (!isStale()) {
-              setPolicies(cachedPols.rows.slice(1).map(r => rowToObject(polH, r)));
+              setPolicies(parseSheetRows(cachedPols.rows, polTitle, schemaKeysFor(currentConfig, polTitle)));
               setIsRelationalActive(true);
             }
           }
@@ -227,16 +207,17 @@ export function useInventoryData({
       // =========================================================================
       // FASE 2: REVALIDACIÓN CON GOOGLE SHEETS (Batch Fetching en 1 Solo Viaje)
       // =========================================================================
+      const cachedMeta = getSessionMeta();
       const reuseSessionMeta =
         !forceRefresh &&
-        sessionMetaCache !== null &&
-        Date.now() - sessionMetaCache.at < SESSION_META_TTL_MS &&
+        cachedMeta !== null &&
+        Date.now() - cachedMeta.at < SESSION_META_TTL_MS &&
         configCheckedRef.current;
       if (isStale()) return;
-      const meta = reuseSessionMeta ? sessionMetaCache!.meta : await getSpreadsheetMetadata(forceRefresh);
+      const meta = reuseSessionMeta ? cachedMeta!.meta : await getSpreadsheetMetadata(forceRefresh);
       if (isStale()) return;
       if (!reuseSessionMeta) setMetadata(meta);
-      const allSheets = reuseSessionMeta ? sessionMetaCache!.titles : meta.sheets.map(s => s.properties.title);
+      const allSheets = reuseSessionMeta ? cachedMeta!.titles : meta.sheets.map(s => s.properties.title);
       
       let configChanged = false;
       if (!reuseSessionMeta) {
@@ -282,7 +263,7 @@ export function useInventoryData({
         currentConfig = mergeCloudConfigs(currentConfig, remoteConfigToMerge);
         configChanged = true;
       }
-      sessionMetaCache = { meta, titles: allSheets, at: Date.now() };
+      setSessionMeta({ meta, titles: allSheets, at: Date.now() });
       configCheckedRef.current = true;
       }
 
@@ -321,14 +302,10 @@ export function useInventoryData({
 
       // Preparar lista unificada de hojas para descargar en UN SOLO VIAJE (Batch Fetching).
       // Catálogo/políticas frescos en memoria se omiten: ya están renderizados desde caché.
-      const isRelationalFresh = (title?: string) => {
-        const entry = title ? memorySheetCache.get(title) : undefined;
-        return !!entry && Date.now() - entry.ts < RELATIONAL_FRESH_MS;
-      };
       const sheetsToFetch = planSheetsToFetch(
         { ...titles, target: targetSheetProp?.title || '' },
         currentView,
-        isRelationalFresh
+        isRelationalSheetFresh
       );
 
       // 🚀 Batch Fetching: Reduce llamadas HTTP secuenciales a 1 sola petición paralela o agregada
@@ -340,9 +317,8 @@ export function useInventoryData({
       // Procesar Catálogo de Productos
       if (prodSheetTitle && batchData[prodSheetTitle] && batchData[prodSheetTitle].length > 0) {
         const prodRows = batchData[prodSheetTitle];
-        const h = prodRows[0];
-        setProducts(prodRows.slice(1).map((row: SheetRow) => rowToObject(h, row)));
-        memorySheetCache.set(prodSheetTitle, { rows: prodRows, ts: Date.now() });
+        setProducts(parseSheetRows(prodRows, prodSheetTitle, schemaKeysFor(currentConfig, prodSheetTitle)));
+        setMemoryCachedSheet(prodSheetTitle, prodRows);
         indexedDbService.saveCachedSheet(prodSheetTitle, prodRows).catch(e => console.warn('[Cache] Error saving products:', e));
         hasRelational = true;
       } else if (products.length > 0) {
@@ -352,9 +328,8 @@ export function useInventoryData({
       // Procesar Políticas de Canje
       if (polSheetTitle && batchData[polSheetTitle] && batchData[polSheetTitle].length > 0) {
         const polRows = batchData[polSheetTitle];
-        const h = polRows[0];
-        setPolicies(polRows.slice(1).map((row: SheetRow) => rowToObject(h, row)));
-        memorySheetCache.set(polSheetTitle, { rows: polRows, ts: Date.now() });
+        setPolicies(parseSheetRows(polRows, polSheetTitle, schemaKeysFor(currentConfig, polSheetTitle)));
+        setMemoryCachedSheet(polSheetTitle, polRows);
         indexedDbService.saveCachedSheet(polSheetTitle, polRows).catch(e => console.warn('[Cache] Error saving policies:', e));
         hasRelational = true;
       } else if (policies.length > 0) {
@@ -364,16 +339,15 @@ export function useInventoryData({
       // Procesar Datos de Vencimientos (si la vista actual es otra)
       if (mainSheetTitle && currentView !== 'main' && batchData[mainSheetTitle] && batchData[mainSheetTitle].length > 0) {
         const mainRows = batchData[mainSheetTitle];
-        const h = mainRows[0];
-        setAllMainItems(mainRows.slice(1).map((row: SheetRow, index: number) => ({ ...rowToObject(h, row), _rowIndex: index + 2 })));
-        memorySheetCache.set(mainSheetTitle, { rows: mainRows, ts: Date.now() });
+        setAllMainItems(parseSheetRows(mainRows, mainSheetTitle, schemaKeysFor(currentConfig, mainSheetTitle)));
+        setMemoryCachedSheet(mainSheetTitle, mainRows);
         indexedDbService.saveCachedSheet(mainSheetTitle, mainRows).catch(e => console.warn('[Cache] Error saving main items:', e));
       }
 
       // Procesar la Hoja Activa
       if (targetSheetProp && batchData[targetSheetProp.title]) {
         const rows = batchData[targetSheetProp.title];
-        memorySheetCache.set(targetSheetProp.title, { rows, ts: Date.now() });
+        setMemoryCachedSheet(targetSheetProp.title, rows);
         indexedDbService.saveCachedSheet(targetSheetProp.title, rows).catch(e => console.warn('[Cache] Error saving active sheet:', e));
         setLastCachedAt(new Date().toISOString());
         setIsOffline(false);
@@ -405,7 +379,7 @@ export function useInventoryData({
       // Prefetch en idle de Incidencias: el cambio desde Vencimientos se siente instantáneo
       if (currentView === 'main' && !forceRefresh) {
         const eventsTitle = eventsSheetTitle || currentConfig.events || 'FRC';
-        if (!memorySheetCache.has(eventsTitle) && !prefetchInflight.has(eventsTitle)) {
+        if (!getMemoryCachedSheet(eventsTitle) && !prefetchInflight.has(eventsTitle)) {
           prefetchInflight.add(eventsTitle);
           setTimeout(() => {
             // El usuario pudo cambiar de vista mientras corría el temporizador.
@@ -417,7 +391,7 @@ export function useInventoryData({
               .then((batch) => {
                 const rows = batch[eventsTitle];
                 if (rows && rows.length > 0) {
-                  memorySheetCache.set(eventsTitle, { rows, ts: Date.now() });
+                  setMemoryCachedSheet(eventsTitle, rows);
                   indexedDbService.saveCachedSheet(eventsTitle, rows).catch(() => {});
                 }
               })
@@ -471,7 +445,7 @@ export function useInventoryData({
         setActiveSheet({ sheetId: 5, title: bultoTitle, hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
         setHeaders(['TIMESTAMP', 'CODIGO_BULTO']);
         setItems(getStoredDemoItems('recepBultos', []));
-      } else if (currentView === 'main' || currentView === 'analytics' || currentView === 'conteo') {
+      } else if (currentView === 'main' || currentView === 'analytics') {
         setActiveSheet({ sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
         setHeaders(SAMPLE_HEADERS);
         setItems(getStoredDemoItems('main', SAMPLE_ITEMS));

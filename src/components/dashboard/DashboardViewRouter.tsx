@@ -1,12 +1,11 @@
 import React, { lazy, Suspense, useCallback, useMemo } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CalendarDays, Columns3, Database, FileSpreadsheet, FileText, Layers, Package, PieChart, Printer, Settings2 } from 'lucide-react';
-import { isModuleEnabled } from '../../utils/modulesRegistry';
+import { useLocation } from 'react-router-dom';
+import { AlertCircle, Package } from 'lucide-react';
 import { DashboardTableContainer } from './DashboardTableContainer';
 import { ItemDetailDrawer } from '../drawers/ItemDetailDrawer';
 import { ItemDetailMobile } from '../drawers/itemDetail/ItemDetailMobile';
-import { MobileCountView } from './MobileCountView';
 import { LazyFallback } from '../common/LazyFallback';
+import { AjustesView } from '../views/AjustesView';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -53,7 +52,6 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
   const ui = useDashboardUI();
   const modalsActions = useModalsActions();
   const location = useLocation();
-  const navigate = useNavigate();
 
   const activeView = ui.activeView;
   const error = ui.error;
@@ -179,97 +177,14 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
     : undefined;
 
   if (location.pathname === '/ajustes') {
-    const moduleLinks = [
-      { view: 'events', label: 'Incidencias', icon: FileSpreadsheet },
-      { view: 'products', label: 'Catálogo', icon: Database },
-      { view: 'policies', label: 'Políticas', icon: FileText },
-      { view: 'calendar', label: 'Agenda', icon: CalendarDays },
-      { view: 'analytics', label: 'Analítica', icon: PieChart },
-    ].filter((mod) => isModuleEnabled(mod.view, sheetConfig?.enabledModules ?? {}));
-
-    const settingsCards = [
-      {
-        icon: Settings2,
-        title: 'Configuración general',
-        description: 'Conexión, hojas, módulos y preferencias.',
-        onClick: () => modalsActions.setIsConfigOpen(true),
-      },
-      {
-        icon: Columns3,
-        title: 'Columnas y vista',
-        description: 'Elige qué columnas aparecen en la tabla. SKU y Descripción siempre visibles.',
-        onClick: () => modalsActions.setIsColumnManagerOpen(true),
-      },
-      {
-        icon: Printer,
-        title: 'Tickets de impresión',
-        description: 'Ancho de papel, rollos y formato térmico.',
-        onClick: () => modalsActions.setIsTicketConfigOpen(true),
-      },
-      {
-        icon: Layers,
-        title: 'Vistas y filtros',
-        description: 'Personaliza slices, horizonte de meses y chips rápidos.',
-        onClick: () => modalsActions.setIsSliceManagerOpen(true),
-      },
-    ];
-
-    return (
-      <div className="flex-1 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-950 md:p-8">
-        <div className="mx-auto max-w-3xl">
-          <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">
-            <ArrowLeft size={14} /> Volver a Vencimientos
-          </Link>
-          <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">Ajustes</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Configura solo lo necesario para trabajar con tus vencimientos.</p>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {settingsCards.map((card) => {
-              const Icon = card.icon;
-              return (
-                <button
-                  key={card.title}
-                  type="button"
-                  onClick={card.onClick}
-                  className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white p-5 text-left shadow-md transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900 dark:shadow-sm dark:hover:border-blue-500"
-                >
-                  <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-400">
-                    <Icon size={20} />
-                  </span>
-                  <strong className="block text-sm text-slate-900 dark:text-slate-100">{card.title}</strong>
-                  <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{card.description}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <h2 className="mt-8 text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Módulos</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Acceso directo a las demás vistas de tu planilla.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {moduleLinks.map((mod) => {
-              const Icon = mod.icon;
-              return (
-                <button
-                  key={mod.view}
-                  type="button"
-                  onClick={() => { ui.setActiveView?.(mod.view); navigate('/'); }}
-                  className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-400 hover:text-blue-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500"
-                >
-                  <Icon size={18} className="text-blue-600 dark:text-blue-400" />
-                  <span>{mod.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
+    return <AjustesView />;
   }
 
   const DetailComponent = isMobile ? ItemDetailMobile : ItemDetailDrawer;
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${activeView === 'conteo' ? 'p-0 overflow-hidden' : `p-3 md:p-4 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
-      {error && activeView !== 'conteo' && (
+    <div className={`flex-1 min-h-0 flex flex-col p-3 md:p-4 ${activeView === 'main' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+      {error && (
         <div className="mb-6 rounded-xl bg-red-50 p-4 border border-red-100">
           <div className="flex items-center">
             <AlertCircle className="h-5 w-5 text-red-500" />
@@ -301,7 +216,7 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
             activeView={activeView}
             products={products}
             policies={policies}
-            sampleItems={items}
+            sampleItems={allMainItems.length > 0 ? allMainItems : items}
           />
         </Suspense>
       ) : activeView === 'analytics' ? (
@@ -332,11 +247,6 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
             </button>
           </div>
         </div>
-      ) : activeView === 'conteo' ? (
-        <MobileCountView
-          sheetTitle={activeSheet?.title || 'Vencimientos'}
-          onClose={() => ui.setActiveView?.('main')}
-        />
       ) : (
         <div className={`flex-1 flex ${detailDrawerPosition === 'bottom' && selectedProduct ? 'flex-col' : 'flex-row'} gap-3 lg:gap-4 min-h-0 overflow-hidden relative h-full`}>
           <div className="flex-1 min-w-0 h-full [contain:layout_style]">

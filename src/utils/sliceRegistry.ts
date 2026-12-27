@@ -40,10 +40,6 @@ export function detectTableCapabilities(
 
   const caps = new Set<TableCapability>();
 
-  // El conteo físico necesita identificar el SKU y cuantificar existencias: sin
-  // ambas columnas el terminal no tiene nada que reconciliar.
-  if (has('sku') && has('cantidad')) caps.add('conteo');
-
   // La precedencia vencimiento > incidencia es deliberada: `getEventCategory` asume
   // VENCIMIENTO por defecto, así que una hoja con fecha de vencimiento se trata como
   // tabla de vencimientos aunque además tenga columna de evento (es el caso de la
@@ -66,7 +62,6 @@ export function getCapabilityDetectionDetails(
   const reasons: Record<TableCapability, string[]> = {
     vencimiento: [],
     incidencia: [],
-    conteo: [],
     catalogo: []
   };
   if (!Array.isArray(headers) || headers.length === 0) {
@@ -77,7 +72,6 @@ export function getCapabilityDetectionDetails(
 
   const skuCol = find('sku');
   const descCol = find('descripcion');
-  const qtyCol = find('cantidad');
   const vcCol = find('fecha_vc');
   const retCol = find('fecha_retiro');
   const mesCol = find('mes');
@@ -85,11 +79,6 @@ export function getCapabilityDetectionDetails(
   const eventCol = find('tipo_evento');
 
   const detected = new Set<TableCapability>();
-
-  if (skuCol && qtyCol) {
-    detected.add('conteo');
-    reasons.conteo.push(skuCol, qtyCol);
-  }
 
   if (vcCol || retCol || (mesCol && anioCol)) {
     detected.add('vencimiento');
@@ -169,7 +158,6 @@ export function resolveTableCapabilities(
 export const ALL_TABLE_CAPABILITIES: { id: TableCapability; label: string; description: string }[] = [
   { id: 'vencimiento', label: 'Vencimientos y Retiro', description: 'Fechas de vencimiento, retiro preventivo, políticas comerciales y radar PM.' },
   { id: 'incidencia', label: 'Eventos e Incidencias', description: 'Registro FRC: transporte, diferencias, mermas, averías y calidad.' },
-  { id: 'conteo', label: 'Conteo Físico y Cuadratura', description: 'Terminal de pistoleo y cuadratura. Requiere columna de SKU y de cantidad.' },
   { id: 'catalogo', label: 'Catálogo de Productos', description: 'Maestro de productos (SKU y descripción) sin fechas ni eventos. Alimenta la de-referenciación.' }
 ];
 

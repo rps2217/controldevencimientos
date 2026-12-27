@@ -9,7 +9,6 @@
 export * from './sheetsTypes';
 export * from './sheetsClient';
 export * from './sheetsConfigSync';
-export * from './sheetsCampaignSync';
 export * from './sheetsAuditLog';
 export { 
   APPS_SCRIPT_TEMPLATE, 

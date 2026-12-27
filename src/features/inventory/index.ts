@@ -19,9 +19,6 @@ export { VIEW_KEYS } from '../../types';
 export type { ViewKey } from '../../types';
 export type { TableCapability } from '../../types';
 export type { EventCategory } from '../../types';
-export type { StockCountSession } from '../../types';
-export type { InventoryCampaign } from '../../types';
-export type { CampaignAuditRow } from '../../types';
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ Hooks de dominio de inventario                                          │

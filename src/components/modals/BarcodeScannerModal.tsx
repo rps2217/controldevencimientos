@@ -1,20 +1,37 @@
-import React, { useState } from 'react';
-import { Camera, X, Scan, AlertCircle } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Camera, X, Scan, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
+import { parseGs1Barcode, formatGs1Summary, type Gs1ParseResult } from '../../utils/gs1Parser';
 
 interface BarcodeScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onScanSuccess: (decodedText: string) => void;
+  onGs1Scan?: (parsed: Gs1ParseResult) => void;
 }
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   isOpen,
   onClose,
   onScanSuccess,
+  onGs1Scan,
 }) => {
   const [manualCode, setManualCode] = useState('');
   const elementId = 'reader-container';
+
+  const manualGs1 = useMemo(() => parseGs1Barcode(manualCode), [manualCode]);
+
+  const emitScan = (rawText: string) => {
+    const parsed = parseGs1Barcode(rawText);
+    if (onGs1Scan) {
+      onGs1Scan(parsed);
+    }
+    const primaryCode = parsed.isGs1
+      ? (parsed.ean13Candidate || parsed.gtin14 || rawText)
+      : rawText;
+    onScanSuccess(primaryCode);
+    onClose();
+  };
 
   // Un solo disparo: al leer, el hook detiene la cámara y aquí se cierra el modal.
   const { status, error } = useBarcodeScanner({
@@ -23,8 +40,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     stopOnScan: true,
     qrbox: { width: 280, height: 180 },
     onScan: (code) => {
-      onScanSuccess(code);
-      onClose();
+      emitScan(code);
     },
   });
 
@@ -32,8 +48,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     if (e) e.preventDefault();
     const clean = manualCode.trim();
     if (clean) {
-      onScanSuccess(clean);
-      onClose();
+      emitScan(clean);
     }
   };
 
@@ -48,8 +63,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               <Scan className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-800">Escáner de Código de Barras / SKU</h3>
-              <p className="text-xs text-slate-500">Apunta con la cámara al código del producto</p>
+              <h3 className="text-base font-bold text-slate-800">Escáner EAN / GS1 DataMatrix</h3>
+              <p className="text-xs text-slate-500">Apunta al código de barras o caja farmacéutica 2D</p>
             </div>
           </div>
           <button
@@ -89,7 +104,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               type="text"
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
-              placeholder="Escribir SKU o pistolear aquí..."
+              placeholder="SKU, EAN o GS1 (01)...(17)...(10)..."
               className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
             <button
@@ -97,12 +112,19 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               disabled={!manualCode.trim()}
               className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-xs rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
             >
-              Buscar SKU
+              Buscar
             </button>
           </form>
 
+          {manualGs1.isGs1 && (
+            <div className="mt-2.5 w-full p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-[11px] font-semibold text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span className="truncate">GS1 detectado: {formatGs1Summary(manualGs1)}</span>
+            </div>
+          )}
+
           <p className="text-xs text-slate-400 text-center mt-3">
-            Al detectar o ingresar el código de barras o EAN, se filtrará automáticamente en el inventario.
+            Soporta códigos EAN/UPC, CODE 128, QR y GS1 DataMatrix de medicamentos.
           </p>
         </div>
 

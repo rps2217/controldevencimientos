@@ -76,7 +76,7 @@ export const BackendMirrorPanel: React.FC<BackendMirrorPanelProps> = ({
 
   const handleSyncCurrentSheet = async () => {
     if (!currentConfig.enabled || !currentConfig.endpointUrl) {
-      alert('Debes habilitar el espejo e ingresar una URL de endpoint válida.');
+      setSyncStatusMsg('Error: Debes habilitar el espejo e ingresar una URL de endpoint válida.');
       return;
     }
 
@@ -106,7 +106,7 @@ export const BackendMirrorPanel: React.FC<BackendMirrorPanelProps> = ({
 
   const handleDrainRetries = async () => {
     if (!currentConfig.enabled || !currentConfig.endpointUrl) {
-      alert('Debes habilitar el espejo e ingresar una URL de endpoint válida.');
+      setSyncStatusMsg('Error: Debes habilitar el espejo e ingresar una URL de endpoint válida.');
       return;
     }
     setIsDraining(true);
@@ -325,8 +325,19 @@ export const BackendMirrorPanel: React.FC<BackendMirrorPanelProps> = ({
 
         {/* SYNC STATUS MESSAGE */}
         {syncStatusMsg && (
-          <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 rounded-xl text-xs flex items-center gap-2">
-            <Activity className="w-4 h-4 shrink-0 text-blue-500" />
+          <div
+            role={syncStatusMsg.startsWith('Error:') ? 'alert' : 'status'}
+            className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+              syncStatusMsg.startsWith('Error:')
+                ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
+                : 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300'
+            }`}
+          >
+            {syncStatusMsg.startsWith('Error:') ? (
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
+            ) : (
+              <Activity className="w-4 h-4 shrink-0 text-blue-500" />
+            )}
             <span>{syncStatusMsg}</span>
           </div>
         )}

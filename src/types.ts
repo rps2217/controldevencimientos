@@ -311,7 +311,7 @@ export interface TableSlice {
  * comportamiento propio (el resolvedor de política consume los datos si están,
  * sea cual sea la vista). Añadirla sería una capacidad sin efecto.
  */
-export type TableCapability = 'vencimiento' | 'incidencia' | 'conteo' | 'catalogo';
+export type TableCapability = 'vencimiento' | 'incidencia' | 'catalogo';
 
 // ==========================================
 // FORMAT RULES DECLARATIVAS (ESTILO APPSHEET)

@@ -38,6 +38,7 @@ export const FormatRulesManagerModal: React.FC<FormatRulesManagerModalProps> = (
   const [rules, setRules] = useState<FormatRule[]>(formatRules);
   const [editingRule, setEditingRule] = useState<FormatRule | null>(null);
   const [activeTab, setActiveTab] = useState<'list' | 'editor'>('list');
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
 
   // Sync when prop changes
   React.useEffect(() => {
@@ -65,13 +66,12 @@ export const FormatRulesManagerModal: React.FC<FormatRulesManagerModalProps> = (
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm('¿Deseas restablecer las reglas de formato a las plantillas estándar de AppSheet?')) {
-      setRules(DEFAULT_BUILT_IN_FORMAT_RULES);
-      onSaveRules(DEFAULT_BUILT_IN_FORMAT_RULES);
-      saveStoredFormatRules(DEFAULT_BUILT_IN_FORMAT_RULES);
-      setActiveTab('list');
-      setEditingRule(null);
-    }
+    setRules(DEFAULT_BUILT_IN_FORMAT_RULES);
+    onSaveRules(DEFAULT_BUILT_IN_FORMAT_RULES);
+    saveStoredFormatRules(DEFAULT_BUILT_IN_FORMAT_RULES);
+    setActiveTab('list');
+    setEditingRule(null);
+    setIsConfirmingReset(false);
   };
 
   const handleCreateNew = () => {
@@ -177,14 +177,35 @@ export const FormatRulesManagerModal: React.FC<FormatRulesManagerModalProps> = (
           </div>
 
           {activeTab === 'list' && (
-            <button
-              onClick={handleResetDefaults}
-              className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 flex items-center gap-1 font-normal"
-              title="Restablecer a las 5 reglas de fábrica"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Restablecer Fábrica</span>
-            </button>
+            isConfirmingReset ? (
+              <div className="flex items-center gap-1.5" role="alertdialog" aria-label="Confirmar restablecimiento">
+                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">¿Restablecer fábrica?</span>
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmingReset(false)}
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsConfirmingReset(true)}
+                className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 flex items-center gap-1 font-normal cursor-pointer"
+                title="Restablecer a las 5 reglas de fábrica"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Restablecer Fábrica</span>
+              </button>
+            )
           )}
         </div>
 

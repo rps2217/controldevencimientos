@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarClock, Database, Settings, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, FileText, CalendarDays, PieChart, Barcode } from 'lucide-react';
+import { CalendarClock, Database, Settings, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, FileText, CalendarDays, PieChart } from 'lucide-react';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -9,9 +9,7 @@ import { AppBrandIcon } from '../common/AppBrandIcon';
 
 export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; onNavigate?: () => void }> = ({ forceExpanded = false, hideHeader = false, onNavigate }) => {
   const { isSidebarCollapsed: collapsed = false, setIsSidebarCollapsed = () => {}, activeView, setActiveView } = useDashboardUI();
-  const { sheetConfig, tableCapabilities } = useDashboardData();
-  const canCount = tableCapabilities?.has('conteo') ?? false;
-  const showCount = canCount && isModuleEnabled('conteo', sheetConfig?.enabledModules ?? {});
+  const { sheetConfig } = useDashboardData();
   const { setIsConfigOpen } = useModalsActions();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,19 +59,6 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; 
           <CalendarClock size={18} className="shrink-0" />
           {!isCollapsed && <span>Vencimientos</span>}
         </button>
-
-        {showCount && (
-          <button
-            type="button"
-            className={itemClass(activeView === 'conteo' && location.pathname === '/')}
-            title={isCollapsed ? 'Conteo' : undefined}
-            aria-current={activeView === 'conteo' && location.pathname === '/' ? 'page' : undefined}
-            onClick={() => { navigate('/'); setActiveView('conteo'); onNavigate?.(); }}
-          >
-            <Barcode size={18} className="shrink-0" />
-            {!isCollapsed && <span>Conteo</span>}
-          </button>
-        )}
 
         {[
           { view: 'events', label: 'Incidencias', icon: FileSpreadsheet },

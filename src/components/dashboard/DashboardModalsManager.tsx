@@ -6,6 +6,7 @@ import { ConnectionHealthStatus } from '../../hooks/useOfflineSync';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
 import { getStoredFormatRules } from '../../utils/formatRulesEngine';
+import { formatGs1Summary } from '../../utils/gs1Parser';
 
 const PmReportModal = lazy(() => import('../modals/PmReportModal').then(m => ({ default: m.PmReportModal })));
 const ScriptCodeModal = lazy(() => import('../modals/ScriptCodeModal').then(m => ({ default: m.ScriptCodeModal })));
@@ -219,6 +220,11 @@ export const DashboardModalsManager: React.FC = () => {
             isOpen={isScannerOpen}
             onClose={() => setIsScannerOpen(false)}
             onScanSuccess={(code) => setSearchTerm(code)}
+            onGs1Scan={(parsed) => {
+              if (parsed.isGs1) {
+                showToast(formatGs1Summary(parsed), 'info', 'GS1 DataMatrix detectado');
+              }
+            }}
           />
         </Suspense>
       )}
@@ -341,6 +347,8 @@ export const DashboardModalsManager: React.FC = () => {
               activeSheetTitle={activeSheet?.title || 'Hoja Activa'}
               existingItems={items}
               customAliases={sheetConfig.customAliases}
+              products={products}
+              policies={policies}
               onImportConfirmed={handleUniversalImportConfirmed}
             />
           </Suspense>
@@ -505,8 +513,6 @@ export const DashboardModalsManager: React.FC = () => {
                 modalsActions.setIsScannerOpen(true);
               } else if (actionId === 'open_pm_report') {
                 if (setIsPmReportOpen) setIsPmReportOpen(true);
-              } else if (actionId === 'open_stock_count') {
-                context.setActiveView?.('conteo');
               } else if (actionId === 'open_settings') {
                 if (setIsConfigOpen) setIsConfigOpen(true);
               } else if (actionId === 'export_excel') {

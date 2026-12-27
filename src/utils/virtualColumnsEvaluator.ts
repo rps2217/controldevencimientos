@@ -22,8 +22,8 @@ export const STANDARD_VIRTUAL_PRESETS: Record<string, ColumnSchema> = {
     visible: true,
     searchable: true,
     behavior: 'none',
-    formula: 'EOMONTH([FECHA_VC], -([DIAS_RETIRO]/30))',
-    description: 'Fecha límite de retiro en góndola según política comercial'
+    formula: 'DATE(YEAR([FECHA_VC]), MONTH([FECHA_VC]), DAY([FECHA_VC]) - [DIAS_RETIRO])',
+    description: 'Fecha exacta límite de retiro en góndola (días calendario exactos antes del vencimiento)'
   },
   CU_VC: {
     label: 'Código Único (CU_VC)',

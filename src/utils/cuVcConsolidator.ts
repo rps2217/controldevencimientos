@@ -7,6 +7,8 @@ export interface CuVcExtraction {
   sku: string;
   yyyy: string;
   mm: string;
+  lot: string;
+  lotKey: string;
   isValidComposite: boolean;
 }
 
@@ -20,10 +22,17 @@ export function extractCuVcFromRow(
   customAliases?: Record<string, string[]>
 ): CuVcExtraction {
   if (!row) {
-    return { cuVc: '', sku: '', yyyy: '', mm: '', isValidComposite: false };
+    return { cuVc: '', sku: '', yyyy: '', mm: '', lot: '', lotKey: '', isValidComposite: false };
   }
 
   const searchHeaders = headers && headers.length > 0 ? headers : Object.keys(row);
+
+  // Extract optional LOTE so distinct batches in the same month are not merged
+  const lotCol = findColumnBySemantic(searchHeaders, 'lote', customAliases) ||
+    searchHeaders.find(h => /^lote(\b|_)/i.test(h.trim()));
+  const lotVal = lotCol && row[lotCol] !== undefined
+    ? String(row[lotCol]).trim().toUpperCase()
+    : String(row.LOTE || row.lote || '').trim().toUpperCase();
 
   // 1. Direct explicit CU_VC or CU column
   const cuCol = searchHeaders.find(h => /^cu(_|\s)?(vc|calculado)?$/i.test(h.trim()) || /^codigo(_|\s)?unico$/i.test(h.trim()));
@@ -52,8 +61,8 @@ export function extractCuVcFromRow(
 
   // If YYYY or MM not found directly, derive from FECHA_VC / FECHA / VENCIMIENTO
   if (!yyyyVal || !mmVal) {
-    const fechaCol = findColumnBySemantic(searchHeaders, 'fecha_vc', customAliases) || 
-                     searchHeaders.find(h => /venc|f_vc|fecha/i.test(h.trim()));
+    const fechaCol = findColumnBySemantic(searchHeaders, 'fecha_vc', customAliases) ||
+      searchHeaders.find(h => /venc|f_vc|fecha/i.test(h.trim()));
     const rawFecha = fechaCol && row[fechaCol] ? row[fechaCol] : (row.FECHA_VC || row.fecha_vc || row.FECHA || '');
     if (rawFecha) {
       const parsedDate = parseAnyDate(rawFecha);
@@ -69,11 +78,14 @@ export function extractCuVcFromRow(
     const matchYm = directCu.match(/(\d{4})(0[1-9]|1[0-2])$/);
     if (matchYm) {
       const derivedSku = directCu.slice(0, matchYm.index).replace(/\s+/g, '');
+      const lotKey = lotVal ? `${directCu}::${lotVal}` : directCu;
       return {
         cuVc: directCu,
         sku: skuVal || derivedSku,
         yyyy: yyyyVal || matchYm[1],
         mm: mmVal || matchYm[2],
+        lot: lotVal,
+        lotKey,
         isValidComposite: true
       };
     }
@@ -82,20 +94,26 @@ export function extractCuVcFromRow(
   // If we have both SKU and valid YYYY + MM, generate the standard composite CU_VC
   if (skuVal && /^\d{4}$/.test(yyyyVal) && /^(0[1-9]|1[0-2])$/.test(mmVal)) {
     const generatedCu = `${skuVal}${yyyyVal}${mmVal}`;
+    const lotKey = lotVal ? `${generatedCu}::${lotVal}` : generatedCu;
     return {
       cuVc: generatedCu,
       sku: skuVal,
       yyyy: yyyyVal,
       mm: mmVal,
+      lot: lotVal,
+      lotKey,
       isValidComposite: true
     };
   }
 
+  const baseCu = directCu || skuVal;
   return {
-    cuVc: directCu || skuVal,
+    cuVc: baseCu,
     sku: skuVal,
     yyyy: yyyyVal,
     mm: mmVal,
+    lot: lotVal,
+    lotKey: lotVal && baseCu ? `${baseCu}::${lotVal}` : baseCu,
     isValidComposite: false
   };
 }
@@ -135,7 +153,12 @@ export function findExistingItemByCuVc(
 
   for (const item of existingItems) {
     const existingExtract = extractCuVcFromRow(item, headers, customAliases);
-    
+
+    // Never merge two distinct non-empty pharmaceutical lots expiring in the same month
+    if (candidate.lot && existingExtract.lot && candidate.lot !== existingExtract.lot) {
+      continue;
+    }
+
     // Direct CU_VC match or matching SKU + YYYY + MM
     const isDirectMatch = existingExtract.cuVc && existingExtract.cuVc.toUpperCase() === candidate.cuVc.toUpperCase();
     const isCompositeMatch = candidate.sku && existingExtract.sku &&
@@ -144,8 +167,8 @@ export function findExistingItemByCuVc(
                              candidate.mm === existingExtract.mm;
 
     if (isDirectMatch || isCompositeMatch) {
-      const currentQty = cantHeader && item[cantHeader] !== undefined 
-        ? parseLocaleNumber(item[cantHeader]) 
+      const currentQty = cantHeader && item[cantHeader] !== undefined
+        ? parseLocaleNumber(item[cantHeader])
         : 0;
 
       return {
@@ -198,7 +221,7 @@ export function consolidateBatchByCuVc(
     const rowQty = cantHeader && r[cantHeader] !== undefined ? parseLocaleNumber(r[cantHeader]) : 0;
 
     if (extract.isValidComposite && extract.cuVc) {
-      const key = extract.cuVc.toUpperCase();
+      const key = (extract.lotKey || extract.cuVc).toUpperCase();
       if (map.has(key)) {
         const entry = map.get(key)!;
         entry.qty += rowQty;

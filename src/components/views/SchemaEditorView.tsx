@@ -190,6 +190,9 @@ export const SchemaEditorView: React.FC<SchemaEditorViewProps> = ({
             sheetConfig={sheetConfig}
             metadata={metadata}
             saveConfig={saveConfig}
+            products={products}
+            policies={policies}
+            sampleItems={sampleItems}
           />
         </div>
       )}

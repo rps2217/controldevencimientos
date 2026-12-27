@@ -144,19 +144,6 @@ export const PmReportModal: React.FC<PmReportModalProps> = ({
     setTimeout(() => setCopiedMailSubject(false), 3000);
   };
 
-  const handleShareWhatsApp = () => {
-    const { text } = getReportData();
-    const encoded = encodeURIComponent(text);
-    window.open(`https://wa.me/?text=${encoded}`, '_blank');
-  };
-
-  const handleSendMailto = () => {
-    const { subject, text } = getReportData();
-    const encodedSubject = encodeURIComponent(subject);
-    const encodedBody = encodeURIComponent(text);
-    window.open(`mailto:?subject=${encodedSubject}&body=${encodedBody}`, '_blank');
-  };
-
   const handlePrintDocument = () => {
     window.print();
   };
@@ -189,6 +176,8 @@ export const PmReportModal: React.FC<PmReportModalProps> = ({
   };
 
   const currentReportData = getReportData();
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(currentReportData.text)}`;
+  const mailtoHref = `mailto:?subject=${encodeURIComponent(currentReportData.subject)}&body=${encodeURIComponent(currentReportData.text)}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">
@@ -719,27 +708,45 @@ export const PmReportModal: React.FC<PmReportModalProps> = ({
                 <span>Excel</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleSendMailto}
-                disabled={filteredItems.length === 0}
-                className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs disabled:opacity-50 transition-colors cursor-pointer"
-                title="Redactar correo electrónico"
-              >
-                <Mail className="w-3.5 h-3.5 text-slate-500" />
-                <span>Email</span>
-              </button>
+              {filteredItems.length > 0 ? (
+                <a
+                  href={mailtoHref}
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  title="Redactar correo electrónico"
+                >
+                  <Mail className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Email</span>
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs opacity-50 cursor-not-allowed"
+                >
+                  <Mail className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Email</span>
+                </span>
+              )}
 
-              <button
-                type="button"
-                onClick={handleShareWhatsApp}
-                disabled={filteredItems.length === 0}
-                className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs disabled:opacity-50 transition-colors cursor-pointer"
-                title="Compartir por WhatsApp"
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
-                <span>WhatsApp</span>
-              </button>
+              {filteredItems.length > 0 ? (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  title="Compartir por WhatsApp"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
+                  <span>WhatsApp</span>
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-2xs opacity-50 cursor-not-allowed"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
+                  <span>WhatsApp</span>
+                </span>
+              )}
 
               <button
                 type="button"

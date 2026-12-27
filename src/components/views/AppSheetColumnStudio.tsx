@@ -16,6 +16,7 @@ import {
 } from '../../utils/appSheetFormulaEngine';
 import { ExpressionAssistantModal } from './schema/ExpressionAssistantModal';
 import { ColumnInspectorModal } from './schema/ColumnInspectorModal';
+import { useConfirm } from '../common/ConfirmDialog';
 
 interface AppSheetColumnStudioProps {
   metadata: SpreadsheetMetadata | null;
@@ -48,6 +49,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
   policies = [],
   sampleItems = []
 }) => {
+  const confirm = useConfirm();
   const [tableSearchQuery, setTableSearchQuery] = useState('');
   const [columnSearchQuery, setColumnSearchQuery] = useState('');
   const [editingColumnHeader, setEditingColumnHeader] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
   const [newColumnNameInput, setNewColumnNameInput] = useState('');
   const [isAddingColumn, setIsAddingColumn] = useState(false);
   const [isAddingVirtualColumn, setIsAddingVirtualColumn] = useState(false);
+  const [columnActionError, setColumnActionError] = useState<string | null>(null);
 
   // Available sheets list excluding internal hidden sheets
   const availableSheets = useMemo(() => {
@@ -291,7 +294,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     const trimmed = newColumnNameInput.trim().toUpperCase().replace(/\s+/g, '_');
     if (!trimmed) return;
     if (tableHeaders.includes(trimmed)) {
-      alert(`La columna ${trimmed} ya existe en esta tabla.`);
+      setColumnActionError(`La columna ${trimmed} ya existe en esta tabla.`);
       return;
     }
     const updated = [...tableHeaders, trimmed];
@@ -299,6 +302,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     setHeaders?.(updated);
     updateColumnProperty(trimmed, 'visible', true);
     setNewColumnNameInput('');
+    setColumnActionError(null);
     setIsAddingColumn(false);
   };
 
@@ -307,7 +311,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     const trimmed = newColumnNameInput.trim().toUpperCase().replace(/\s+/g, '_');
     if (!trimmed) return;
     if (tableHeaders.includes(trimmed)) {
-      alert(`La columna ${trimmed} ya existe en esta tabla.`);
+      setColumnActionError(`La columna ${trimmed} ya existe en esta tabla.`);
       return;
     }
     const updated = [...tableHeaders, trimmed];
@@ -329,14 +333,21 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
     };
     saveConfig({ ...sheetConfig, schema: newSchema });
     setNewColumnNameInput('');
+    setColumnActionError(null);
     setIsAddingVirtualColumn(false);
     // Open Formula Assistant immediately so user can define formula easily
     setFormulaAssistantCol(trimmed);
   };
 
   // Delete a column configuration from the current table
-  const handleDeleteColumn = (colName: string) => {
-    if (!confirm(`¿Eliminar la columna "${colName}" de la configuración de la tabla?`)) return;
+  const handleDeleteColumn = async (colName: string) => {
+    const ok = await confirm({
+      title: 'Eliminar columna',
+      message: `¿Eliminar la columna "${colName}" de la configuración de la tabla?`,
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     const updated = tableHeaders.filter(h => h !== colName);
     setTableHeaders(updated);
     setHeaders?.(updated);
@@ -497,6 +508,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
                 onClick={() => {
                   setIsAddingVirtualColumn(!isAddingVirtualColumn);
                   setIsAddingColumn(false);
+                  setColumnActionError(null);
                 }}
                 className="px-3 py-1.5 text-xs font-bold bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 title="Crear nueva Columna Virtual calculada en memoria mediante App Formula"
@@ -511,6 +523,7 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
                 onClick={() => {
                   setIsAddingColumn(!isAddingColumn);
                   setIsAddingVirtualColumn(false);
+                  setColumnActionError(null);
                 }}
                 className="px-3 py-1.5 text-xs font-bold bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                 title="Agregar nueva columna física a la tabla"
@@ -533,65 +546,85 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
 
           {/* New Virtual Column Inline Form */}
           {isAddingVirtualColumn && (
-            <div className="mt-3 p-3 bg-purple-50/70 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 animate-in fade-in duration-200">
-              <div className="flex items-center gap-2 flex-1">
-                <Zap className="w-4 h-4 text-purple-600 shrink-0" />
-                <input
-                  type="text"
-                  value={newColumnNameInput}
-                  onChange={(e) => setNewColumnNameInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAddNewVirtualColumn()}
-                  placeholder="Nombre de la Columna Virtual (ej. CU_VC, DIAS_VENCIMIENTO, TOTAL_COSTO)..."
-                  className="flex-1 bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-700 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-purple-500"
-                  autoFocus
-                />
+            <div className="mt-3 p-3 bg-purple-50/70 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl flex flex-col gap-2 animate-in fade-in duration-200">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex items-center gap-2 flex-1">
+                  <Zap className="w-4 h-4 text-purple-600 shrink-0" />
+                  <input
+                    type="text"
+                    value={newColumnNameInput}
+                    onChange={(e) => {
+                      setNewColumnNameInput(e.target.value);
+                      if (columnActionError) setColumnActionError(null);
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddNewVirtualColumn()}
+                    placeholder="Nombre de la Columna Virtual (ej. CU_VC, DIAS_VENCIMIENTO, TOTAL_COSTO)..."
+                    className="flex-1 bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-700 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-purple-500"
+                    autoFocus
+                  />
+                </div>
+                <div className="flex items-center gap-2 justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAddNewVirtualColumn}
+                    className="px-4 py-1.5 text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Crear y Formular
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsAddingVirtualColumn(false); setNewColumnNameInput(''); setColumnActionError(null); }}
+                    className="px-3 py-1.5 text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 justify-end">
-                <button
-                  type="button"
-                  onClick={handleAddNewVirtualColumn}
-                  className="px-4 py-1.5 text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  Crear y Formular
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setIsAddingVirtualColumn(false); setNewColumnNameInput(''); }}
-                  className="px-3 py-1.5 text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              </div>
+              {columnActionError && (
+                <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {columnActionError}
+                </p>
+              )}
             </div>
           )}
 
           {/* New Regular Column Inline Form */}
           {isAddingColumn && (
-            <div className="mt-3 p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl flex items-center gap-2 animate-in fade-in duration-200">
-              <input
-                type="text"
-                value={newColumnNameInput}
-                onChange={(e) => setNewColumnNameInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddNewColumn()}
-                placeholder="Nombre de la nueva columna (ej. ESTADO_AUDITORIA)..."
-                className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={handleAddNewColumn}
-                className="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer"
-              >
-                Guardar
-              </button>
-              <button
-                type="button"
-                onClick={() => { setIsAddingColumn(false); setNewColumnNameInput(''); }}
-                className="px-3 py-1.5 text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer"
-              >
-                Cancelar
-              </button>
+            <div className="mt-3 p-3 bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl flex flex-col gap-2 animate-in fade-in duration-200">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newColumnNameInput}
+                  onChange={(e) => {
+                    setNewColumnNameInput(e.target.value);
+                    if (columnActionError) setColumnActionError(null);
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddNewColumn()}
+                  placeholder="Nombre de la nueva columna (ej. ESTADO_AUDITORIA)..."
+                  className="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={handleAddNewColumn}
+                  className="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsAddingColumn(false); setNewColumnNameInput(''); setColumnActionError(null); }}
+                  className="px-3 py-1.5 text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+              {columnActionError && (
+                <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {columnActionError}
+                </p>
+              )}
             </div>
           )}
         </div>

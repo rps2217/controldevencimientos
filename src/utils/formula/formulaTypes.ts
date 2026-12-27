@@ -14,7 +14,9 @@ export interface FormulaEvaluationContext {
   // Pre-computed index maps for O(1) lookups across large datasets
   _indexes?: {
     productsBySku?: Map<string, SheetRecord>;
+    policiesByRut?: Map<string, SheetRecord>;
     policiesByProvider?: Map<string, SheetRecord>;
+    policiesByFamily?: Map<string, SheetRecord>;
     sheetsByTableAndColVal?: Map<string, SheetRecord>;
   };
 }
@@ -114,22 +116,22 @@ export function buildFormulaIndexes(
     }
   }
 
+  const policiesByRut = new Map<string, SheetRecord>();
   const policiesByProvider = new Map<string, SheetRecord>();
+  const policiesByFamily = new Map<string, SheetRecord>();
   if (context.policies) {
     for (const p of context.policies) {
       for (const [k, v] of Object.entries(p)) {
         const nk = normalizeToken(k);
-        if (
-          nk.includes('prov') ||
-          nk.includes('rut') ||
-          nk.includes('laboratorio') ||
-          nk.includes('fam') ||
-          nk.includes('nombre')
-        ) {
-          const valStr = String(v || '').trim();
-          if (valStr) {
-            policiesByProvider.set(normalizeToken(valStr), p);
-          }
+        const valStr = String(v || '').trim();
+        if (!valStr) continue;
+        const normVal = normalizeToken(valStr);
+        if (nk.includes('rut')) {
+          if (!policiesByRut.has(normVal)) policiesByRut.set(normVal, p);
+        } else if (nk.includes('prov') || nk.includes('laboratorio') || nk.includes('razon')) {
+          if (!policiesByProvider.has(normVal)) policiesByProvider.set(normVal, p);
+        } else if (nk.includes('fam') || nk.includes('categ') || nk.includes('rubro')) {
+          if (!policiesByFamily.has(normVal)) policiesByFamily.set(normVal, p);
         }
       }
     }
@@ -153,7 +155,7 @@ export function buildFormulaIndexes(
     }
   }
 
-  return { productsBySku, policiesByProvider, sheetsByTableAndColVal };
+  return { productsBySku, policiesByRut, policiesByProvider, policiesByFamily, sheetsByTableAndColVal };
 }
 
 /**
@@ -216,8 +218,15 @@ export function resolveDereference(
   if (cleanRef.includes('prov') || cleanRef.includes('rut') || cleanRef.includes('laboratorio') || cleanRef.includes('pol') || cleanRef.includes('canje')) {
     const normRefVal = normalizeToken(refVal);
     let pol: SheetRecord | undefined;
-    if (context._indexes?.policiesByProvider) {
-      pol = context._indexes.policiesByProvider.get(normRefVal);
+    if (context._indexes) {
+      if (cleanRef.includes('rut')) {
+        pol = context._indexes.policiesByRut?.get(normRefVal);
+      }
+      if (!pol) {
+        pol = context._indexes.policiesByProvider?.get(normRefVal) ||
+          context._indexes.policiesByRut?.get(normRefVal) ||
+          context._indexes.policiesByFamily?.get(normRefVal);
+      }
     } else {
       pol = policies.find(p => {
         for (const [k, v] of Object.entries(p)) {

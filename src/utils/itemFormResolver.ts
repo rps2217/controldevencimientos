@@ -130,7 +130,12 @@ export function autoCalculateItemFormData(
 
   // 4. Auto-fill POLITICA (skip if column has explicit formula)
   if (policyCol && !columnsWithFormulas.has(policyCol)) {
-    if (!newForm[policyCol] || newForm[policyCol].trim() === '' || newForm[policyCol] === 'Canje Estándar (30 días)') {
+    const currentPol = String(newForm[policyCol] || '').trim();
+    if (
+      !currentPol ||
+      currentPol === 'Canje Estándar (30 días)' ||
+      currentPol === 'Sin política asignada'
+    ) {
       newForm[policyCol] = policyRes.policy;
     }
   }

@@ -11,6 +11,7 @@ import { isDemoMode } from '../../../utils/appStorage';
 import { saveStoredDemoItems } from '../../../utils/dashboardConfigUtils';
 import { ToastType } from '../../../components/common/ToastContainer';
 import { ConfirmOptions } from '../../../components/common/ConfirmDialog';
+import { syncMemoryCacheFromItems } from './sheetMemoryCache';
 
 export interface UseInventoryMutationsParams {
   activeSheet: { sheetId: number; title: string; index?: number } | null;
@@ -194,12 +195,9 @@ export function useInventoryMutations({
       // Update persistent demo storage
       saveStoredDemoItems(activeView, nextItems);
 
-      // Save to IndexedDB cached sheet
+      // Save to memory cache and IndexedDB cached sheet
       try {
-        const cachedRows = [
-          physicalHeaders,
-          ...nextItems.map(it => physicalHeaders.map(h => (it[h] !== undefined && it[h] !== null ? String(it[h]) : '')))
-        ];
+        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
         await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
       } catch (cacheErr) {
         console.warn('Error saving to IndexedDB:', cacheErr);
@@ -330,10 +328,7 @@ export function useInventoryMutations({
       saveStoredDemoItems(activeView, nextItems);
 
       try {
-        const cachedRows = [
-          headers,
-          ...nextItems.map(it => headers.map(h => (it[h] !== undefined && it[h] !== null ? String(it[h]) : '')))
-        ];
+        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, nextItems);
         await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
       } catch (cacheErr) {
         console.warn('Error saving pistoleo item to IndexedDB:', cacheErr);
@@ -414,12 +409,14 @@ export function useInventoryMutations({
     try {
       setIsSaving(true);
 
-      const nextItems = items
+      const nextItems: InventoryItem[] = items
         .filter(i => i._rowIndex !== item._rowIndex)
         .map((it, idx) => ({ ...it, _rowIndex: idx + 2 }));
 
       setItems(nextItems);
       saveStoredDemoItems(activeView, nextItems);
+      if (activeView === 'products') setProducts(nextItems);
+      if (activeView === 'policies') setPolicies(nextItems);
 
       if (activeView === 'main') {
         const nextMain = allMainItems
@@ -427,6 +424,13 @@ export function useInventoryMutations({
           .map((it, idx) => ({ ...it, _rowIndex: idx + 2 }));
         setAllMainItems(nextMain);
         saveStoredDemoItems('main', nextMain);
+      }
+
+      try {
+        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, nextItems);
+        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
+      } catch (cacheErr) {
+        console.warn('Error updating cache after delete:', cacheErr);
       }
 
       if (isDemo) {
@@ -529,12 +533,9 @@ export function useInventoryMutations({
       if (activeView === 'policies') setPolicies(nextItems);
       saveStoredDemoItems(activeView, nextItems);
 
-      // Save to IndexedDB cached sheet
+      // Save to memory cache and IndexedDB cached sheet
       try {
-        const cachedRows = [
-          physicalHeaders,
-          ...nextItems.map(it => physicalHeaders.map(h => (it[h] !== undefined && it[h] !== null ? String(it[h]) : '')))
-        ];
+        const cachedRows = syncMemoryCacheFromItems(sheetTitle, physicalHeaders, nextItems);
         await indexedDbService.saveCachedSheet(sheetTitle, cachedRows);
       } catch (cacheErr) {
         console.warn('Error saving inline edit to IndexedDB:', cacheErr);

@@ -3,6 +3,7 @@ import { InventoryTable } from '../InventoryTable';
 import { InventoryMobileList } from '../InventoryMobileList';
 import { TablePagination } from './TablePagination';
 import { useDashboard } from '../../context/DashboardContext';
+import { RelationalOperationsStrip } from '../relational/RelationalOperationsStrip';
 
 export const DashboardTableContainer: React.FC = () => {
   const dashboard = useDashboard();
@@ -55,6 +56,8 @@ export const DashboardTableContainer: React.FC = () => {
           ))}
         </div>
       )}
+
+      <RelationalOperationsStrip />
 
       <div className="flex-1 min-h-0 md:hidden">
         <InventoryMobileList />

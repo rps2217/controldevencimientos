@@ -59,7 +59,7 @@ export function useTicketPrinting(params: {
 
   const handlePrintTicket = (itemsToPrint: InventoryItem[], mode: 'standard' | 'barcode' = 'standard') => {
     if (itemsToPrint.length === 0) {
-      alert("No hay registros para imprimir.");
+      showToast('No hay registros para imprimir.', 'warning', 'Ticket Térmico');
       return;
     }
     setItemsToPrintList(itemsToPrint);

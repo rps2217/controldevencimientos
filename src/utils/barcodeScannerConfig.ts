@@ -10,6 +10,7 @@ const FORMAT = {
   QR_CODE: 0,
   CODE_39: 3,
   CODE_128: 5,
+  DATA_MATRIX: 6,
   ITF: 8,
   EAN_13: 9,
   EAN_8: 10,
@@ -18,14 +19,15 @@ const FORMAT = {
 } satisfies Record<string, Html5QrcodeSupportedFormats>;
 
 /**
- * Formatos que la app debe leer en bodega: retail (EAN/UPC), góndola (CODE_128/39),
- * QR de etiqueta interna e ITF (intercalado 2 de 5, usado en cajas y pallets).
+ * Formatos que la app debe leer en bodega y farmacia: retail (EAN/UPC), góndola (CODE_128/39),
+ * GS1 DataMatrix de medicamentos, QR de etiqueta interna e ITF (cajas y pallets).
  * Debe ser idéntico en todos los lectores: un código que un terminal acepta y otro
  * rechaza se traduce en un conteo incompleto.
  */
 export const BARCODE_SUPPORTED_FORMATS: Html5QrcodeSupportedFormats[] = [
   FORMAT.EAN_13,
   FORMAT.EAN_8,
+  FORMAT.DATA_MATRIX,
   FORMAT.CODE_128,
   FORMAT.CODE_39,
   FORMAT.UPC_A,

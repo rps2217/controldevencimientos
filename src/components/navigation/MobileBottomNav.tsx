@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarClock, FileSpreadsheet, Database, Barcode, Menu } from 'lucide-react';
+import { CalendarClock, FileSpreadsheet, Database, Menu } from 'lucide-react';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -14,19 +14,15 @@ import { isModuleEnabled } from '../../utils/modulesRegistry';
  */
 export const MobileBottomNav: React.FC = () => {
   const { activeView, setActiveView } = useDashboardUI();
-  const { sheetConfig, tableCapabilities } = useDashboardData();
+  const { sheetConfig } = useDashboardData();
   const { setIsMobileMenuOpen } = useModalsActions();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const canCount = tableCapabilities?.has('conteo') ?? false;
   const enabledModules = sheetConfig?.enabledModules ?? {};
 
   const primaryItems = [
     { view: 'main', label: 'Venc.', fullLabel: 'Vencimientos', icon: CalendarClock },
-    ...(canCount && isModuleEnabled('conteo', enabledModules)
-      ? [{ view: 'conteo', label: 'Conteo', fullLabel: 'Conteo', icon: Barcode }]
-      : []),
     ...(isModuleEnabled('events', enabledModules)
       ? [{ view: 'events', label: 'Eventos', fullLabel: 'Incidencias FRC', icon: FileSpreadsheet }]
       : []),

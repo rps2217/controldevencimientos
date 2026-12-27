@@ -1,13 +1,18 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2, Wand2, Download, Upload, Activity } from 'lucide-react';
-import { SheetConfig, SpreadsheetMetadata, ColumnSchema } from '../../types';
+import { SheetConfig, SpreadsheetMetadata, ColumnSchema, SheetRecord, InventoryItem } from '../../types';
 import { validateFormulaDetailed, normalizeToken } from '../../utils/appSheetFormulaEngine';
+import { validatePharmacyDataHealth } from '../../utils/pharmacyDataHealth';
+import { PolicySimulatorPanel } from './PolicySimulatorPanel';
 
 interface SchemaHealthAuditProps {
   sheetConfig: SheetConfig;
   metadata: SpreadsheetMetadata | null;
   saveConfig: (newConfig: SheetConfig) => void;
   showToast?: (message: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
+  products?: SheetRecord[];
+  policies?: SheetRecord[];
+  sampleItems?: InventoryItem[];
 }
 
 export interface HealthIssue {
@@ -23,7 +28,10 @@ export const SchemaHealthAudit: React.FC<SchemaHealthAuditProps> = ({
   sheetConfig,
   metadata,
   saveConfig,
-  showToast
+  showToast,
+  products = [],
+  policies = [],
+  sampleItems = []
 }) => {
   // Analyze current schema health
   const { score, issues, checkedSheetsCount } = useMemo(() => {
@@ -246,6 +254,22 @@ export const SchemaHealthAudit: React.FC<SchemaHealthAuditProps> = ({
     };
   }, [sheetConfig, metadata, saveConfig, showToast]);
 
+  const pharmacyHealth = useMemo(() => {
+    if (products.length === 0 && policies.length === 0 && sampleItems.length === 0) {
+      return null;
+    }
+    const inferredHeaders = sampleItems.length > 0
+      ? Object.keys(sampleItems[0]).filter(k => !k.startsWith('_'))
+      : [];
+    return validatePharmacyDataHealth({
+      products,
+      policies,
+      items: sampleItems,
+      headers: inferredHeaders,
+      customAliases: sheetConfig.customAliases
+    });
+  }, [products, policies, sampleItems, sheetConfig.customAliases]);
+
   // Export Schema JSON Backup
   const handleExportSchemaJson = () => {
     const blob = new Blob([JSON.stringify(sheetConfig, null, 2)], { type: 'application/json' });
@@ -379,6 +403,108 @@ export const SchemaHealthAudit: React.FC<SchemaHealthAuditProps> = ({
         <div className="pt-3 flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="w-4 h-4" />
           <span>¡Excelente! Tu estructura de datos relacional no presenta observaciones críticas.</span>
+        </div>
+      )}
+
+      {/* Pharmacy Cross-Table Data Integrity Audit */}
+      {pharmacyHealth && (
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h5 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                Integridad de Datos de Farmacia
+              </h5>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Cruce automático entre Proveedores, Políticas de Canje, Catálogo Maestro y Vencimientos.
+              </p>
+            </div>
+            <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
+              pharmacyHealth.healthScore >= 90
+                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300'
+                : pharmacyHealth.healthScore >= 70
+                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                  : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
+            }`}>
+              {pharmacyHealth.healthScore}% Integridad
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Proveedores</span>
+              <span className="font-black text-slate-800 dark:text-slate-100 font-mono text-sm">{pharmacyHealth.stats.totalSuppliers}</span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">RUT Inválidos</span>
+              <span className={`font-black font-mono text-sm ${pharmacyHealth.stats.invalidRutCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {pharmacyHealth.stats.invalidRutCount}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Prov. sin Política</span>
+              <span className={`font-black font-mono text-sm ${pharmacyHealth.stats.suppliersWithoutPolicy > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {pharmacyHealth.stats.suppliersWithoutPolicy}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">RUT Duplicados</span>
+              <span className={`font-black font-mono text-sm ${pharmacyHealth.stats.duplicatePolicyRuts > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {pharmacyHealth.stats.duplicatePolicyRuts}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">SKUs Huérfanos</span>
+              <span className={`font-black font-mono text-sm ${pharmacyHealth.stats.orphanSkuCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {pharmacyHealth.stats.orphanSkuCount}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">Ítems sin Política</span>
+              <span className={`font-black font-mono text-sm ${pharmacyHealth.stats.itemsWithoutPolicy > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {pharmacyHealth.stats.itemsWithoutPolicy}
+              </span>
+            </div>
+          </div>
+
+          {pharmacyHealth.issues.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {pharmacyHealth.issues.slice(0, 12).map(issue => (
+                <div
+                  key={issue.id}
+                  className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-start gap-2 shadow-2xs"
+                >
+                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    issue.severity === 'critical' ? 'text-rose-500' : issue.severity === 'warning' ? 'text-amber-500' : 'text-blue-500'
+                  }`} />
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase text-slate-400 block">
+                      {issue.table}
+                    </span>
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-300 leading-snug">
+                      {issue.message}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              {pharmacyHealth.issues.length > 12 && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 md:col-span-2">
+                  Mostrando 12 de {pharmacyHealth.issues.length} observaciones de integridad de datos.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Sin inconsistencias detectadas en RUTs, políticas ni referencias de catálogo.</span>
+            </div>
+          )}
+
+          <PolicySimulatorPanel
+            products={products}
+            policies={policies}
+            sampleItems={sampleItems}
+            customAliases={sheetConfig.customAliases}
+          />
         </div>
       )}
     </div>

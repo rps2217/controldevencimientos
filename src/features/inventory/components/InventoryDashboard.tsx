@@ -648,9 +648,10 @@ export const InventoryDashboard: React.FC = () => {
     showToast
   });
 
-  const { handleApplyBulkEdit, handleBulkDelete, handleReconcileWithCatalog } = useInventoryBulkActions({
+  const { handleApplyBulkEdit, handleBulkDelete, handleReconcileWithCatalog, handleSyncPolicyDivergences } = useInventoryBulkActions({
     activeSheet,
     activeView,
+    metadata,
     sheetConfig,
     headers,
     items,
@@ -820,6 +821,7 @@ export const InventoryDashboard: React.FC = () => {
     handleInlineSave,
     handleBulkDelete,
     handleReconcileWithCatalog,
+    handleSyncPolicyDivergences,
     handleApplyBulkEdit,
     handlePrintTicket,
     handleOpenModal,
@@ -868,6 +870,7 @@ export const InventoryDashboard: React.FC = () => {
     handleInlineSave,
     handleBulkDelete,
     handleReconcileWithCatalog,
+    handleSyncPolicyDivergences,
     handleApplyBulkEdit,
     handlePrintTicket,
     handleOpenModal,
@@ -1239,20 +1242,20 @@ export const InventoryDashboard: React.FC = () => {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col overflow-hidden relative">
         
-        {/* MACRO SEARCH NAV (Always top, sticky — hidden in full-screen Stock Count section) */}
-        {!isSettingsRoute && activeView !== 'conteo' && (
+        {/* MACRO SEARCH NAV (Always top, sticky) */}
+        {!isSettingsRoute && (
           <DashboardTopNav />
         )}
 
         {/* CONTEXTUAL PAGE HEADER (Unified Command & Slices Toolbar — Desktop + Mobile Parity) */}
-        {!isSettingsRoute && activeView !== 'conteo' && (
+        {!isSettingsRoute && (
           <div className="flex flex-col shrink-0">
             <DashboardPageHeader />
           </div>
         )}
 
         {/* ORTHOGONAL FILTERS PANEL (Collapsible — Desktop + Mobile Parity) */}
-        {!isSettingsRoute && activeView !== 'conteo' && (
+        {!isSettingsRoute && (
           <div className="flex flex-col shrink-0">
             <DashboardFilterPanels />
           </div>
@@ -1284,7 +1287,7 @@ export const InventoryDashboard: React.FC = () => {
         {!isSettingsRoute && <DashboardMobileFABs />}
 
         {/* MOBILE BOTTOM NAVIGATION (Thumb-zone, flex flow — zero overlap) */}
-        {!isSettingsRoute && activeView !== 'conteo' && (
+        {!isSettingsRoute && (
           <MobileBottomNav />
         )}
       </div>

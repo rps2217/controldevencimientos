@@ -14,6 +14,7 @@ import type { BulkActionContext } from '../utils/bulkActionsRegistry';
 import type { CalculationColumnsContext } from '../utils/pureCalculations';
 import type { ColumnMetadata } from '../hooks/usePrecomputedColumns';
 import type { ImportConsolidationMode } from '../utils/cuVcConsolidator';
+import type { PolicyDivergenceItem } from '../utils/localRelationalStore';
 
 export interface DashboardDataContextType {
   sheetConfig: SheetConfig;
@@ -54,6 +55,7 @@ export interface DashboardDataContextType {
   handleInlineSave?: (item: InventoryItem, columnHeader?: string, newValue?: string) => Promise<void>;
   handleBulkDelete?: () => Promise<void>;
   handleReconcileWithCatalog?: () => Promise<void>;
+  handleSyncPolicyDivergences?: (divergences?: PolicyDivergenceItem[]) => Promise<void>;
   handleApplyBulkEdit?: (values: { frc_n: string; n_traspaso: string; tipo_evento: string; frc_bod: string }) => Promise<void>;
   handlePrintTicket: (items: InventoryItem[], mode?: 'standard' | 'barcode') => void;
   handleOpenModal: (item?: InventoryItem, prefillSku?: string, initialCategory?: EventCategory) => void;

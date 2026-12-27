@@ -18,6 +18,7 @@ import { rowToObject, getErrorMessage } from '../../../utils/pureCalculations';
 import { indexedDbService } from '../../../db/indexedDbService';
 import { isDemoMode } from '../../../utils/appStorage';
 import { saveStoredDemoItems } from '../../../utils/dashboardConfigUtils';
+import { syncMemoryCacheFromItems, invalidateMemoryCachedSheet } from './sheetMemoryCache';
 
 /**
  * Ingesta de filas externas hacia la hoja activa: alta rápida de N° de traspaso,
@@ -217,7 +218,7 @@ export const useInventoryIngestion = ({
         if (activeView === 'main') saveStoredDemoItems('main', updatedItemsList);
 
         try {
-          const cachedRows = [headers, ...updatedItemsList.map(it => headers.map(h => it[h] !== undefined && it[h] !== null ? String(it[h]) : ''))];
+          const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, updatedItemsList);
           await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
         } catch (cErr) {
           console.warn('Error caching imported items in IndexedDB:', cErr);
@@ -277,7 +278,7 @@ export const useInventoryIngestion = ({
         if (activeView === 'policies') saveStoredDemoItems('policies', updatedItemsList);
 
         try {
-          const cachedRows = [headers, ...updatedItemsList.map(it => headers.map(h => it[h] !== undefined && it[h] !== null ? String(it[h]) : ''))];
+          const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, updatedItemsList);
           await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
         } catch (cErr) {
           console.warn('Error caching imported items in IndexedDB:', cErr);
@@ -288,6 +289,7 @@ export const useInventoryIngestion = ({
 
       if (!isDemo) {
         clearSheetsCache(activeSheet.title);
+        invalidateMemoryCachedSheet(activeSheet.title);
         await fetchData(sheetConfig, activeView, true);
       }
     } catch (err: unknown) {

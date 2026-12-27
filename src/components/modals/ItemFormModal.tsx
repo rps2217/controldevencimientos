@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { X, Loader2, Plus, Sparkles, CheckCircle2 } from 'lucide-react';
+import { X, Loader2, Plus, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
 import { SheetProperties, InventoryItem, EventCategory, SheetConfig, ColumnSchema, SheetRecord, TableFormConfig } from '../../types';
 import { 
   EVENT_CATEGORIES, 
@@ -21,6 +21,7 @@ import {
 } from '../../utils/referenceResolver';
 import { findColumnBySemantic } from '../../utils/columnAliases';
 import { findExistingItemByCuVc, extractCuVcFromRow } from '../../utils/cuVcConsolidator';
+import { parseGs1Barcode } from '../../utils/gs1Parser';
 
 // Subcomponents (Ponytail Protocol Modularization)
 import { ItemFormMasterRefCard } from './itemForm/ItemFormMasterRefCard';
@@ -86,11 +87,13 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   // Continuous Entry state (ingreso ágil consecutivo de vencimientos y lotes)
   const [continuousStrategy, setContinuousStrategy] = useState<'same_product' | 'new_product'>('same_product');
   const [sessionSavedCount, setSessionSavedCount] = useState(0);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setSessionSavedCount(0);
       setIsCustomizingFields(false);
+      setValidationError(null);
     }
   }, [isOpen]);
 
@@ -360,6 +363,50 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     setCatalogSearchQuery('');
   };
 
+  // Auto-fill master SKU + expiry + lot when a GS1 DataMatrix string is pasted or scanned
+  const handleCatalogSearchChange = (value: string) => {
+    const parsed = parseGs1Barcode(value);
+    if (parsed.isGs1) {
+      const updates: Record<string, string> = {};
+      let matchedProd: SheetRecord | null = null;
+      for (const candidate of parsed.lookupCandidates) {
+        matchedProd = findMasterProduct(candidate, products, sheetConfig.customAliases);
+        if (matchedProd) break;
+      }
+
+      if (matchedProd) {
+        const dereferenced = dereferenceMasterProduct(matchedProd, headers, sheetConfig.customAliases);
+        Object.assign(updates, dereferenced);
+      } else if (skuHeader && parsed.ean13Candidate) {
+        updates[skuHeader] = parsed.ean13Candidate;
+      }
+
+      const vcCol = findColumnBySemantic(headers, 'fecha_vc', sheetConfig.customAliases);
+      const mesCol = findColumnBySemantic(headers, 'mes', sheetConfig.customAliases);
+      const anioCol = findColumnBySemantic(headers, 'anio', sheetConfig.customAliases);
+      const lotCol = findColumnBySemantic(headers, 'lote', sheetConfig.customAliases);
+
+      if (vcCol && parsed.expiryDisplay) updates[vcCol] = parsed.expiryDisplay;
+      if (mesCol && parsed.mm) updates[mesCol] = parsed.mm;
+      if (anioCol && parsed.yyyy) updates[anioCol] = parsed.yyyy;
+      if (lotCol && parsed.lot) updates[lotCol] = parsed.lot;
+
+      if (Object.keys(updates).length > 0) {
+        if (onBatchUpdateFormData) {
+          onBatchUpdateFormData(updates);
+        } else {
+          Object.entries(updates).forEach(([k, v]) => emitFieldChange(k, v));
+        }
+        setCatalogSearchOpen(false);
+        setCatalogSearchQuery('');
+        return;
+      }
+    }
+
+    setCatalogSearchQuery(value);
+    setCatalogSearchOpen(true);
+  };
+
   // Handler for applying resolved commercial policy and retirement days directly
   const handleApplyResolvedPolicy = () => {
     const updates: Record<string, string> = {};
@@ -371,16 +418,23 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     const fechaRetiroCol = findColumnBySemantic(headers, 'fecha_retiro', sheetConfig?.customAliases) ||
                            headers.find(h => /retiro|canje_retiro|fecha_canje/i.test(h) && !/dias|d[ií]as|cant/i.test(h));
 
-    if (policyCol && resolvedPolicyInfo.policy) {
+    if (policyCol && resolvedPolicyInfo.hasExplicitPolicy && resolvedPolicyInfo.policy) {
       updates[policyCol] = resolvedPolicyInfo.policy;
     }
-    if (diasCol && resolvedPolicyInfo.diasRetiro) {
+    if (
+      diasCol &&
+      resolvedPolicyInfo.hasExplicitPolicy &&
+      resolvedPolicyInfo.diasRetiro !== undefined &&
+      resolvedPolicyInfo.diasRetiro >= 0
+    ) {
       updates[diasCol] = String(resolvedPolicyInfo.diasRetiro);
     }
     if (fechaRetiroCol && resolvedPolicyInfo.fechaRetiroDisplay && resolvedPolicyInfo.fechaRetiroDisplay !== '-') {
       updates[fechaRetiroCol] = resolvedPolicyInfo.fechaRetiroDisplay;
     }
-    updates['FECHA_RETIRO_CALC'] = resolvedPolicyInfo.fechaRetiroDisplay;
+    if (resolvedPolicyInfo.fechaRetiroDisplay && resolvedPolicyInfo.fechaRetiroDisplay !== '-') {
+      updates['FECHA_RETIRO_CALC'] = resolvedPolicyInfo.fechaRetiroDisplay;
+    }
 
     if (onBatchUpdateFormData) {
       onBatchUpdateFormData(updates);
@@ -453,35 +507,31 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     );
   }, [catalogSearchOpen, catalogSearchQuery, products, sheetConfig.customAliases]);
 
+  const getMissingRequiredLabels = () => {
+    return visibleFields
+      .filter(field => field.isRequired && (!formData[field.header] || String(formData[field.header]).trim() === ''))
+      .map(field => field.colSchema?.label || field.header);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let hasError = false;
-    visibleFields.forEach(field => {
-      if (field.isRequired && (!formData[field.header] || String(formData[field.header]).trim() === '')) {
-         hasError = true;
-      }
-    });
-    
-    if (hasError) {
-      alert("Por favor completa los campos obligatorios.");
+    const missing = getMissingRequiredLabels();
+    if (missing.length > 0) {
+      setValidationError(`Completa los campos obligatorios: ${missing.join(', ')}.`);
       return;
     }
+    setValidationError(null);
     await onSave(e);
   };
 
   const handleSaveAndNew = async (e: React.FormEvent) => {
     e.preventDefault();
-    let hasError = false;
-    visibleFields.forEach(field => {
-      if (field.isRequired && (!formData[field.header] || String(formData[field.header]).trim() === '')) {
-         hasError = true;
-      }
-    });
-    
-    if (hasError) {
-      alert("Por favor completa los campos obligatorios.");
+    const missing = getMissingRequiredLabels();
+    if (missing.length > 0) {
+      setValidationError(`Completa los campos obligatorios: ${missing.join(', ')}.`);
       return;
     }
+    setValidationError(null);
 
     await onSave(e, { keepOpen: true });
     setSessionSavedCount(prev => prev + 1);
@@ -578,6 +628,26 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
           <div className="p-6 overflow-y-auto space-y-5 flex-1">
 
+            {validationError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 dark:text-rose-200"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                  <span>{validationError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setValidationError(null)}
+                  className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                  aria-label="Ocultar aviso"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* AppSheet Feature 1: Ref Active Banner (Linked Master Product) */}
             {linkedMasterSummary && (
               <ItemFormMasterRefCard
@@ -587,7 +657,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
             )}
 
             {/* Commercial Policy & Withdrawal Info Card */}
-            {(isMainOrEvents || Boolean(resolvedPolicyInfo.matchedPolicyEntry || resolvedPolicyInfo.matchedProductEntry)) && (
+            {(isMainOrEvents || Boolean(resolvedPolicyInfo.matchedPolicyEntry || resolvedPolicyInfo.matchedProductEntry || (resolvedPolicyInfo.warnings && resolvedPolicyInfo.warnings.length > 0))) && (
               <ItemFormPolicyCard
                 resolvedPolicyInfo={resolvedPolicyInfo}
                 onApplyResolvedPolicy={handleApplyResolvedPolicy}
@@ -610,7 +680,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
               catalogSearchOpen={catalogSearchOpen}
               setCatalogSearchOpen={setCatalogSearchOpen}
               catalogSearchQuery={catalogSearchQuery}
-              setCatalogSearchQuery={setCatalogSearchQuery}
+              setCatalogSearchQuery={handleCatalogSearchChange}
               catalogSearchResults={catalogSearchResults}
               catalogSearchRef={catalogSearchRef}
               onSelectMasterProduct={handleSelectMasterProduct}

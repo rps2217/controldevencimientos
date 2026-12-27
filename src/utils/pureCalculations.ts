@@ -1,5 +1,6 @@
 import { InventoryItem, EventCategory, EventResolutionStatus } from '../types';
 import { findColumnBySemantic } from './columnAliases';
+import { parseGs1Barcode } from './gs1Parser';
 
 /**
  * Match a raw string from FRC_EVEN (e.g. 'VENC. CERC.', 'DET. PED', 'CAL. INTER', 'CANJES', 'DIF. PED')
@@ -408,12 +409,55 @@ export function getExpiryDateFromYm(item: InventoryItem, headers: string[], colC
 export type ItemStatusCode = 'EXPIRED' | 'RETIRE_NOW' | 'UPCOMING' | 'DRAINAGE_PM' | 'NORMAL';
 export type ItemActionType = 'CANJE_PROVEEDOR' | 'MERMA_DIRECTA' | 'VENTA_DRENAJE' | 'SIN_ACCION';
 
+export type PolicyActionKind = 'CANJE' | 'MERMA' | 'UNKNOWN';
+export type WithdrawalCalculationMode = 'exact_days' | 'end_of_month' | 'calendar_months';
+
+/**
+ * Classifies a policy description into CANJE, MERMA, or UNKNOWN using phrase and
+ * word-boundary patterns so words like "baja rotación" never falsely trigger merma.
+ */
+export function classifyPolicyAction(policyText: unknown): PolicyActionKind {
+  const raw = String(policyText ?? '').trim();
+  if (!raw) return 'UNKNOWN';
+
+  const normalized = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (normalized === 'no' || normalized === 'false' || normalized === '-' || normalized === '0' || normalized === 'n/a') {
+    return 'MERMA';
+  }
+
+  // 1. Explicit negative / direct write-off phrases MUST be checked before "canje"
+  if (
+    /\b(sin|no)\s+(hay\s+)?(canje|retorno|politica|devolucion|garantia)\b/.test(normalized) ||
+    /\b(merma(\s+directa)?|destruccion|baja\s+directa|perdida(\s+total|\s+directa)?|no\s+retornable|sin\s+reclamo)\b/.test(normalized) ||
+    /^baja$/.test(normalized)
+  ) {
+    return 'MERMA';
+  }
+
+  // 2. Explicit exchange / return / warranty agreements or positive day windows
+  if (
+    /\b(canje|devol\w*|retorno|garantia|reclamo|1x1|nota\s+de\s+credito)\b/.test(normalized) ||
+    /\b[1-9]\d{0,2}\s*(d|dias?)\b/.test(normalized) ||
+    /^[1-9]\d{0,2}$/.test(normalized)
+  ) {
+    return 'CANJE';
+  }
+
+  return 'UNKNOWN';
+}
+
 /**
  * Intelligent Action Detector according to Product Policy (Canje Proveedor vs. Merma Directa vs. Drenaje)
  */
 export function detectPolicyActionType(
-  item: InventoryItem, 
-  headers: string[], 
+  item: InventoryItem,
+  headers: string[],
   statusCode: ItemStatusCode,
   colContext?: CalculationColumnsContext
 ): ItemActionType {
@@ -429,42 +473,8 @@ export function detectPolicyActionType(
     polStr = String(item.POLITICA || item.politica || item.POLITICA_CANJE || item.TIPO_POLITICA || item.REGLA_CANJE || '').trim();
   }
 
-  const normalized = polStr.toLowerCase();
-
-  // 1. PRIMARY CHECK: Explicitly detect items with NO exchange policy (e.g. "SIN CANJE", "NO CANJE", "MERMA", "DESTRUCCION")
-  // Note: must check "sin canje" before "canje" because "sin canje" contains the substring "canje"!
-  if (
-    !polStr ||
-    normalized.includes('sin canje') || 
-    normalized.includes('no canje') || 
-    normalized.includes('sin politica') ||
-    normalized.includes('sin retorno') ||
-    normalized.includes('merma') || 
-    normalized.includes('destruc') ||
-    normalized.includes('perdida') ||
-    normalized.includes('baja') ||
-    normalized === 'no' ||
-    normalized === 'false' ||
-    normalized === '-' ||
-    normalized === '0'
-  ) {
-    return 'MERMA_DIRECTA';
-  }
-
-  // 2. Explicit Canje / Devolución / Retorno / Plazo contractual (e.g. "30 días", "60", "CANJE 60D")
-  if (
-    normalized.includes('canje') || 
-    normalized.includes('devol') || 
-    normalized.includes('retorno') || 
-    normalized.includes('proveedor') ||
-    normalized.includes('garantia') ||
-    normalized.includes('1x1') ||
-    /\b\d{1,3}\s*(d|d[ií]as|dias)?\b/i.test(polStr)
-  ) {
-    return 'CANJE_PROVEEDOR';
-  }
-
-  // Default for expired/critical items without explicit exchange agreement is Merma Directa
+  const classified = classifyPolicyAction(polStr);
+  if (classified === 'CANJE') return 'CANJE_PROVEEDOR';
   return 'MERMA_DIRECTA';
 }
 
@@ -672,9 +682,36 @@ export function createMetricsAccumulator(total: number) {
   };
 }
 
-export function calculateWithdrawalDate(dVc: Date, diasRetiro: number): Date {
-  const monthsToSubtract = Math.round(diasRetiro / 30);
-  return new Date(dVc.getFullYear(), dVc.getMonth() - monthsToSubtract + 1, 0);
+/**
+ * Calculates the preventive withdrawal date from an expiry date and lead-time days.
+ * - `exact_days` (default): subtracts exact calendar days (preserves 15d, 45d, 60d, 90d precision).
+ * - `end_of_month`: snaps to the last day of the month N months prior (Math.round(days / 30)).
+ * - `calendar_months`: subtracts whole calendar months, clamping safely to the target month's last day.
+ */
+export function calculateWithdrawalDate(
+  dVc: Date,
+  diasRetiro: number,
+  mode: WithdrawalCalculationMode = 'exact_days'
+): Date {
+  const base = new Date(dVc.getFullYear(), dVc.getMonth(), dVc.getDate(), 0, 0, 0, 0);
+  const safeDays = Number.isFinite(diasRetiro) ? Math.max(0, Math.round(diasRetiro)) : 0;
+  if (safeDays === 0) return base;
+
+  if (mode === 'end_of_month') {
+    const monthsToSubtract = Math.round(safeDays / 30);
+    return new Date(base.getFullYear(), base.getMonth() - monthsToSubtract + 1, 0, 0, 0, 0, 0);
+  }
+
+  if (mode === 'calendar_months') {
+    const monthsToSubtract = Math.round(safeDays / 30);
+    const targetYear = base.getFullYear();
+    const targetMonth = base.getMonth() - monthsToSubtract;
+    const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+    return new Date(targetYear, targetMonth, Math.min(base.getDate(), maxDay), 0, 0, 0, 0);
+  }
+
+  // Default: exact calendar days subtraction
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() - safeDays, 0, 0, 0, 0);
 }
 
 /**
@@ -903,8 +940,53 @@ export function matchesColumnFilters(
   return true;
 }
 
+const GS1_FAST_GUARD = /^(?:\](?:d2|c1|e0|q3)|\((?:01|17|10|21)\)|01\d{14}|17\d{6})/i;
+let _lastSearchTerm = '';
+let _lastSearchCandidates: string[] = [];
+
 /**
- * Predicado para búsqueda de texto libre sobre columnas designadas
+ * Resuelve un término de búsqueda en sus candidatos comparables en minúsculas.
+ * Si el texto corresponde a una lectura GS1 DataMatrix / GS1-128, extrae GTIN-14/EAN-13
+ * (o el lote si no hay GTIN) para ubicar el registro aunque el código no esté literal en la celda.
+ */
+export function resolveSearchCandidates(searchTermLower: string): string[] {
+  if (!searchTermLower) return [];
+  if (searchTermLower === _lastSearchTerm) return _lastSearchCandidates;
+
+  let candidates: string[] = [searchTermLower];
+  const looksLikeGs1 =
+    searchTermLower.length > 8 &&
+    (searchTermLower.charCodeAt(0) === 29 || GS1_FAST_GUARD.test(searchTermLower));
+  if (looksLikeGs1) {
+    const parsed = parseGs1Barcode(searchTermLower);
+    if (parsed.isGs1) {
+      const normalized = parsed.lookupCandidates
+        .map(c => c.toLowerCase().trim())
+        .filter(Boolean);
+      if (normalized.length > 0) {
+        candidates = Array.from(new Set(normalized));
+      } else if (parsed.lot) {
+        candidates = [parsed.lot.toLowerCase().trim()];
+      }
+    }
+  }
+
+  _lastSearchTerm = searchTermLower;
+  _lastSearchCandidates = candidates;
+  return candidates;
+}
+
+function includesAnyCandidate(rawVal: unknown, candidates: string[]): boolean {
+  if (rawVal === undefined || rawVal === null) return false;
+  const text = String(rawVal).toLowerCase();
+  for (let i = 0; i < candidates.length; i++) {
+    if (text.includes(candidates[i])) return true;
+  }
+  return false;
+}
+
+/**
+ * Predicado para búsqueda de texto libre sobre columnas designadas (con soporte GS1 DataMatrix / GS1-128)
  */
 export function matchesSearchTerm(
   row: Record<string, unknown>,
@@ -912,6 +994,8 @@ export function matchesSearchTerm(
   searchTermLower: string
 ): boolean {
   if (!searchTermLower) return true;
+
+  const candidates = resolveSearchCandidates(searchTermLower);
 
   // 1. Check specified searchable headers (with case-insensitive header matching)
   for (let s = 0; s < searchableHeaders.length; s++) {
@@ -922,7 +1006,7 @@ export function matchesSearchTerm(
       const matchedKey = Object.keys(row).find(k => k.toLowerCase().trim() === colLower);
       if (matchedKey) sVal = row[matchedKey];
     }
-    if (sVal !== undefined && sVal !== null && String(sVal).toLowerCase().includes(searchTermLower)) {
+    if (includesAnyCandidate(sVal, candidates)) {
       return true;
     }
   }
@@ -933,8 +1017,7 @@ export function matchesSearchTerm(
     const key = rowKeys[k];
     if (key.startsWith('_')) continue;
     if (/sku|c[oó]digo|codigo|item|art[ií]culo|ean|barcode/i.test(key)) {
-      const val = row[key];
-      if (val !== undefined && val !== null && String(val).toLowerCase().includes(searchTermLower)) {
+      if (includesAnyCandidate(row[key], candidates)) {
         return true;
       }
     }

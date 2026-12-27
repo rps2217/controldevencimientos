@@ -9,8 +9,10 @@
  * dashboard en vez de caer en un no-op silencioso.
  */
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { mount, makeContext, teardownDom } from './harness';
 import { DashboardProvider } from '../src/context/DashboardContext';
+import { AjustesView } from '../src/components/views/AjustesView';
 import { RightDrawerProvider } from '../src/context/RightDrawerContext';
 import { ModalsProvider, useModalsState } from '../src/context/ModalsContext';
 import { UiSettingsProvider } from '../src/context/UiSettingsContext';
@@ -371,7 +373,7 @@ async function testTopNavGroupedToolsMenu() {
     headers: HEADERS,
     filteredItems: [{ _rowIndex: 1, SKU: '100', DESCRIPCION: 'Test', PROVEEDOR: 'Lab', CANTIDAD: '5' }],
     searchableHeaders: HEADERS,
-    tableCapabilities: new Set(['vencimiento', 'conteo']),
+    tableCapabilities: new Set(['vencimiento']),
     drainageReportItems: [],
   });
 
@@ -896,13 +898,13 @@ async function testTableCapabilitiesHardening() {
       updatedAt: '2026-12-12T10:00:00.000Z'
     },
     {
-      tableCapabilities: { main: { enabled: [], disabled: ['conteo'] } },
+      tableCapabilities: { main: { enabled: [], disabled: ['incidencia'] } },
       updatedAt: '2026-12-12T12:00:00.000Z'
     }
   );
   assert(
     Boolean(merged.tableCapabilities?.Clientes?.enabled?.includes('vencimiento')) &&
-      Boolean(merged.tableCapabilities?.main?.disabled?.includes('conteo')),
+      Boolean(merged.tableCapabilities?.main?.disabled?.includes('incidencia')),
     'mergeCloudConfigs conserva tableCapabilities de ambos dispositivos'
   );
 
@@ -911,9 +913,6 @@ async function testTableCapabilitiesHardening() {
   assert(
     det.detected.has('vencimiento') &&
       det.reasons.vencimiento.includes('Fecha Vto') &&
-      det.detected.has('conteo') &&
-      det.reasons.conteo.includes('SKU') &&
-      det.reasons.conteo.includes('Cantidad') &&
       det.reasons.incidencia.includes('Tipo Evento'),
     'getCapabilityDetectionDetails identifica exactamente las columnas disparadoras',
     { detected: Array.from(det.detected), reasons: det.reasons }
@@ -1076,6 +1075,64 @@ async function testViewSheetResolution() {
   );
 }
 
+async function testAjustesViewUnifiedHub() {
+  console.log('\n--- 26. AjustesView unifica ajustes esenciales, avanzados y accesos ---');
+
+  const probe = { open: false, tab: '' };
+  const StateProbe: React.FC = () => {
+    const ms = useModalsState();
+    probe.open = ms.isConfigOpen;
+    probe.tab = ms.configInitialTab;
+    return null;
+  };
+
+  const ctx = makeContext({
+    sheetConfig: {
+      main: 'VENCIMIENTOS',
+      products: 'CATALOGO',
+      policies: 'POLITICAS',
+      events: 'EVENTOS',
+    },
+  });
+
+  const view = await mount(
+    <MemoryRouter initialEntries={['/ajustes']}>
+      <ModalsProvider>
+        <DashboardProvider value={ctx}>
+          <StateProbe />
+          <AjustesView />
+        </DashboardProvider>
+      </ModalsProvider>
+    </MemoryRouter>
+  );
+
+  const text = view.text();
+  assert(
+    text.includes('Centro de Ajustes') &&
+      text.includes('Operación y Vista') &&
+      text.includes('Avanzado, Esquema y Sistema') &&
+      text.includes('Núcleo: 4/4 hojas'),
+    'renderiza el resumen de núcleo y los dos niveles de configuración',
+    text.slice(0, 220)
+  );
+
+  const sheetsBtn = Array.from(view.container.querySelectorAll('button')).find((b) =>
+    (b.textContent || '').includes('Pestañas de Google Sheets')
+  );
+  assert(Boolean(sheetsBtn), 'botón "Pestañas de Google Sheets" existe en AjustesView');
+
+  await view.run(async () => {
+    sheetsBtn?.click();
+  });
+  assert(
+    probe.open === true && probe.tab === 'sheets',
+    'al pulsar "Pestañas de Google Sheets" abre GlobalConfigModal en la pestaña "sheets"',
+    probe
+  );
+
+  await view.unmount();
+}
+
 async function main() {
   console.log('========================================');
   console.log(' PRUEBAS DE COMPONENTE (Fase 0)');
@@ -1100,6 +1157,7 @@ async function main() {
   await testFrcFormFieldCustomization();
   await testTableCapabilitiesHardening();
   await testViewSheetResolution();
+  await testAjustesViewUnifiedHub();
 
   teardownDom();
 

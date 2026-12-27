@@ -16,6 +16,7 @@ export type KnownFieldSemantic =
   | 'frc_bod'
   | 'observacion'
   | 'proveedor'
+  | 'rut_proveedor'
   | 'dias_anticipacion'
   | 'dias_retiro'
   | 'n_traspaso'
@@ -275,17 +276,23 @@ export const FIELD_PATTERNS: Record<KnownFieldSemantic, RegExp[]> = {
     /^notes?$/i,
     /^comments?$/i
   ],
+  rut_proveedor: [
+    /^rut(_|\s)?(del?(_|\s)?)?(proveedor|prov|laboratorio|lab)$/i,
+    /^(proveedor|prov)(_|\s)?rut$/i,
+    /^rut$/i
+  ],
   proveedor: [
     /^proveedor$/i,
     /^prov$/i,
-    /^rut(_|\s)?(del?(_|\s)?)?proveedor$/i,
-    /^rut$/i,
     /^nombre(_|\s)?(del?(_|\s)?)?proveedor$/i,
+    /^raz[oó]n(_|\s)?social$/i,
     /^fabricante$/i,
     /^laboratorio$/i,
     /^distribuidor$/i,
     /^vendor$/i,
-    /^supplier$/i
+    /^supplier$/i,
+    /^rut(_|\s)?(del?(_|\s)?)?proveedor$/i,
+    /^rut$/i
   ],
   n_traspaso: [
     /^n(_|\s)?traspaso$/i,
@@ -426,12 +433,12 @@ export function findColumnBySemantic(
 
   let matched: string | undefined = undefined;
 
-  // 1. Direct regex match
-  for (const header of headers) {
-    if (header === null || header === undefined) continue;
-    const cleanHeader = String(header).trim();
-    if (!cleanHeader) continue;
-    for (const pattern of patterns) {
+  // 1. Direct regex match (outer loop by pattern priority so canonical names win over fallbacks)
+  for (const pattern of patterns) {
+    for (const header of headers) {
+      if (header === null || header === undefined) continue;
+      const cleanHeader = String(header).trim();
+      if (!cleanHeader) continue;
       if (pattern.test(cleanHeader)) {
         matched = header;
         break;
@@ -442,11 +449,11 @@ export function findColumnBySemantic(
 
   // 2. Normalized fallback check if not matched
   if (!matched) {
-    for (const header of headers) {
-      if (header === null || header === undefined) continue;
-      const norm = normalizeHeaderString(header);
-      if (!norm) continue;
-      for (const pattern of patterns) {
+    for (const pattern of patterns) {
+      for (const header of headers) {
+        if (header === null || header === undefined) continue;
+        const norm = normalizeHeaderString(header);
+        if (!norm) continue;
         if (pattern.test(norm)) {
           matched = header;
           break;
@@ -496,7 +503,7 @@ export const FIELD_LABELS: Record<KnownFieldSemantic, string> = {
   id: 'ID', sku: 'SKU', descripcion: 'Descripción', fecha_vc: 'Fecha Vencimiento',
   fecha_retiro: 'Fecha Retiro', mes: 'Mes', anio: 'Año', cantidad: 'Cantidad',
   lote: 'Lote', politica: 'Política', tipo_evento: 'Tipo de Evento', frc_bod: 'Bodega FRC',
-  observacion: 'Observación', proveedor: 'Proveedor', dias_anticipacion: 'Días Anticipación',
+  observacion: 'Observación', proveedor: 'Proveedor', rut_proveedor: 'RUT Proveedor', dias_anticipacion: 'Días Anticipación',
   dias_retiro: 'Días Retiro', n_traspaso: 'N° Traspaso', telefono: 'Teléfono', email: 'Email',
   categoria: 'Categoría', mundo: 'Mundo', pm: 'PM', ubicacion: 'Ubicación', local: 'Local',
   venta: 'Venta', ingreso: 'Ingreso', egreso: 'Egreso', inv_inicial: 'Inv. Inicial',
@@ -509,7 +516,7 @@ export const FIELD_LABELS: Record<KnownFieldSemantic, string> = {
  * evento, y al final metricas y contacto.
  */
 const DISPLAY_ORDER: KnownFieldSemantic[] = [
-  'id', 'sku', 'descripcion', 'proveedor', 'categoria', 'mundo', 'pm', 'local', 'ubicacion',
+  'id', 'sku', 'descripcion', 'rut_proveedor', 'proveedor', 'categoria', 'mundo', 'pm', 'local', 'ubicacion',
   'fecha_vc', 'fecha_retiro', 'mes', 'anio', 'cantidad', 'lote', 'politica',
   'tipo_evento', 'frc_bod', 'n_traspaso', 'observacion', 'dias_anticipacion', 'dias_retiro',
   'inv_inicial', 'stock_min', 'stock_max', 'stock_critico', 'ingreso', 'egreso', 'venta',

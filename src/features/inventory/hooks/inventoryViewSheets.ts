@@ -18,7 +18,7 @@ export interface ViewSheetTitles {
 
 /** Hoja objetivo de la vista, sin necesitar la metadata de la planilla. */
 export function resolveExpectedTargetSheet(config: SheetConfig, view: string): string {
-  if (view === 'main' || view === 'analytics' || view === 'conteo') return config.main || 'Vencimientos_Inventario';
+  if (view === 'main' || view === 'analytics') return config.main || 'Vencimientos_Inventario';
   if (view === 'events') return config.events || 'FRC';
   if (view === 'products') return config.products || 'Catalogo_Productos';
   if (view === 'policies') return config.policies || 'Politicas_Canje';
@@ -46,7 +46,7 @@ export function resolveViewSheetTitles(config: SheetConfig, view: string, allShe
     nonMainSheets.find((t) => t !== events && t !== products && t !== policies && /bulto|recep/i.test(t));
 
   let target: string;
-  if (view === 'main' || view === 'analytics' || view === 'conteo') target = main;
+  if (view === 'main' || view === 'analytics') target = main;
   else if (view === 'events') target = config.events || events || '';
   else if (view === 'products') target = config.products || products || '';
   else if (view === 'policies') target = config.policies || policies || '';
