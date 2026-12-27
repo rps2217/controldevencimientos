@@ -90,8 +90,6 @@ export const AppSheetColumnStudio: React.FC<AppSheetColumnStudioProps> = ({
         : Object.keys(SAMPLE_POLICIES[0]);
     } else if (title === sheetConfig.events || /frc|evento|incidenc/i.test(title)) {
       baseHeaders = [...SAMPLE_EVENTS_HEADERS];
-    } else if (title === sheetConfig.recepBultos || /bulto/i.test(title)) {
-      baseHeaders = ['TIMESTAMP', 'CODIGO_BULTO', 'ESTADO', 'OPERADOR'];
     } else if (title === sheetConfig.main || /vencimiento/i.test(title)) {
       baseHeaders = headers.length > 0 ? [...headers] : [...SAMPLE_HEADERS];
     }

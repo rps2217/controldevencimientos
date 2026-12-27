@@ -13,7 +13,6 @@ export interface ViewSheetTitles {
   events?: string;
   products?: string;
   policies?: string;
-  recepBultos?: string;
 }
 
 /** Hoja objetivo de la vista, sin necesitar la metadata de la planilla. */
@@ -22,7 +21,6 @@ export function resolveExpectedTargetSheet(config: SheetConfig, view: string): s
   if (view === 'events') return config.events || 'FRC';
   if (view === 'products') return config.products || 'Catalogo_Productos';
   if (view === 'policies') return config.policies || 'Politicas_Canje';
-  if (view === 'recepBultos') return config.recepBultos || 'RECEP_BULTOS';
   return view;
 }
 
@@ -41,19 +39,15 @@ export function resolveViewSheetTitles(config: SheetConfig, view: string, allShe
   const policies =
     config.policies ||
     nonMainSheets.find((t) => t !== events && t !== products && /pol[ií]tica|canje/i.test(t));
-  const recepBultos =
-    config.recepBultos ||
-    nonMainSheets.find((t) => t !== events && t !== products && t !== policies && /bulto|recep/i.test(t));
 
   let target: string;
   if (view === 'main' || view === 'analytics') target = main;
   else if (view === 'events') target = config.events || events || '';
   else if (view === 'products') target = config.products || products || '';
   else if (view === 'policies') target = config.policies || policies || '';
-  else if (view === 'recepBultos') target = config.recepBultos || recepBultos || 'RECEP_BULTOS';
   else target = view;
 
-  return { target, main, events, products, policies, recepBultos };
+  return { target, main, events, products, policies };
 }
 
 /**

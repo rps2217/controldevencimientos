@@ -1,4 +1,4 @@
-import { Database, FileSpreadsheet, Package, FileText, TableProperties, PieChart, Calendar, Truck, LucideIcon } from 'lucide-react';
+import { Database, FileSpreadsheet, Package, FileText, TableProperties, PieChart, Calendar, LucideIcon } from 'lucide-react';
 
 export type ModuleTier = 'core' | 'operational' | 'advanced';
 
@@ -68,15 +68,6 @@ export const ALL_APP_MODULES: ModuleDefinition[] = [
     canBeDisabled: true
   },
   {
-    id: 'recepBultos',
-    label: 'Recepción de Bultos',
-    description: 'Terminal móvil para pistoleo rápido de bultos cerrados y testimonio de arribo.',
-    icon: Truck,
-    tier: 'advanced',
-    defaultEnabled: true,
-    canBeDisabled: true
-  },
-  {
     id: 'schema',
     label: 'Estructura de Datos',
     description: 'Configuración técnica y mapeo semántico de las cabeceras de tus hojas de cálculo.',
@@ -111,7 +102,7 @@ export function groupModulesByTier(modules: ModuleDefinition[] = ALL_APP_MODULES
     {
       tier: 'advanced',
       title: 'Herramientas Especializadas',
-      subtitle: 'Terminales puntuales y edición técnica de esquema, columnas virtuales y fórmulas.',
+      subtitle: 'Edición técnica de esquema, columnas virtuales y fórmulas.',
       modules: modules.filter((m) => m.tier === 'advanced'),
     },
   ];

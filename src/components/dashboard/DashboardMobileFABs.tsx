@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Truck } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useDashboardData } from '../../context/DashboardDataProvider';
 import { useDashboardUI } from '../../context/DashboardUIProvider';
 
@@ -12,15 +12,6 @@ export const DashboardMobileFABs: React.FC = () => {
   }
   return (
     <div className="fixed bottom-20 right-4 z-30 flex flex-col items-end gap-2.5 pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {activeView === 'recepBultos' && (
-        <a
-          href="/recepcion-bultos"
-          className="flex h-11 items-center gap-2 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-lg"
-        >
-          <Truck size={16} />
-          <span>Terminal Rápida</span>
-        </a>
-      )}
       <button
         type="button"
         onClick={() => handleOpenModal()}

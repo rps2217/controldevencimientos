@@ -541,7 +541,7 @@ async function runTests() {
   );
   assert(
     isModuleEnabled('main', { main: false }) === true &&
-      isModuleEnabled('recepBultos', { recepBultos: false }) === false,
+      isModuleEnabled('analytics', { analytics: false }) === false,
     'isModuleEnabled protege el módulo principal y permite ocultar módulos opcionales'
   );
 

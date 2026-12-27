@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Truck, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command, ExternalLink } from 'lucide-react';
+import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command, ExternalLink } from 'lucide-react';
 import { ThemeSelector } from './ThemeSelector';
 import { useDashboard } from '../../context/DashboardContext';
 import { useModalsActions } from '../../context/ModalsContext';
@@ -138,12 +138,6 @@ export const DashboardTopNav: React.FC = () => {
           title: 'Agenda & Calendario',
           icon: <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
           actionLabel: 'Nueva Tarea'
-        };
-      case 'recepBultos':
-        return {
-          title: 'Recepción Bultos',
-          icon: <Truck className="w-4 h-4 text-orange-600 dark:text-orange-400" />,
-          actionLabel: 'Pistolear Bulto'
         };
       default:
         return {

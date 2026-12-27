@@ -137,8 +137,7 @@ export function useInventoryData({
             { properties: { sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
             { properties: { sheetId: 2, title: 'FRC', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
             { properties: { sheetId: 3, title: 'Catalogo_Productos', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
-            { properties: { sheetId: 4, title: 'Politicas_Canje', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
-            { properties: { sheetId: 5, title: currentConfig.recepBultos || 'RECEP_BULTOS', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } }
+            { properties: { sheetId: 4, title: 'Politicas_Canje', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } }
           ]
         });
         setActiveSheet({ sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
@@ -273,7 +272,6 @@ export function useInventoryData({
         events: eventsSheetTitle,
         products: prodSheetTitle,
         policies: polSheetTitle,
-        recepBultos: recepBultosSheetTitle,
         target: targetSheetTitle,
       } = titles;
 
@@ -282,7 +280,6 @@ export function useInventoryData({
       if (!currentConfig.events && eventsSheetTitle) autoUpdates.events = eventsSheetTitle;
       if (!currentConfig.products && prodSheetTitle) autoUpdates.products = prodSheetTitle;
       if (!currentConfig.policies && polSheetTitle) autoUpdates.policies = polSheetTitle;
-      if (!currentConfig.recepBultos && recepBultosSheetTitle) autoUpdates.recepBultos = recepBultosSheetTitle;
 
       if (Object.keys(autoUpdates).length > 0) {
         currentConfig = { ...currentConfig, ...autoUpdates };
@@ -421,8 +418,7 @@ export function useInventoryData({
           { properties: { sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
           { properties: { sheetId: 2, title: 'FRC', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
           { properties: { sheetId: 3, title: 'Catalogo_Productos', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
-          { properties: { sheetId: 4, title: 'Politicas_Canje', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } },
-          { properties: { sheetId: 5, title: currentConfig.recepBultos || 'RECEP_BULTOS', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } }
+          { properties: { sheetId: 4, title: 'Politicas_Canje', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } } }
         ]
       });
 
@@ -440,11 +436,6 @@ export function useInventoryData({
         setHeaders(Object.keys(SAMPLE_POLICIES[0] || {}));
         const defaultPols = SAMPLE_POLICIES.map((p, i) => ({ _rowIndex: i + 2, ...p }));
         setItems(getStoredDemoItems('policies', defaultPols));
-      } else if (currentView === 'recepBultos') {
-        const bultoTitle = currentConfig.recepBultos || 'RECEP_BULTOS';
-        setActiveSheet({ sheetId: 5, title: bultoTitle, hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
-        setHeaders(['TIMESTAMP', 'CODIGO_BULTO']);
-        setItems(getStoredDemoItems('recepBultos', []));
       } else if (currentView === 'main' || currentView === 'analytics') {
         setActiveSheet({ sheetId: 1, title: 'Vencimientos_Inventario', hidden: false, gridProperties: { rowCount: 10, columnCount: 10 } });
         setHeaders(SAMPLE_HEADERS);
