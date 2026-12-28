@@ -299,52 +299,5 @@ export const useInventoryIngestion = ({
     }
   };
 
-  const handleSyncRowsToVencimientos = async (rows: SheetRecord[]) => {
-    if (!activeSheet) return;
-    const targetTitle = activeSheet.title;
-    try {
-      showToast(`Sincronizando ${rows.length} registros con ${targetTitle}...`, 'info', 'Sincronización');
-      for (const row of rows) {
-        const rowValues = headers.map(h => row[h] !== undefined ? String(row[h]) : '');
-        const cuVc = row.CU_VC || row.cu_vc;
-        const cuVcKey = cuVc !== undefined && cuVc !== null && cuVc !== '' ? String(cuVc) : undefined;
-        const existingItem = items.find(it => (cuVc && it.CU_VC === cuVc) || (it.SKU_VC === row.SKU_VC && it.MM === row.MM && it.YYYY === row.YYYY));
-
-        if (existingItem && existingItem._rowIndex) {
-          try {
-            await updateRow(targetTitle, existingItem._rowIndex, rowValues);
-          } catch (err) {
-            await enqueueMutation({
-              type: 'update',
-              sheetTitle: targetTitle,
-              rowIndex: existingItem._rowIndex,
-              entityKey: existingItem._entityKey || cuVcKey,
-              entityKeyCol: existingItem._entityKeyCol || 'CU_VC',
-              headers,
-              values: rowValues
-            });
-          }
-        } else {
-          try {
-            await appendRow(targetTitle, rowValues);
-          } catch (err) {
-            await enqueueMutation({
-              type: 'append',
-              sheetTitle: targetTitle,
-              entityKey: cuVcKey,
-              entityKeyCol: 'CU_VC',
-              headers,
-              values: rowValues
-            });
-          }
-        }
-      }
-      showToast(`${rows.length} registros sincronizados exitosamente con ${targetTitle}`, 'success', 'Sincronización Completa');
-      await fetchData(sheetConfig, activeView, true);
-    } catch (err: unknown) {
-      showToast(`Error durante sincronización: ${getErrorMessage(err)}`, 'error', 'Error');
-    }
-  };
-
-  return { handleSaveQuickTraspaso, handleUniversalImportConfirmed, handleSyncRowsToVencimientos };
+  return { handleSaveQuickTraspaso, handleUniversalImportConfirmed };
 };

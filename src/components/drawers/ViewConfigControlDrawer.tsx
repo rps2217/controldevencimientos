@@ -5,10 +5,7 @@ import {
   Eye,
   EyeOff,
   Layers,
-  Sparkles,
   RotateCcw,
-  Maximize2,
-  Minimize2,
   Table,
   FileSpreadsheet,
   CheckCircle2,
@@ -79,12 +76,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
   const customSlices = dashboard.customSlices ?? [];
   const onOpenSliceEditor = (slice?: TableSlice) => {
     modalsActions.openSliceEditor(slice || null);
-  };
-  const isZenMode = dashboard.isZenMode ?? false;
-  const onToggleZenMode = () => {
-    const next = !dashboard.isZenMode;
-    dashboard.setIsZenMode?.(next);
-    dashboard.showToast?.(next ? 'Modo Zen activado (Presiona Esc para salir)' : 'Modo Zen desactivado', 'info', 'Enfoque');
   };
   const tableDensity = dashboard.tableDensity ?? 'comfortable';
   const onChangeTableDensity = (d: 'comfortable' | 'compact' | 'ultra') => dashboard.setTableDensity?.(d);
@@ -204,20 +195,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onToggleZenMode}
-                title={isZenMode ? "Salir de Modo Zen" : "Activar Modo Zen (Pantalla completa)"}
-                className={`p-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isZenMode 
-                    ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700' 
-                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {isZenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                <span className="text-[10px] font-bold">{isZenMode ? 'Zen Activo' : 'Pantalla Zen'}</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={onClose}
                 className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border-2 border-indigo-500 dark:border-indigo-400/80 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 hover:scale-105 active:scale-95 shadow-sm shadow-indigo-100 dark:shadow-none transition-all duration-200 cursor-pointer flex items-center justify-center"
                 title="Cerrar panel lateral"
@@ -282,40 +259,9 @@ export const ViewConfigControlDrawer: React.FC = () => {
           {/* Cuerpo del Drawer con Scroll */}
           <div className="flex-1 overflow-y-auto p-4 space-y-5 text-slate-700 dark:text-slate-200">
 
-            {/* TAB 1: ASPECTO Y MODO ZEN */}
+            {/* TAB 1: ASPECTO Y DENSIDAD */}
             {activeTab === 'view' && (
               <div className="space-y-4 animate-fade-in">
-                
-                {/* Banner de Modo Zen */}
-                <div className={`p-3.5 rounded-xl border transition-all ${
-                  isZenMode
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
-                }`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
-                        <Sparkles className="w-4 h-4 text-amber-500" />
-                        Modo Zen de Lectura Rápida
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Oculta barras laterales y maximiza la tabla de vencimientos para auditar con total concentración y espacio horizontal.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onToggleZenMode}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs ${
-                        isZenMode
-                          ? 'bg-amber-600 text-white hover:bg-amber-700'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                      }`}
-                    >
-                      {isZenMode ? 'Desactivar' : 'Activar Zen'}
-                    </button>
-                  </div>
-                </div>
-
                 {/* Selector de Densidad de Tabla */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">

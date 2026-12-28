@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  Sliders, SlidersHorizontal, Filter, ListTodo
+  Sliders, SlidersHorizontal, Filter
 } from 'lucide-react';
 import { SliceIcon } from '../slices/SliceIcon';
 import { useDashboardData } from '../../context/DashboardDataProvider';
@@ -14,9 +14,6 @@ export const DashboardPageHeader: React.FC = () => {
   const {
     items = [],
     domainItemsCount,
-    tableCapabilities: caps,
-    pmMetrics,
-    eventResolutionMetrics,
   } = useDashboardData();
   const {
     visibleTableSlices,
@@ -37,8 +34,6 @@ export const DashboardPageHeader: React.FC = () => {
     activeView,
     areFiltersVisible = false,
     setAreFiltersVisible,
-    isShiftMissionsOpen = false,
-    setIsShiftMissionsOpen,
   } = useDashboardUI();
   const modalsActions = useModalsActions();
   const rightDrawer = useRightDrawer();
@@ -48,10 +43,6 @@ export const DashboardPageHeader: React.FC = () => {
   const slices = visibleTableSlices ?? currentTableSlices ?? [];
   const totalItemsCount = domainItemsCount ?? items.length ?? 0;
   const hasSlices = slices.length > 0 && activeView !== 'schema' && activeView !== 'analytics';
-
-  const canExpire = caps ? caps.has('vencimiento') : activeView === 'main';
-  const canLogEvents = caps ? caps.has('incidencia') : activeView === 'events';
-  const showShiftButton = canExpire || canLogEvents;
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -78,17 +69,6 @@ export const DashboardPageHeader: React.FC = () => {
     activeQuickChip,
     columnFilters
   ]);
-
-  const shiftAlertCount = useMemo(() => {
-    let alerts = 0;
-    if (canExpire) {
-      alerts += (pmMetrics?.retireNow ?? 0) + (pmMetrics?.drainage ?? 0);
-    }
-    if (canLogEvents) {
-      alerts += eventResolutionMetrics?.pending ?? 0;
-    }
-    return alerts;
-  }, [canExpire, canLogEvents, pmMetrics, eventResolutionMetrics]);
 
   return (
     <div className="bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800 shrink-0 px-3 sm:px-5 py-1 flex items-center justify-between gap-2.5 text-xs transition-colors">
@@ -164,7 +144,7 @@ export const DashboardPageHeader: React.FC = () => {
         )}
       </div>
 
-      {/* RIGHT ZONE: Progressive Filters, Turno, Inline Edit & View Drawer */}
+      {/* RIGHT ZONE: Progressive Filters & View Drawer */}
       <div className="flex items-center gap-1.5 shrink-0">
         {activeView !== 'schema' && activeView !== 'analytics' && (
           <button
@@ -183,32 +163,6 @@ export const DashboardPageHeader: React.FC = () => {
             {activeFiltersCount > 0 && (
               <span className="font-mono tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-600 text-white">
                 {activeFiltersCount}
-              </span>
-            )}
-          </button>
-        )}
-
-        {showShiftButton && setIsShiftMissionsOpen && (
-          <button
-            type="button"
-            onClick={() => setIsShiftMissionsOpen(!isShiftMissionsOpen)}
-            aria-expanded={isShiftMissionsOpen}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all border shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-              isShiftMissionsOpen
-                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80'
-            }`}
-            title={isShiftMissionsOpen ? "Ocultar misiones del turno" : "Ver misiones y checklist del turno"}
-          >
-            <ListTodo className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Turno</span>
-            {shiftAlertCount > 0 && (
-              <span className={`font-mono tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                isShiftMissionsOpen
-                  ? 'bg-white/20 text-white dark:bg-slate-900/20 dark:text-slate-900'
-                  : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
-              }`}>
-                {shiftAlertCount}
               </span>
             )}
           </button>

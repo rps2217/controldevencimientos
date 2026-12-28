@@ -60,11 +60,9 @@ export interface DashboardDataContextType {
   handlePrintTicket: (items: InventoryItem[], mode?: 'standard' | 'barcode') => void;
   handleOpenModal: (item?: InventoryItem, prefillSku?: string, initialCategory?: EventCategory) => void;
   handleOpenCopyModal?: (item: InventoryItem) => void;
-  handleSavePistoleoItem?: (formData: Record<string, string>, targetExistingItem?: InventoryItem) => Promise<void>;
   handleSaveQuickTraspaso?: (item: InventoryItem, traspasoNumber: string) => Promise<void>;
   handleSaveTicketConfig?: (view: string, newConfig: ViewTicketConfig) => void;
   handleUniversalImportConfirmed?: (mappedRows: SheetRecord[], mode?: ImportConsolidationMode) => Promise<void>;
-  handleSyncRowsToVencimientos?: (rows: SheetRecord[]) => Promise<void>;
 }
 
 const DashboardDataContext = createContext<DashboardDataContextType | undefined>(undefined);

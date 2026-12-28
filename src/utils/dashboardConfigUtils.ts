@@ -110,6 +110,13 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
       }
     : undefined;
 
+  const mergedVisualPrefs = (primary.userVisualPreferences || secondary.userVisualPreferences)
+    ? {
+        ...(secondary.userVisualPreferences || {}),
+        ...(primary.userVisualPreferences || {})
+      }
+    : undefined;
+
   const merged: SheetConfig = {
     ...secondary,
     ...primary,
@@ -122,6 +129,7 @@ export function mergeCloudConfigs(local: SheetConfig, remote: SheetConfig): Shee
     ...(mergedFormConfigs ? { formConfigs: mergedFormConfigs } : {}),
     ...(mergedTasks ? { operationalTasks: mergedTasks } : {}),
     ...(mergedCompletedDates ? { operationalTasksCompletedDates: mergedCompletedDates } : {}),
+    ...(mergedVisualPrefs ? { userVisualPreferences: mergedVisualPrefs } : {}),
     updatedAt: new Date(Math.max(localTime, remoteTime, Date.now())).toISOString()
   };
 

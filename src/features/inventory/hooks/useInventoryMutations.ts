@@ -281,118 +281,6 @@ export function useInventoryMutations({
     enqueueMutation
   ]);
 
-  const handleSavePistoleoItem = useCallback(async (formPayload: Record<string, string>, targetExistingItem?: InventoryItem) => {
-    if (!activeSheet || headers.length === 0) return;
-    setIsSaving(true);
-    try {
-      const isDemo = isDemoMode();
-      const now = new Date();
-      const currentFormattedDateTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 19)
-        .replace('T', ' ');
-
-      const rowValues = headers.map(h => {
-        const val = formPayload[h] !== undefined && formPayload[h] !== null ? String(formPayload[h]) : '';
-        const colSchema = sheetConfig.schema?.[activeSheet.title]?.[h];
-        if (!val && (colSchema?.type === 'datetime' || /timestamp|created_at|fecha_creaci[oó]n|fecha_registro/i.test(h))) {
-          return currentFormattedDateTime;
-        }
-        return val;
-      });
-
-      const validRowIndexes = items
-        .map(i => (typeof i._rowIndex === 'number' ? i._rowIndex : parseInt(String(i._rowIndex || '0'), 10)))
-        .filter(n => !isNaN(n) && n > 0);
-      const nextRowIndex = targetExistingItem
-        ? (targetExistingItem._rowIndex || 2)
-        : (validRowIndexes.length ? Math.max(...validRowIndexes) + 1 : 2);
-
-      const newItem: InventoryItem = { ...rowToObject(headers, rowValues), _rowIndex: nextRowIndex };
-
-      const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
-      const identityInfo = resolveItemIdentity(newItem, headers, activeSheet.title, schemaKeys);
-      newItem._entityKey = identityInfo.keyValue;
-      newItem._entityKeyCol = identityInfo.keyColumn || undefined;
-      newItem._isSyntheticKey = identityInfo.isSynthetic;
-
-      let nextItems: InventoryItem[];
-      if (targetExistingItem && targetExistingItem._rowIndex) {
-        nextItems = items.map(item => (item._rowIndex === targetExistingItem._rowIndex ? newItem : item));
-      } else {
-        nextItems = [...items, newItem];
-      }
-
-      setItems(nextItems);
-      if (activeView === 'main') setAllMainItems(nextItems);
-      saveStoredDemoItems(activeView, nextItems);
-
-      try {
-        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, nextItems);
-        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
-      } catch (cacheErr) {
-        console.warn('Error saving pistoleo item to IndexedDB:', cacheErr);
-      }
-
-      if (isDemo) {
-        showToast(targetExistingItem ? 'Registro de pistoleo actualizado' : 'Nuevo registro de pistoleo guardado', 'success', 'Pistoleo Exitoso');
-        return;
-      }
-
-      if (targetExistingItem && targetExistingItem._rowIndex && targetExistingItem._rowIndex > 1) {
-        try {
-          await updateRow(activeSheet.title, targetExistingItem._rowIndex, rowValues, {
-            entityKey: identityInfo.keyValue,
-            keyValue: identityInfo.keyValue,
-            entityKeyCol: identityInfo.keyColumn || undefined
-          });
-        } catch (err) {
-          await enqueueMutation({
-            type: 'update',
-            sheetTitle: activeSheet.title,
-            rowIndex: targetExistingItem._rowIndex,
-            entityKey: identityInfo.keyValue,
-            entityKeyCol: identityInfo.keyColumn || undefined,
-            keyValue: identityInfo.keyValue,
-            keyColumn: identityInfo.keyColumn || undefined,
-            headers,
-            values: rowValues
-          });
-        }
-      } else {
-        try {
-          await appendRow(activeSheet.title, rowValues);
-        } catch (err) {
-          await enqueueMutation({
-            type: 'append',
-            sheetTitle: activeSheet.title,
-            entityKey: identityInfo.keyValue,
-            entityKeyCol: identityInfo.keyColumn || undefined,
-            keyValue: identityInfo.keyValue,
-            keyColumn: identityInfo.keyColumn || undefined,
-            headers,
-            values: rowValues
-          });
-        }
-      }
-      showToast('Cambios de pistoleo guardados en la nube', 'success', 'Sincronización');
-    } catch (err: unknown) {
-      showToast(`Error al guardar pistoleo: ${getErrorMessage(err)}`, 'error', 'Error');
-    } finally {
-      setIsSaving(false);
-    }
-  }, [
-    activeSheet,
-    headers,
-    sheetConfig.schema,
-    items,
-    setItems,
-    activeView,
-    setAllMainItems,
-    showToast,
-    enqueueMutation
-  ]);
-
   const handleDelete = useCallback(async (item: InventoryItem) => {
     if (!activeSheet) return;
     const confirmed = await confirm({
@@ -487,7 +375,6 @@ export function useInventoryMutations({
   return {
     isSaving,
     handleSave,
-    handleSavePistoleoItem,
     handleDelete,
     handleInlineSave: useCallback(async (
       targetItem: InventoryItem,

@@ -146,7 +146,6 @@ export const InventoryDashboard: React.FC = () => {
     connectionStatus,
     lastHealthCheck,
     healthErrorMessage,
-    scriptSupportsAtomicSave,
     testConnectionHealth,
     enqueueMutation,
     syncQueue,
@@ -629,8 +628,7 @@ export const InventoryDashboard: React.FC = () => {
 
   const {
     handleSaveQuickTraspaso,
-    handleUniversalImportConfirmed,
-    handleSyncRowsToVencimientos
+    handleUniversalImportConfirmed
   } = useInventoryIngestion({
     activeSheet,
     activeView,
@@ -667,11 +665,10 @@ export const InventoryDashboard: React.FC = () => {
     fetchData
   });
 
-  // Centralized Hook for Row/Pistoleo Mutations and Deletions
+  // Centralized Hook for Row Mutations and Deletions
   const {
     isSaving,
     handleSave,
-    handleSavePistoleoItem,
     handleDelete,
     handleInlineSave
   } = useInventoryMutations({
@@ -826,11 +823,9 @@ export const InventoryDashboard: React.FC = () => {
     handlePrintTicket,
     handleOpenModal,
     handleOpenCopyModal,
-    handleSavePistoleoItem,
     handleSaveQuickTraspaso,
     handleSaveTicketConfig,
     handleUniversalImportConfirmed,
-    handleSyncRowsToVencimientos,
   }), [
     sheetConfig,
     setSheetConfig,
@@ -875,11 +870,9 @@ export const InventoryDashboard: React.FC = () => {
     handlePrintTicket,
     handleOpenModal,
     handleOpenCopyModal,
-    handleSavePistoleoItem,
     handleSaveQuickTraspaso,
     handleSaveTicketConfig,
     handleUniversalImportConfirmed,
-    handleSyncRowsToVencimientos,
   ]);
 
   const filterContextValue: DashboardFilterContextType = useMemo(() => ({
@@ -1021,7 +1014,6 @@ export const InventoryDashboard: React.FC = () => {
     connectionStatus,
     lastHealthCheck,
     healthErrorMessage,
-    scriptSupportsAtomicSave,
     offlineQueue,
     auditLog,
     failedMutations,
@@ -1129,7 +1121,6 @@ export const InventoryDashboard: React.FC = () => {
     connectionStatus,
     lastHealthCheck,
     healthErrorMessage,
-    scriptSupportsAtomicSave,
     offlineQueue,
     auditLog,
     failedMutations,

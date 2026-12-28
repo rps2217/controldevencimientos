@@ -5,7 +5,6 @@
  * - Lectura Concurrente (sin candado de exclusión para operaciones de lectura).
  * - Carga en Lote (Batch Fetch & Batch Append).
  * - Localización de filas por clave única de entidad (CU_VC / SKU / ID).
- * - Guardado atómico de campañas (Compare-And-Swap).
  */
 
 export const APPS_SCRIPT_TEMPLATE = `// Google Apps Script (Code.gs) - Versión de Alto Rendimiento (Lectura Concurrente + Carga en Lote)
@@ -30,7 +29,7 @@ function doPost(e) {
     // OPTIMIZACIÓN 1: El candado de exclusión SOLO se activa en escrituras/mutaciones
     // Las operaciones de lectura (getMetadata, getSheetData, getAllSheetsData, getAppProperties)
     // corren concurrentemente a máxima velocidad sin colas ni tiempos de espera.
-    const writeActions = ['appendRow', 'appendRows', 'updateRow', 'deleteRow', 'deleteRows', 'saveAppProperties', 'setSheetData', 'batchSetSheetData', 'saveCampaignsAtomic'];
+    const writeActions = ['appendRow', 'appendRows', 'updateRow', 'deleteRow', 'deleteRows', 'saveAppProperties', 'setSheetData', 'batchSetSheetData'];
     isWriteAction = writeActions.indexOf(action) !== -1;
     if (isWriteAction) {
       lock = LockService.getScriptLock();
@@ -140,17 +139,6 @@ function doPost(e) {
       const sheet = ss.getSheetByName(payload.sheetName);
       if (!sheet) return responseJson({ error: 'Hoja no encontrada: ' + payload.sheetName, values: [] });
       return responseJson({ values: getCleanSheetValues(sheet) });
-    }
-
-    // 3.5 CAPACIDADES DEL SCRIPT DESPLEGADO (solo lectura, nunca escribe)
-    // Permite que el cliente avise si el Web App desplegado es anterior y no conoce
-    // el guardado atomico. Un script viejo responde "Accion no soportada" a esta
-    // misma accion, que es justo lo que se quiere distinguir.
-    if (action === 'getScriptCapabilities') {
-      return responseJson({
-        success: true,
-        capabilities: { atomicCampaignSave: true }
-      });
     }
 
     // 4. AGREGAR FILA O FILAS EN LOTE (BATCH APPEND)
@@ -349,91 +337,6 @@ function doPost(e) {
         sheet.deleteRow(sortedIndexes[j]);
       }
       return responseJson({ success: true });
-    }
-
-    // 6.5 GUARDADO ATOMICO DE CAMPANAS (COMPARE-AND-SWAP)
-    // El respaldo normal son varias peticiones (contador + un update por chunk), asi
-    // que dos terminales pueden intercalarse entre ellas y perder lecturas. Aqui el
-    // chunking ocurre DENTRO de esta unica peticion, con el candado tomado y
-    // verificando la version: o se escribe el estado completo, o se rechaza.
-    // Si expectedVersion no coincide con la guardada, devuelve el estado vigente
-    // para que el cliente re-fusione en lugar de pisarlo.
-    if (action === 'saveCampaignsAtomic') {
-      let sheet = payload.sheetName ? ss.getSheetByName(payload.sheetName) : null;
-      if (!sheet) {
-        if (!payload.sheetName) return responseJson({ error: 'Hoja no encontrada: ' + payload.sheetName });
-        sheet = ss.insertSheet(payload.sheetName);
-      }
-      if (sheet.getLastRow() === 0) {
-        sheet.appendRow(['CLAVE', 'VALOR_JSON', 'ULTIMA_ACTUALIZACION']);
-      }
-
-      const CAS_CHUNK = 30000; // Limite por celda de Sheets: 50.000
-      const rows = sheet.getDataRange().getValues();
-      const keyRow = {};
-      // Se recorre desde 0 y no desde 1: si la hoja se creo sin encabezado (o el
-      // encabezado se borro), saltarse la primera fila ocultaria la clave CAMPAIGNS_DATA.
-      for (var kr = 0; kr < rows.length; kr++) {
-        var kk = String(rows[kr][0] || '').trim();
-        if (kk && kk !== 'CLAVE') keyRow[kk] = kr + 1;
-      }
-
-      const currentVersion = keyRow['CAMPAIGNS_VERSION'] ? String(rows[keyRow['CAMPAIGNS_VERSION'] - 1][1] || '') : '';
-      const expected = payload.expectedVersion === undefined ? null : payload.expectedVersion;
-
-      function assembleCurrent() {
-        var count = keyRow['CAMPAIGNS_DATA_CHUNKS'] ? parseInt(String(rows[keyRow['CAMPAIGNS_DATA_CHUNKS'] - 1][1] || '0'), 10) : 0;
-        if (count > 0) {
-          var acc = '';
-          for (var c = 0; c < count; c++) {
-            var ck = 'CAMPAIGNS_DATA_CHUNK_' + c;
-            acc += keyRow[ck] ? String(rows[keyRow[ck] - 1][1] || '') : '';
-          }
-          if (acc) { try { return JSON.parse(acc); } catch (e) { return null; } }
-        }
-        var single = keyRow['CAMPAIGNS_DATA'] ? String(rows[keyRow['CAMPAIGNS_DATA'] - 1][1] || '') : '';
-        if (single && single.indexOf('[CHUNKED:') !== 0) {
-          try { return JSON.parse(single); } catch (e) { return null; }
-        }
-        return null;
-      }
-
-      if (expected !== null && expected !== currentVersion) {
-        return responseJson({ success: false, conflict: true, current: assembleCurrent(), version: currentVersion });
-      }
-
-      const str = typeof payload.config === 'string' ? payload.config : JSON.stringify(payload.config);
-      const nowIso = new Date().toISOString();
-      const newVersion = String(new Date().getTime()) + '-' + Math.random().toString(36).slice(2, 8);
-
-      const writeKey = function(key, value) {
-        if (keyRow[key]) {
-          sheet.getRange(keyRow[key], 1, 1, 3).setValues([[key, value, nowIso]]);
-        } else {
-          sheet.appendRow([key, value, nowIso]);
-          keyRow[key] = sheet.getLastRow();
-        }
-      };
-
-      var chunks = [];
-      for (var ci = 0; ci < str.length; ci += CAS_CHUNK) {
-        chunks.push(str.substring(ci, ci + CAS_CHUNK));
-      }
-
-      var prevChunks = keyRow['CAMPAIGNS_DATA_CHUNKS'] ? parseInt(String(rows[keyRow['CAMPAIGNS_DATA_CHUNKS'] - 1][1] || '0'), 10) : 0;
-
-      writeKey('CAMPAIGNS_DATA_CHUNKS', String(chunks.length));
-      for (var w = 0; w < chunks.length; w++) {
-        writeKey('CAMPAIGNS_DATA_CHUNK_' + w, chunks[w]);
-      }
-      // Limpiar chunks sobrantes de un guardado anterior mas grande.
-      for (var ob = chunks.length; ob < prevChunks; ob++) {
-        writeKey('CAMPAIGNS_DATA_CHUNK_' + ob, '');
-      }
-      writeKey('CAMPAIGNS_DATA', str.length < 40000 ? str : '[CHUNKED:' + chunks.length + ']');
-      writeKey('CAMPAIGNS_VERSION', newVersion);
-
-      return responseJson({ success: true, version: newVersion });
     }
 
     // 7. LEER SCRIPT PROPERTIES (Sin crear hojas)

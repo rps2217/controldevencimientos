@@ -100,7 +100,6 @@ export const DashboardModalsManager: React.FC = () => {
     connectionStatus = 'connected',
     lastHealthCheck = null,
     healthErrorMessage = null,
-    scriptSupportsAtomicSave = false,
     testConnectionHealth,
     syncQueue,
     removeMutation,
@@ -428,7 +427,6 @@ export const DashboardModalsManager: React.FC = () => {
             connectionStatus={connectionStatus ?? 'connected'}
             lastHealthCheck={lastHealthCheck ?? null}
             healthErrorMessage={healthErrorMessage ?? null}
-            scriptSupportsAtomicSave={scriptSupportsAtomicSave}
             testConnectionHealth={testConnectionHealth ?? (async () => ({ success: false, latencyMs: 0, status: 'offline' as ConnectionHealthStatus }))}
             syncQueue={syncQueue ?? (async () => ({ success: false, count: 0, errors: [] }))}
             removeMutation={removeMutation ?? (async () => {})}

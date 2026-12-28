@@ -357,34 +357,3 @@ export async function pingGoogleSheets(): Promise<{
     };
   }
 }
-
-/**
- * Sondea si el Web App desplegado conoce el guardado atomico de campanas.
- */
-export async function probeScriptCapabilities(): Promise<{
-  reachable: boolean;
-  atomicCampaignSave: boolean;
-  error?: string;
-}> {
-  if (!getScriptUrl()) {
-    return { reachable: false, atomicCampaignSave: false, error: 'URL de script no configurada (Modo Local)' };
-  }
-  try {
-    const res = await fetchFromScript<{ success?: boolean; capabilities?: { atomicCampaignSave?: boolean } }>({
-      action: 'getScriptCapabilities',
-      spreadsheetId: SPREADSHEET_ID
-    });
-    return {
-      reachable: true,
-      atomicCampaignSave: res?.capabilities?.atomicCampaignSave === true
-    };
-  } catch (err) {
-    const msg = getErrorMessage(err);
-    const noSoportada = /Acci[oó]n no soportada/.test(msg);
-    return {
-      reachable: !noSoportada,
-      atomicCampaignSave: false,
-      error: noSoportada ? 'El script desplegado es anterior: no conoce el guardado atómico.' : msg
-    };
-  }
-}

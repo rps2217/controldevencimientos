@@ -29,7 +29,6 @@ interface ModalsState {
   isConfigOpen: boolean;
   configInitialTab: GlobalConfigTab;
   isScannerOpen: boolean;
-  isMobilePistoleoOpen: boolean;
   isBulkEditOpen: boolean;
   isGmailModalOpen: boolean;
   gmailModalItems: InventoryItem[];
@@ -62,7 +61,6 @@ interface ModalsActions {
   setIsConfigOpen: (open: boolean) => void;
   openConfigModal: (tab?: GlobalConfigTab) => void;
   setIsScannerOpen: (open: boolean) => void;
-  setIsMobilePistoleoOpen: (open: boolean) => void;
   setIsBulkEditOpen: (open: boolean) => void;
   setIsGmailModalOpen: (open: boolean) => void;
   setGmailModalItems: (items: InventoryItem[]) => void;
@@ -104,7 +102,7 @@ const ModalsActionsContext = createContext<ModalsActions | null>(null);
 const NOOP_STATE: ModalsState = {
   isPmReportOpen: false, isScriptModalOpen: false, isConfigOpen: false,
   configInitialTab: 'sheets',
-  isScannerOpen: false, isMobilePistoleoOpen: false, isBulkEditOpen: false,
+  isScannerOpen: false, isBulkEditOpen: false,
   isGmailModalOpen: false, gmailModalItems: [], gmailDraftPreset: 'GENERAL', isWhatsAppModalOpen: false,
   whatsAppModalItems: [], isColumnManagerOpen: false, isQuickTraspasoOpen: false,
   quickTraspasoItem: null, isTicketConfigOpen: false, isBulkImportOpen: false,
@@ -122,7 +120,6 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isConfigOpenState, setIsConfigOpenState] = useState(false);
   const [configInitialTab, setConfigInitialTab] = useState<GlobalConfigTab>('sheets');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [isMobilePistoleoOpen, setIsMobilePistoleoOpen] = useState(false);
   const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
   const [isGmailModalOpenState, setIsGmailModalOpenState] = useState(false);
   const [gmailModalItems, setGmailModalItems] = useState<InventoryItem[]>([]);
@@ -194,7 +191,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const state = useMemo<ModalsState>(() => ({
     isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
+    isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
     isBulkActionsConfigOpen, isSyncAuditOpen, isMobileMenuOpen,
@@ -204,7 +201,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isFormatRulesModalOpen, isCommandPaletteOpen, isAutomationModalOpen,
   }), [
     isPmReportOpen, isScriptModalOpen, isConfigOpen, configInitialTab, isScannerOpen,
-    isMobilePistoleoOpen, isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
+    isBulkEditOpen, isGmailModalOpen, gmailModalItems, gmailDraftPreset,
     isWhatsAppModalOpen, whatsAppModalItems, isColumnManagerOpen,
     isQuickTraspasoOpen, quickTraspasoItem, isTicketConfigOpen, isBulkImportOpen,
     isBulkActionsConfigOpen, isSyncAuditOpen, isMobileMenuOpen,
@@ -245,7 +242,7 @@ export const ModalsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // el value inmutable entre renders sin engañar a exhaustive-deps.
   const actions = useMemo<ModalsActions>(() => ({
     setIsPmReportOpen, setIsScriptModalOpen, setIsConfigOpen, openConfigModal, setIsScannerOpen,
-    setIsMobilePistoleoOpen, setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
+    setIsBulkEditOpen, setIsGmailModalOpen, setGmailModalItems,
     setIsWhatsAppModalOpen, setWhatsAppModalItems, setIsColumnManagerOpen,
     setIsQuickTraspasoOpen, setQuickTraspasoItem, setIsTicketConfigOpen,
     setIsBulkImportOpen, setIsBulkActionsConfigOpen, setIsSyncAuditOpen, setIsMobileMenuOpen,
@@ -277,7 +274,7 @@ export function useModalsActions(): ModalsActions {
 const noop = () => {};
 const NOOP_ACTIONS: ModalsActions = {
   setIsPmReportOpen: noop, setIsScriptModalOpen: noop, setIsConfigOpen: noop, openConfigModal: noop,
-  setIsScannerOpen: noop, setIsMobilePistoleoOpen: noop, setIsBulkEditOpen: noop,
+  setIsScannerOpen: noop, setIsBulkEditOpen: noop,
   setIsGmailModalOpen: noop, setGmailModalItems: noop, setIsWhatsAppModalOpen: noop,
   setWhatsAppModalItems: noop, setIsColumnManagerOpen: noop, setIsQuickTraspasoOpen: noop,
   setQuickTraspasoItem: noop, setIsTicketConfigOpen: noop, setIsBulkImportOpen: noop,

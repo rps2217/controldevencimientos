@@ -196,7 +196,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
 
   return (
     <tr 
-      key={`item-${item._rowIndex || virtualIndex}`} 
+      key={`item-${item._rowIndex ?? virtualIndex}-${virtualIndex}`} 
       data-index={virtualIndex} 
       ref={measureElementRef} 
       onClick={() => { if (!isInlineEditMode) onClickItem(item); }}

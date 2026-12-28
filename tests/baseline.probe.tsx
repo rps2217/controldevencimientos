@@ -61,7 +61,7 @@ async function main() {
   console.log(' LÍNEA BASE DE RE-RENDERS (Fase 1)');
   console.log('========================================');
 
-  const { InventoryDashboard } = await import('../src/components/InventoryDashboard');
+  const { InventoryDashboard } = await import('../src/features/inventory');
 
   const view = await mount(
     <ToastProvider>

@@ -29,7 +29,6 @@ export const STORAGE_KEYS = {
   THEME_VARIANT: 'app_theme_variant',
   TABLE_DENSITY: 'app_table_density',
   TABLE_DENSITY_BY_VIEW: 'app_table_density_by_view',
-  ZEN_MODE: 'app_zen_mode',
   COL_WIDTHS: 'appsheet_col_widths',
   HIDDEN_COLS: 'appsheet_clone_hidden_cols',
   COL_ORDERS: 'appsheet_clone_col_orders',
@@ -40,18 +39,10 @@ export const STORAGE_KEYS = {
   SLICES_COLLAPSED: 'appsheet_slices_collapsed',
   FILTERS_VISIBLE: 'app_filters_visible',
   FILTER_BAR_CONFIG: 'app_filter_bar_config',
-  SHIFT_MISSIONS_EXPANDED: 'app_shift_missions_expanded',
 
   // Tareas operativas de turno y calendario
   OPERATIONAL_TASKS: 'appsheet_operational_tasks',
   OPERATIONAL_TASKS_COMPLETED: 'appsheet_operational_tasks_completed_dates',
-
-  // Sesiones de conteo e inventario cíclico
-  STOCK_COUNT_SESSIONS: 'app_stock_count_sessions_v1',
-  DELETED_SESSION_IDS: 'app_deleted_session_ids_v1',
-  CAMPAIGNS: 'app_inventory_campaigns_v1',
-  ACTIVE_CAMPAIGN_ID: 'app_active_campaign_id_v1',
-  LAST_CAMPAIGN_CLOUD_SYNC: 'app_last_campaign_cloud_sync',
 
   // Slices personalizados y control de visibilidad / eliminados
   CUSTOM_SLICES: 'appsheet_custom_slices',
@@ -72,10 +63,6 @@ export const sheetCacheKey = (sheetTitle: string): string =>
 
 /** Clave dinámica de ítems de demostración por vista. */
 export const demoItemsKey = (view: string): string => `app_demo_items_${view}`;
-
-/** Clave dinámica de lotes recientes por sesión de conteo. */
-export const stockCountRecentLotsKey = (sessionId: string): string =>
-  `stock_count_recent_lots_${sessionId}`;
 
 /**
  * URL oficial del Web App de Google Apps Script integrada por defecto en la aplicación.
@@ -398,6 +385,7 @@ export function migrateLegacyStorageKeys(): void {
       localStorage.setItem(STORAGE_KEYS.SHEET_CONFIG, legacyConfig);
     }
     localStorage.removeItem('appsheet_config');
+    localStorage.removeItem('app_zen_mode');
   } catch {
     // Storage no disponible (SSR / modo privado): la app sigue sin migración.
   }

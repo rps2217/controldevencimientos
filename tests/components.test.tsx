@@ -19,7 +19,6 @@ import { UiSettingsProvider } from '../src/context/UiSettingsContext';
 import { ViewConfigControlDrawer } from '../src/components/drawers/ViewConfigControlDrawer';
 import { DashboardTopNav, INCIDENCIAS_APPS_SCRIPT_URL } from '../src/components/navigation/DashboardTopNav';
 import { DashboardPageHeader } from '../src/components/navigation/DashboardPageHeader';
-import { ShiftMissionsBar } from '../src/components/dashboard/ShiftMissionsBar';
 import { useTableGrouping } from '../src/hooks/useTableGrouping';
 import { TicketConfigModal } from '../src/components/modals/TicketConfigModal';
 import { useTicketPrinting } from '../src/hooks/useTicketPrinting';
@@ -423,11 +422,10 @@ async function testTopNavGroupedToolsMenu() {
   await view.unmount();
 }
 
-async function testPageHeaderProgressiveFiltersAndShift() {
-  console.log('\n--- 16. Cabecera unificada: Filtros progresivos y botón Turno ---');
+async function testPageHeaderProgressiveFilters() {
+  console.log('\n--- 16. Cabecera unificada: Filtros progresivos ---');
 
   let filtersToggled: boolean | undefined;
-  let shiftToggled: boolean | undefined;
 
   const ctx = makeContext({
     activeView: 'main',
@@ -437,8 +435,6 @@ async function testPageHeaderProgressiveFiltersAndShift() {
     pmMetrics: { total: 10, retireNow: 2, drainage: 3, upcoming: 1, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
     areFiltersVisible: false,
     setAreFiltersVisible: (next: React.SetStateAction<boolean>) => { filtersToggled = typeof next === 'function' ? next(false) : next; },
-    isShiftMissionsOpen: false,
-    setIsShiftMissionsOpen: (next: React.SetStateAction<boolean>) => { shiftToggled = typeof next === 'function' ? next(false) : next; },
   });
 
   const view = await mount(
@@ -453,61 +449,13 @@ async function testPageHeaderProgressiveFiltersAndShift() {
 
   const buttons = Array.from(view.container.querySelectorAll('button'));
   const filtrosBtn = buttons.find(b => (b.textContent || '').includes('Filtros'));
-  const turnoBtn = buttons.find(b => (b.textContent || '').includes('Turno'));
 
   assert(!!filtrosBtn && (filtrosBtn.textContent || '').includes('2'),
     'el botón Filtros muestra el contador de filtros activos (2)', filtrosBtn?.textContent);
-  assert(!!turnoBtn && (turnoBtn.textContent || '').includes('5'),
-    'el botón Turno suma críticos (retireNow 2 + drainage 3 = 5)', turnoBtn?.textContent);
 
   if (filtrosBtn) await view.run(() => { filtrosBtn.click(); });
-  if (turnoBtn) await view.run(() => { turnoBtn.click(); });
 
   assert(filtersToggled === true, 'pulsar Filtros invoca setAreFiltersVisible(true)', filtersToggled);
-  assert(shiftToggled === true, 'pulsar Turno invoca setIsShiftMissionsOpen(true)', shiftToggled);
-
-  await view.unmount();
-}
-
-async function testShiftMissionsBarMetricsAndDomain() {
-  console.log('\n--- 17. ShiftMissionsBar: suma pmMetrics.drainage y filtra en minúsculas ---');
-
-  let appliedRadarFilter: string[] = [];
-  const ctx = makeContext({
-    activeView: 'main',
-    isShiftMissionsOpen: true,
-    tableCapabilities: new Set(['vencimiento']),
-    pmMetrics: { total: 12, retireNow: 2, drainage: 4, upcoming: 2, canjeProveedor: 1, mermaDirecta: 1, enRegla: 4 },
-    visibleTableSlices: [],
-    setPmRadarFilter: (updater: React.SetStateAction<string[]>) => {
-      appliedRadarFilter = typeof updater === 'function' ? updater(appliedRadarFilter) : updater;
-    },
-  });
-
-  const view = await mount(
-    <ModalsProvider>
-      <DashboardProvider value={ctx}>
-        <ShiftMissionsBar />
-      </DashboardProvider>
-    </ModalsProvider>
-  );
-
-  const text = view.text();
-  assert(text.includes('6 críticos'),
-    'suma retireNow (2) + drainage (4) = 6 críticos (fix del bug drainagePm)', text);
-  assert(!text.includes('Traspasos FRC'),
-    'en vista solo de vencimientos no muestra la tarjeta ajena de Traspasos FRC');
-
-  const filterBtn = Array.from(view.container.querySelectorAll('button'))
-    .find(b => (b.textContent || '').trim() === 'Filtrar');
-  if (filterBtn) {
-    await view.run(() => { filterBtn.click(); });
-  }
-  assert(
-    appliedRadarFilter.includes('retire_now') && appliedRadarFilter.includes('drainage'),
-    'el filtro de respaldo usa claves minúsculas compatibles con matchesPmRadarFilter',
-    appliedRadarFilter
-  );
 
   await view.unmount();
 }
@@ -636,15 +584,15 @@ async function testDashboardContextSplitIsolation() {
   });
 
   const UiSpy = React.memo(() => {
-    const { isShiftMissionsOpen } = useDashboardUI();
+    const { areFiltersVisible } = useDashboardUI();
     uiRenders++;
-    return <div data-testid="ui-spy">{isShiftMissionsOpen ? 'open' : 'closed'}</div>;
+    return <div data-testid="ui-spy">{areFiltersVisible ? 'open' : 'closed'}</div>;
   });
 
   const dataSlice = makeContext({ headers: HEADERS });
   const filterSlice = makeContext({ searchTerm: '' });
-  const uiSlice1 = makeContext({ isShiftMissionsOpen: false });
-  const uiSlice2 = makeContext({ isShiftMissionsOpen: true });
+  const uiSlice1 = makeContext({ areFiltersVisible: false });
+  const uiSlice2 = makeContext({ areFiltersVisible: true });
 
   const view = await mount(
     <DashboardProvider dataValue={dataSlice} filterValue={filterSlice} uiValue={uiSlice1}>
@@ -1408,8 +1356,7 @@ async function main() {
   await testImpresionEtiquetaRespetaConfig();
   await testScopedErrorBoundary();
   await testTopNavGroupedToolsMenu();
-  await testPageHeaderProgressiveFiltersAndShift();
-  await testShiftMissionsBarMetricsAndDomain();
+  await testPageHeaderProgressiveFilters();
   await testDashboardFilterPanelsOrthogonal();
   await testGlobalConfigModalInitialTab();
   await testMergeCloudConfigsOperationalTasks();

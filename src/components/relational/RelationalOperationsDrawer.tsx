@@ -465,8 +465,8 @@ export const RelationalOperationsDrawer: React.FC<RelationalOperationsDrawerProp
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {divergences.slice(0, 80).map((div) => (
-                        <tr key={div.rowIndex} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-200">
+                      {divergences.slice(0, 80).map((div, dIdx) => (
+                        <tr key={`div-${div.rowIndex}-${dIdx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 text-slate-700 dark:text-slate-200">
                           <td className="px-3 py-2 font-mono text-slate-400">#{div.rowIndex}</td>
                           <td className="px-3 py-2 font-mono font-bold">
                             {onJumpToMainWithSearch && div.sku !== '-' ? (
@@ -500,8 +500,8 @@ export const RelationalOperationsDrawer: React.FC<RelationalOperationsDrawerProp
                           </td>
                           <td className="px-3 py-2">
                             <div className="flex flex-wrap gap-1">
-                              {div.reasons.map(r => (
-                                <span key={r} className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold">
+                              {div.reasons.map((r, rIdx) => (
+                                <span key={`reason-${r}-${rIdx}`} className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold">
                                   {REASON_LABELS[r] || r}
                                 </span>
                               ))}
@@ -574,9 +574,9 @@ export const RelationalOperationsDrawer: React.FC<RelationalOperationsDrawerProp
 
               {filteredSuppliers.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {filteredSuppliers.map((sup) => (
+                  {filteredSuppliers.map((sup, sIdx) => (
                     <div
-                      key={sup.supplierKey}
+                      key={`sup-${sup.supplierKey || 'unknown'}-${sIdx}`}
                       className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2.5 shadow-2xs"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -616,7 +616,7 @@ export const RelationalOperationsDrawer: React.FC<RelationalOperationsDrawerProp
                       {sup.policySummaries.length > 0 && (
                         <div className="flex flex-wrap gap-1">
                           {sup.policySummaries.slice(0, 3).map((summary, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-medium">
+                            <span key={`pol-summary-${summary}-${i}`} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-medium">
                               {summary}
                             </span>
                           ))}
@@ -719,9 +719,9 @@ export const RelationalOperationsDrawer: React.FC<RelationalOperationsDrawerProp
 
               {healthReport.issues.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {healthReport.issues.slice(0, 12).map(issue => (
+                  {healthReport.issues.slice(0, 12).map((issue, iIdx) => (
                     <div
-                      key={issue.id}
+                      key={`issue-${issue.id}-${iIdx}`}
                       className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex items-start gap-2"
                     >
                       <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${

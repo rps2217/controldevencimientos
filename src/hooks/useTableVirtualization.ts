@@ -1,6 +1,6 @@
 import { useRef, useCallback, RefObject } from 'react';
 import { useVirtualizer, VirtualItem } from '@tanstack/react-virtual';
-import { DisplayRow } from './useInventoryFiltering';
+import { DisplayRow } from '../features/inventory/hooks/useInventoryFiltering';
 
 export interface UseTableVirtualizationResult {
   tableContainerRef: RefObject<HTMLDivElement | null>;

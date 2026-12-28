@@ -73,7 +73,7 @@ export const InventoryMobileList: React.FC = () => {
           if (row.type === 'header') {
             return (
               <div
-                key={'h-' + row.groupKey}
+                key={`h-${row.groupKey}-${idx}`}
                 className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 border-b border-slate-200/80 dark:border-slate-700/80 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-slate-700 dark:text-slate-200 backdrop-blur-xs flex items-center justify-between"
               >
                 <span className="truncate">{row.groupKey}</span>
@@ -105,7 +105,7 @@ export const InventoryMobileList: React.FC = () => {
 
           return (
             <div
-              key={item._entityKey ?? rowIndex ?? idx}
+              key={`mob-item-${item._rowIndex ?? item._entityKey ?? 'row'}-${idx}`}
               onClick={() => openItem(item)}
               className={`flex cursor-pointer items-start gap-1.5 px-2 py-2.5 transition-colors ${
                 isActive

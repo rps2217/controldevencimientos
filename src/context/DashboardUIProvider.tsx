@@ -28,7 +28,6 @@ export interface DashboardUIContextType {
   connectionStatus?: ConnectionHealthStatus;
   lastHealthCheck?: Date | null;
   healthErrorMessage?: string | null;
-  scriptSupportsAtomicSave?: boolean | null;
   offlineQueue?: OfflineMutation[];
   auditLog?: AuditLogEntry[];
   failedMutations?: OfflineMutation[];
@@ -65,8 +64,6 @@ export interface DashboardUIContextType {
   handleToggleSummaryView?: () => void;
   areFiltersVisible?: boolean;
   setAreFiltersVisible?: React.Dispatch<React.SetStateAction<boolean>>;
-  isShiftMissionsOpen?: boolean;
-  setIsShiftMissionsOpen?: React.Dispatch<React.SetStateAction<boolean>>;
   isWorkerProcessing?: boolean;
   isRelationalActive?: boolean;
   hiddenColumns?: Record<string, string[]>;

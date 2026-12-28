@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useOfflineSync } from './useOfflineSync';
-import type { FetchDataFn } from './useInventoryData';
+import type { FetchDataFn } from '../features/inventory/hooks/useInventoryData';
 import type { SheetConfig } from '../types';
 import { useToast } from '../components/common/ToastContainer';
 import { getErrorMessage } from '../utils/pureCalculations';

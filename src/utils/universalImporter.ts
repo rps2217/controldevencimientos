@@ -429,8 +429,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedSpreadshee
   const parsed = parseDelimitedText(await file.text());
   return {
     headers: parsed.headers,
-    // Las filas se entregan como registros para que los llamadores no tengan que
-    // conocer el formato; `importPharmacySnapshotToCampaign` acepta ambos.
+    // Las filas se entregan como registros estructurados por encabezado.
     rows: parsed.rows.map(cells => rowToObject(parsed.headers, cells)),
     totalRows: parsed.rows.length,
     sourceType: name.endsWith('.tsv') ? 'tsv' : 'csv',

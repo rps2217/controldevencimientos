@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
           name: 'Gestor de Vencimientos & Inventario',
           short_name: 'Vencimientos',
           description:
-            'Gestión especializada de vencimientos, auditoría de inventario y terminal de pistoleo para farmacias y bodegas.',
+            'Gestión especializada de fechas de vencimiento, políticas de retiro, incidencias FRC y catálogo maestro con Google Sheets.',
           theme_color: '#0f172a',
           background_color: '#090f1d',
           display: 'standalone',
@@ -62,14 +62,12 @@ export default defineConfig(({ mode }) => {
           globIgnores: [
             '**/vendor-charts-*.js',
             '**/AnalyticsDashboard-*.js',
-            '**/StockCountTerminal-*.js',
-            '**/CampaignConsolidationDashboard-*.js',
             '**/xlsx-*.js',
             '**/BluetoothPrinterModal-*.js',
           ],
           runtimeCaching: [
             {
-              urlPattern: /assets\/(vendor-charts|AnalyticsDashboard|StockCountTerminal|CampaignConsolidationDashboard|xlsx|BluetoothPrinterModal).*\.js$/i,
+              urlPattern: /assets\/(vendor-charts|AnalyticsDashboard|xlsx|BluetoothPrinterModal).*\.js$/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'on-demand-modules-cache',
@@ -145,8 +143,6 @@ export default defineConfig(({ mode }) => {
             }
             // Vistas y modales pesados lazy-loaded por ruta
             if (id.includes('AnalyticsDashboard')) return 'view-analytics';
-            if (id.includes('StockCountTerminal')) return 'view-stockcount';
-            if (id.includes('CampaignConsolidationDashboard')) return 'view-campaign';
             if (id.includes('BluetoothPrinterModal')) return 'modal-bluetooth';
             if (id.includes('UniversalImportModal')) return 'modal-import';
             if (id.includes('ItemFormModal')) return 'modal-itemform';
@@ -156,15 +152,11 @@ export default defineConfig(({ mode }) => {
             if (id.includes('GlobalConfigModal')) return 'modal-globalconfig';
             if (id.includes('GmailDraftModal')) return 'modal-gmail';
             if (id.includes('AutomationStudioModal')) return 'modal-automation';
-            if (id.includes('ErpSnapshotUploadModal')) return 'modal-erpsnapshot';
             if (id.includes('SyncAuditModal')) return 'modal-syncaudit';
             if (id.includes('TicketConfigModal')) return 'modal-ticketconfig';
             if (id.includes('ColumnManagerModal')) return 'modal-columnmanager';
             if (id.includes('CommandPaletteModal')) return 'modal-commandpalette';
             if (id.includes('BulkEditModal')) return 'modal-bulkedit';
-            if (id.includes('BulkSalesAdjustmentModal')) return 'modal-bulksales';
-            if (id.includes('CampaignQuickScanModal')) return 'modal-campaignscan';
-            if (id.includes('MobilePistoleoTerminalModal')) return 'modal-pistoleo';
             if (id.includes('OperationalTaskModal')) return 'modal-operational';
             if (id.includes('QuickTransferModal')) return 'modal-quicktransfer';
             if (id.includes('ScriptCodeModal')) return 'modal-scriptcode';

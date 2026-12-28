@@ -222,10 +222,10 @@ export const PolicySimulatorPanel: React.FC<PolicySimulatorPanelProps> = ({
                 className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
               >
                 <option value="">Todos los proveedores</option>
-                {snapshot.suppliers.map(s => {
+                {snapshot.suppliers.map((s, sIdx) => {
                   const key = s.rut || `NAME::${normalizeCleanText(s.name)}`;
                   return (
-                    <option key={key} value={key}>
+                    <option key={`${key}-${sIdx}`} value={key}>
                       {s.name || s.formattedRut}{s.formattedRut ? ` (${s.formattedRut})` : ''}
                     </option>
                   );
@@ -243,8 +243,8 @@ export const PolicySimulatorPanel: React.FC<PolicySimulatorPanelProps> = ({
                 className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
               >
                 <option value="">Todas las familias</option>
-                {families.map(f => (
-                  <option key={f} value={f}>{f}</option>
+                {families.map((f, fIdx) => (
+                  <option key={`${f}-${fIdx}`} value={f}>{f}</option>
                 ))}
               </select>
             </div>

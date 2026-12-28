@@ -598,9 +598,9 @@ export const InventoryTable: React.FC = () => {
                 const isInlineActive = isInlineDetail && activeDetailRowIndex === item._rowIndex;
                 const isFocused = focusedRowIndex !== null && filteredItems[focusedRowIndex]?._rowIndex === item._rowIndex;
                 return (
-                  <React.Fragment key={`row-group-${item._rowIndex ?? idx}`}>
+                  <React.Fragment key={`row-group-${item._rowIndex ?? idx}-${idx}`}>
                     <InventoryTableRow
-                      key={`item-${item._rowIndex || idx}`}
+                      key={`item-${item._rowIndex ?? idx}-${idx}`}
                       item={item}
                       virtualIndex={idx}
                       headers={headers}
