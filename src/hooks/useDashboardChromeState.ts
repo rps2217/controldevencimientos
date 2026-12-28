@@ -53,7 +53,7 @@ export const useDashboardChromeState = ({
     readRawStorage<TableDensity>(
       STORAGE_KEYS.TABLE_DENSITY,
       tableDensitySchema,
-      'compact'
+      'comfortable'
     )
   );
 
