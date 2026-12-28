@@ -57,7 +57,7 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
         className={`p-1 rounded-md transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
           hasSelection
             ? 'bg-blue-600 text-white font-bold ring-2 ring-blue-400 dark:ring-blue-500 shadow-xs'
-            : 'text-slate-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-200/80 dark:hover:bg-slate-600/80'
+            : 'text-[var(--app-ink-muted)] hover:text-blue-600 dark:hover:text-blue-400 hover:bg-[var(--app-table-hover)]'
         }`}
         title={`Filtrar por ${title}`}
       >
@@ -71,12 +71,12 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
 
       {isOpen && (
         <div
-          className={`absolute top-full ${alignRight ? 'right-0' : 'left-0'} mt-1.5 w-64 bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 z-50 overflow-hidden cursor-default`}
+          className={`absolute top-full ${alignRight ? 'right-0' : 'left-0'} mt-1.5 w-64 bg-[var(--app-surface-elevated)] rounded-2xl shadow-2xl border border-[var(--app-border-strong)] z-50 overflow-hidden cursor-default`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/60">
-            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider truncate">
+          <div className="px-3.5 py-2.5 border-b border-[var(--app-border)] flex justify-between items-center bg-[var(--app-chrome)]">
+            <span className="text-[11px] font-bold text-[var(--app-ink)] uppercase tracking-wider truncate">
               {title}
             </span>
             {hasSelection && (
@@ -94,20 +94,20 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
 
           {/* Search box if > 4 options */}
           {options.length > 4 && (
-            <div className="p-2 border-b border-slate-100 dark:border-slate-700/80 bg-white dark:bg-slate-800">
+            <div className="p-2 border-b border-[var(--app-border)] bg-[var(--app-surface)]">
               <div className="relative flex items-center">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 text-slate-400" />
+                <Search className="w-3.5 h-3.5 absolute left-2.5 text-[var(--app-ink-muted)]" />
                 <input
                   type="text"
                   placeholder="Buscar..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-8 pr-7 py-1 text-xs bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full pl-8 pr-7 py-1 text-xs bg-[var(--app-contrast-well)] border border-[var(--app-border)] text-[var(--app-ink)] placeholder:text-[var(--app-ink-muted)] rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 {search && (
                   <button
                     onClick={() => setSearch('')}
-                    className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute right-2 text-[var(--app-ink-muted)] hover:text-[var(--app-ink)]"
                     aria-label="Limpiar búsqueda"
                   >
                     <X className="w-3 h-3" />
@@ -120,7 +120,7 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
           {/* Options List */}
           <div className="max-h-60 overflow-y-auto py-1">
             {filteredOptions.length === 0 ? (
-              <div className="p-3 text-center text-xs text-slate-400 dark:text-slate-500">
+              <div className="p-3 text-center text-xs text-[var(--app-ink-muted)]">
                 Sin coincidencias
               </div>
             ) : (
@@ -133,13 +133,13 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
                       e.stopPropagation();
                       onToggle(opt.value, true);
                     }}
-                    className="w-full px-3.5 py-1.5 text-left flex items-center gap-2.5 hover:bg-blue-50/60 dark:hover:bg-slate-700/60 transition-colors cursor-pointer group"
+                    className="w-full px-3.5 py-1.5 text-left flex items-center gap-2.5 hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer group"
                   >
                     <div
                       className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
                         isSelected
                           ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 group-hover:border-blue-400'
+                          : 'border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] group-hover:border-blue-400'
                       }`}
                     >
                       {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -147,7 +147,7 @@ export const ColumnFilterMenu: React.FC<ColumnFilterMenuProps> = ({
                     {opt.icon && <span className="shrink-0">{opt.icon}</span>}
                     <span
                       className={`text-xs truncate font-medium ${
-                        opt.badgeClass || 'text-slate-700 dark:text-slate-200'
+                        opt.badgeClass || 'text-[var(--app-ink)]'
                       }`}
                       title={opt.label}
                     >

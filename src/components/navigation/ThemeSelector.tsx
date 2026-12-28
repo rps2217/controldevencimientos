@@ -3,10 +3,10 @@ import { Sun, Contrast, Check } from 'lucide-react';
 import { useUiSettings } from '../../context/UiSettingsContext';
 import type { ThemeMode } from '../../types';
 
-// Solo dos temas: Claro (actual) y Gris (oscuro neutro).
+// Solo dos temas: Claro (marfil / piedra cálida) y Gris (grises medios + alto contraste oscuro).
 const OPCIONES: { mode: ThemeMode; label: string; desc: string; icon: React.ReactNode }[] = [
-  { mode: 'light', label: 'Modo Claro', desc: 'Luminosidad diurna alta', icon: <Sun className="w-4 h-4 text-amber-500" /> },
-  { mode: 'dark-gray', label: 'Modo Gris', desc: 'Contraste neutro limpio', icon: <Contrast className="w-4 h-4 text-zinc-300" /> },
+  { mode: 'light', label: 'Modo Claro', desc: 'Marfil y piedra cálida', icon: <Sun className="w-4 h-4 text-amber-600" /> },
+  { mode: 'dark-gray', label: 'Modo Gris', desc: 'Grises medios y alto contraste', icon: <Contrast className="w-4 h-4 text-slate-300" /> },
 ];
 
 /**
@@ -37,7 +37,7 @@ export const ThemeSelector: React.FC = () => {
       <button
         type="button"
         onClick={() => setAbierto(!abierto)}
-        className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center justify-center cursor-pointer active:scale-95 shrink-0"
+        className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)] transition-colors flex items-center justify-center cursor-pointer active:scale-95 shrink-0"
         title={`Tema visual actual: ${actual.label}`}
         aria-label={`Tema visual actual: ${actual.label}. Cambiar tema`}
         aria-haspopup="true"
@@ -47,8 +47,8 @@ export const ThemeSelector: React.FC = () => {
       </button>
 
       {abierto && (
-        <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-2 z-50 text-xs animate-in fade-in slide-in-from-top-2 duration-150">
-          <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+        <div className="absolute right-0 mt-2 w-64 bg-[var(--app-surface-elevated)] rounded-2xl shadow-2xl border border-[var(--app-border-strong)] p-2 z-50 text-xs animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-[var(--app-ink-muted)] tracking-wider">
             Tema Visual & Ergonomía
           </div>
           {OPCIONES.map(({ mode, label, desc, icon }) => (
@@ -57,15 +57,15 @@ export const ThemeSelector: React.FC = () => {
               onClick={() => { setThemeMode(mode); setAbierto(false); }}
               className={`w-full flex items-start justify-between p-2.5 rounded-xl transition-colors cursor-pointer text-left ${
                 themeMode === mode
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-bold'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold'
+                  : 'text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)]'
               }`}
             >
               <div className="flex items-start gap-2.5">
                 <div className="mt-0.5 shrink-0">{icon}</div>
                 <div>
                   <div className="text-xs font-bold leading-tight">{label}</div>
-                  <div className="text-[10px] font-normal text-slate-400 dark:text-slate-500 leading-tight mt-0.5">{desc}</div>
+                  <div className="text-[10px] font-normal text-[var(--app-ink-muted)] leading-tight mt-0.5">{desc}</div>
                 </div>
               </div>
               {themeMode === mode && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />}

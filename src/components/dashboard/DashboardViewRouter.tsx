@@ -236,12 +236,12 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         </Suspense>
       ) : !activeSheet && !loading && items.length === 0 && filteredItems.length === 0 ? (
         <div className="flex h-full w-full items-start justify-center pt-10 md:pt-16">
-          <div className="w-full max-w-md rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
-              <Package className="h-6 w-6 text-slate-400 dark:text-slate-500" />
+          <div className="w-full max-w-md rounded-2xl border border-dashed border-[var(--app-border-strong)] bg-[var(--app-surface)] px-6 py-10 text-center shadow-sm">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--app-contrast-well)] border border-[var(--app-border)]">
+              <Package className="h-6 w-6 text-[var(--app-ink-muted)]" />
             </div>
-            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Aún no hay una hoja asignada</h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">Elige la pestaña de tu Google Sheet que contiene los vencimientos para empezar a trabajar.</p>
+            <h3 className="text-base font-bold text-[var(--app-ink)]">Aún no hay una hoja asignada</h3>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--app-ink-muted)]">Elige la pestaña de tu Google Sheet que contiene los vencimientos para empezar a trabajar.</p>
             <button onClick={() => setIsConfigOpen(true)} className="mt-5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700">
               Abrir Configuración
             </button>
@@ -249,7 +249,7 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
         </div>
       ) : (
         <div className={`flex-1 flex ${detailDrawerPosition === 'bottom' && selectedProduct ? 'flex-col' : 'flex-row'} gap-3 lg:gap-4 min-h-0 overflow-hidden relative h-full`}>
-          <div className="flex-1 min-w-0 h-full [contain:layout_style]">
+          <div className="flex-1 min-w-0 h-full [contain:layout_style] rounded-xl border border-[var(--app-border-strong)] shadow-sm overflow-hidden">
             <DashboardTableContainer />
           </div>
           {detailDrawerPosition !== 'inline' && (

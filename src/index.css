@@ -8,8 +8,30 @@
 @variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  :root {
+    --app-canvas: #e6dfd3;
+    --app-chrome: #f2ede3;
+    --app-chrome-hover: #e6ded0;
+    --app-contrast-well: #e8e1d4;
+    --app-surface: #f7f3eb;
+    --app-surface-elevated: #fcfaf6;
+    --app-table-bg: #faf7f1;
+    --app-table-alt: #eee7d9;
+    --app-table-hover: #e3dac8;
+    --app-table-thead: #dfd6c5;
+    --app-table-thead-hover: #d5cab6;
+    --app-table-thead-ink: #2a241c;
+    --app-table-group: #e6dfd0;
+    --app-border: #d4cab7;
+    --app-border-strong: #b7aa94;
+    --app-ink: #1f1b16;
+    --app-ink-muted: #615849;
+  }
+
   html {
     font-family: var(--font-sans);
+    background-color: var(--app-canvas);
+    color: var(--app-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -20,25 +42,43 @@
 
   html.dark {
     color-scheme: dark;
-    background-color: #020617;
-    color: #f8fafc;
+    background-color: #22252b;
+    color: #f1f3f6;
   }
 
-  /* Variant 2: Oscuro Gris Neutro (Zinc / Charcoal) */
+  /* Oscuro Gris Contrastado: superficies gris medio-claro con encabezados y anclas oscuras */
   html.dark.theme-gray {
-    background-color: #09090b !important;
-    color: #f4f4f5;
-    --color-slate-950: #09090b;
-    --color-slate-900: #18181b;
-    --color-slate-800: #27272a;
-    --color-slate-700: #3f3f46;
-    --color-slate-600: #52525b;
-    --color-slate-500: #71717a;
-    --color-slate-400: #a1a1aa;
-    --color-slate-300: #d4d4d8;
-    --color-slate-200: #e4e4e7;
-    --color-slate-100: #f4f4f5;
-    --color-slate-50:  #fafafa;
+    --app-canvas: #22252b;
+    --app-chrome: #2a2e36;
+    --app-chrome-hover: #383e49;
+    --app-contrast-well: #16191f;
+    --app-surface: #2e333b;
+    --app-surface-elevated: #363c46;
+    --app-table-bg: #2e333b;
+    --app-table-alt: #373d47;
+    --app-table-hover: #424956;
+    --app-table-thead: #14171c;
+    --app-table-thead-hover: #1d2129;
+    --app-table-thead-ink: #eef1f6;
+    --app-table-group: #1d2128;
+    --app-border: #4b5362;
+    --app-border-strong: #606a7c;
+    --app-ink: #f1f3f6;
+    --app-ink-muted: #b6bfcd;
+
+    background-color: var(--app-canvas);
+    color: var(--app-ink);
+    --color-slate-950: #15181e;
+    --color-slate-900: #292d35;
+    --color-slate-800: #353b45;
+    --color-slate-700: #49515f;
+    --color-slate-600: #5d6778;
+    --color-slate-500: #9099a8;
+    --color-slate-400: #b5becb;
+    --color-slate-300: #d5dce4;
+    --color-slate-200: #e7ebf0;
+    --color-slate-100: #f2f4f7;
+    --color-slate-50:  #f8f9fb;
   }
 
 }
@@ -55,11 +95,17 @@
 
 @layer components {
   .app-panel {
-    @apply rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900;
+    @apply rounded-xl border shadow-sm;
+    background-color: var(--app-surface);
+    border-color: var(--app-border);
+    color: var(--app-ink);
   }
   
   .app-input {
-    @apply rounded-lg border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100;
+    @apply rounded-lg border focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 outline-none transition-all;
+    background-color: var(--app-surface-elevated);
+    border-color: var(--app-border-strong);
+    color: var(--app-ink);
   }
 
   .app-button {

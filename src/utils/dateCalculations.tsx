@@ -233,51 +233,51 @@ export function getItemStatus(item: InventoryItem, headers: string[], colContext
   const { code, actionType, daysToRetire, daysToExpiry } = computeItemRawStatus(item, headers, colContext);
 
   let label = 'En Tiempo';
-  let color = 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
-  let icon = <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />;
+  let color = 'bg-[#eae3d5] dark:bg-[#191d24] text-[#352e24] dark:text-slate-200 border-[#cfc4b0] dark:border-[#556072]';
+  let icon = <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />;
 
   let actionLabel = 'En Regla';
-  let actionColor = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700';
-  let actionIcon = <CheckCircle2 className="w-3 h-3 text-emerald-600" />;
+  let actionColor = 'bg-[#eae3d5] dark:bg-[#191d24] text-[#4b4236] dark:text-slate-300 border-[#cfc4b0] dark:border-[#556072]';
+  let actionIcon = <CheckCircle2 className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />;
 
   if (actionType === 'CANJE_PROVEEDOR') {
     actionLabel = 'Canje Proveedor';
-    actionColor = 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 font-bold';
-    actionIcon = <ArrowLeftRight className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />;
+    actionColor = 'bg-indigo-100/90 dark:bg-indigo-950/90 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700 font-bold';
+    actionIcon = <ArrowLeftRight className="w-3 h-3 text-indigo-700 dark:text-indigo-300" />;
   } else if (actionType === 'MERMA_DIRECTA') {
     actionLabel = 'Merma Directa';
-    actionColor = 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 font-bold';
-    actionIcon = <Trash2 className="w-3 h-3 text-rose-600 dark:text-rose-400" />;
+    actionColor = 'bg-rose-100/90 dark:bg-rose-950/90 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700 font-bold';
+    actionIcon = <Trash2 className="w-3 h-3 text-rose-700 dark:text-rose-300" />;
   } else if (actionType === 'VENTA_DRENAJE') {
     actionLabel = 'Drenaje PM';
-    actionColor = 'bg-orange-50 dark:bg-orange-950/70 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800 font-bold';
-    actionIcon = <Flame className="w-3 h-3 text-orange-600 dark:text-orange-400" />;
+    actionColor = 'bg-orange-100/90 dark:bg-orange-950/90 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-700 font-bold';
+    actionIcon = <Flame className="w-3 h-3 text-orange-700 dark:text-orange-300" />;
   }
 
   if (code === 'EXPIRED') {
     label = actionType === 'CANJE_PROVEEDOR' ? 'Vencido (Canje)' : 'Vencido (Merma)';
     color = actionType === 'CANJE_PROVEEDOR'
-      ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800 font-bold'
-      : 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/80 font-bold';
+      ? 'bg-indigo-100 dark:bg-indigo-950/90 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700 font-bold'
+      : 'bg-rose-100 dark:bg-rose-950/90 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700 font-bold';
     icon = actionType === 'CANJE_PROVEEDOR'
-      ? <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-      : <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />;
+      ? <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-300" />
+      : <AlertCircle className="w-3.5 h-3.5 text-rose-700 dark:text-rose-300" />;
   } else if (code === 'RETIRE_NOW') {
     label = actionType === 'CANJE_PROVEEDOR' ? 'Retiro Canje Hoy' : 'Retiro Inmediato';
     color = actionType === 'CANJE_PROVEEDOR'
-      ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-800 font-bold'
-      : 'bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-200 border-red-200 dark:border-red-800 font-bold';
+      ? 'bg-indigo-100 dark:bg-indigo-950/90 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700 font-bold'
+      : 'bg-red-100 dark:bg-red-950/90 text-red-900 dark:text-red-200 border-red-300 dark:border-red-700 font-bold';
     icon = actionType === 'CANJE_PROVEEDOR'
-      ? <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-      : <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />;
+      ? <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-300" />
+      : <AlertTriangle className="w-3.5 h-3.5 text-red-700 dark:text-red-300" />;
   } else if (code === 'UPCOMING') {
     label = actionType === 'CANJE_PROVEEDOR' ? `Próx. Canje (${daysToRetire}d)` : `Próx. Retiro (${daysToRetire}d)`;
-    color = 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/80 font-semibold';
-    icon = <Clock3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />;
+    color = 'bg-amber-100 dark:bg-amber-950/90 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700 font-semibold';
+    icon = <Clock3 className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />;
   } else if (code === 'DRAINAGE_PM') {
     label = `Alerta Drenaje PM (${daysToRetire}d)`;
-    color = 'bg-orange-100 dark:bg-orange-950/70 text-orange-900 dark:text-orange-200 border-orange-200 dark:border-orange-800/80 font-semibold';
-    icon = <Flame className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />;
+    color = 'bg-orange-100 dark:bg-orange-950/90 text-orange-900 dark:text-orange-200 border-orange-300 dark:border-orange-700 font-semibold';
+    icon = <Flame className="w-3.5 h-3.5 text-orange-700 dark:text-orange-300" />;
   }
 
   return { 

@@ -19,18 +19,18 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; 
   const itemClass = (active: boolean) =>
     `flex w-full items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-3'} rounded-lg py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
       active
-        ? 'bg-blue-600 text-white'
-        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+        ? 'bg-blue-600 text-white shadow-xs'
+        : 'text-[var(--app-ink)]/85 hover:bg-[var(--app-chrome-hover)] hover:text-[var(--app-ink)]'
     }`;
 
   return (
-    <aside className={`${forceExpanded ? 'w-full' : isCollapsed ? 'w-16' : 'w-60'} flex shrink-0 flex-col border-r border-slate-200 bg-white transition-all dark:border-slate-800 dark:bg-slate-900`}>
+    <aside className={`${forceExpanded ? 'w-full' : isCollapsed ? 'w-16' : 'w-60'} flex shrink-0 flex-col border-r border-[var(--app-border)] bg-[var(--app-chrome)] transition-all`}>
       {!hideHeader && (
-        <div className={`flex items-center border-b border-slate-100 px-3.5 h-13 dark:border-slate-800 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+        <div className={`flex items-center border-b border-[var(--app-border)] px-3.5 h-13 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
           {!isCollapsed && (
             <div className="flex items-center gap-2.5 min-w-0">
               <AppBrandIcon className="w-7 h-7 shrink-0" />
-              <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <span className="truncate text-sm font-bold tracking-tight text-[var(--app-ink)]">
                 Vencimientos
               </span>
             </div>
@@ -39,7 +39,7 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; 
             <button
               type="button"
               onClick={() => setIsSidebarCollapsed(!isCollapsed)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+              className="rounded-lg p-1.5 text-[var(--app-ink-muted)] hover:bg-[var(--app-chrome-hover)] hover:text-[var(--app-ink)] transition-colors cursor-pointer"
               aria-label={isCollapsed ? 'Expandir menú' : 'Colapsar menú'}
               title={isCollapsed ? 'Expandir menú' : 'Colapsar menú'}
             >
@@ -86,7 +86,7 @@ export const Sidebar: React.FC<{ forceExpanded?: boolean; hideHeader?: boolean; 
             );
           })}
       </nav>
-      <div className="border-t border-slate-100 p-2.5 dark:border-slate-800">
+      <div className="border-t border-[var(--app-border)] p-2.5">
         <button
           type="button"
           className={itemClass(isSettingsActive)}

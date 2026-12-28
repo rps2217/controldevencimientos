@@ -50,18 +50,18 @@ export const InventoryMobileList: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-slate-900">
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pb-20">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--app-table-bg)]">
+      <div className="flex-1 overflow-y-auto divide-y divide-[var(--app-border)] pb-20">
         {rows.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
-            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+            <p className="text-sm font-medium text-[var(--app-ink-muted)]">
               {hasActiveFilters ? 'Sin resultados para los filtros activos.' : 'Sin registros para mostrar.'}
             </p>
             {hasActiveFilters && dashboard.clearAllFilters && (
               <button
                 type="button"
                 onClick={dashboard.clearAllFilters}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--app-ink)] hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer"
               >
                 <FilterX className="h-3.5 w-3.5" />
                 <span>Limpiar filtros</span>
@@ -74,10 +74,10 @@ export const InventoryMobileList: React.FC = () => {
             return (
               <div
                 key={`h-${row.groupKey}-${idx}`}
-                className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 border-b border-slate-200/80 dark:border-slate-700/80 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-slate-700 dark:text-slate-200 backdrop-blur-xs flex items-center justify-between"
+                className="sticky top-0 z-10 bg-[var(--app-table-group)] border-b border-[var(--app-border-strong)] px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-[var(--app-ink)] flex items-center justify-between"
               >
                 <span className="truncate">{row.groupKey}</span>
-                <span className="font-mono tabular-nums text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 ml-2">
+                <span className="font-mono tabular-nums text-[10px] font-semibold text-[var(--app-ink-muted)] shrink-0 ml-2">
                   {row.count}
                 </span>
               </div>
@@ -109,10 +109,12 @@ export const InventoryMobileList: React.FC = () => {
               onClick={() => openItem(item)}
               className={`flex cursor-pointer items-start gap-1.5 px-2 py-2.5 transition-colors ${
                 isActive
-                  ? 'bg-blue-50/80 dark:bg-blue-950/40'
+                  ? 'bg-blue-100/75 dark:bg-blue-950/75'
                   : checked
-                  ? 'bg-blue-50/50 dark:bg-blue-950/25'
-                  : 'active:bg-slate-50 dark:active:bg-slate-800/70'
+                  ? 'bg-blue-100/50 dark:bg-blue-950/45'
+                  : idx % 2 === 1
+                  ? 'bg-[var(--app-table-alt)] active:bg-[var(--app-table-hover)]'
+                  : 'bg-[var(--app-table-bg)] active:bg-[var(--app-table-hover)]'
               }`}
             >
               {/* Hitbox táctil mínimo de 44×44px */}
@@ -129,13 +131,13 @@ export const InventoryMobileList: React.FC = () => {
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => dashboard.onSelectRow?.(rowIndex, e.target.checked)}
                   aria-label={'Seleccionar ' + (sku || 'fila')}
-                  className="h-5 w-5 cursor-pointer rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
+                  className="h-5 w-5 cursor-pointer rounded border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-blue-600 focus:ring-blue-500"
                 />
               </div>
 
               <div className="min-w-0 flex-1 pr-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono tabular-nums text-[13px] font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="truncate font-mono tabular-nums text-[13px] font-semibold text-[var(--app-ink)]">
                     {sku || '-'}
                   </span>
                   {status && (
@@ -147,8 +149,8 @@ export const InventoryMobileList: React.FC = () => {
                     <span
                       className={`shrink-0 inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
                         resolution.isResolved
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
-                          : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/75 dark:text-emerald-200'
+                          : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/75 dark:text-amber-200'
                       }`}
                     >
                       {resolution.isResolved ? 'Realizado' : 'Pendiente'}
@@ -156,19 +158,19 @@ export const InventoryMobileList: React.FC = () => {
                   )}
                 </div>
                 {desc && (
-                  <p className="truncate text-xs text-slate-600 dark:text-slate-300 mt-0.5">{desc}</p>
+                  <p className="truncate text-xs text-[var(--app-ink)]/85 mt-0.5">{desc}</p>
                 )}
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--app-ink-muted)] tabular-nums">
                   {hasDate && <span>Vto: {formatDisplayDate(dateVal)}</span>}
-                  {hasDate && (hasQty || hasProvider || showActionTag) && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
+                  {hasDate && (hasQty || hasProvider || showActionTag) && <span aria-hidden="true" className="text-[var(--app-border-strong)]">·</span>}
                   {hasQty && <span>Cant: {String(qty)}</span>}
-                  {hasQty && (hasProvider || showActionTag) && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
+                  {hasQty && (hasProvider || showActionTag) && <span aria-hidden="true" className="text-[var(--app-border-strong)]">·</span>}
                   {showActionTag && status && (
-                    <span className={status.actionType === 'CANJE_PROVEEDOR' ? 'font-semibold text-indigo-600 dark:text-indigo-400' : 'font-semibold text-rose-600 dark:text-rose-400'}>
+                    <span className={status.actionType === 'CANJE_PROVEEDOR' ? 'font-semibold text-indigo-700 dark:text-indigo-300' : 'font-semibold text-rose-700 dark:text-rose-300'}>
                       {status.actionType === 'CANJE_PROVEEDOR' ? 'Canje' : 'Merma'}
                     </span>
                   )}
-                  {showActionTag && hasProvider && <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>}
+                  {showActionTag && hasProvider && <span aria-hidden="true" className="text-[var(--app-border-strong)]">·</span>}
                   {hasProvider && <span className="truncate">{resolveProviderDisplay(provider, providerMap)}</span>}
                 </div>
               </div>

@@ -185,18 +185,18 @@ export const InventoryTable: React.FC = () => {
     <div className="flex-1 overflow-hidden flex flex-col h-full min-h-0 [contain:layout_style]">
       <div className="flex-1 overflow-auto relative p-0 [contain:strict]" ref={tableContainerRef}>
         <table className="text-left border-collapse block md:table w-full md:w-[max-content] md:table-fixed" style={{ minWidth: '100%', tableLayout: 'fixed' }}>
-          <thead className="hidden md:table-header-group bg-slate-50/95 dark:bg-slate-900/95 sticky top-0 border-b border-slate-200/90 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider select-none z-10 backdrop-blur-xs">
+          <thead className="hidden md:table-header-group bg-[var(--app-table-thead)] sticky top-0 border-b-2 border-[var(--app-border-strong)] text-[11px] font-bold text-[var(--app-table-thead-ink)] uppercase tracking-wider select-none z-10 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
             <tr>
               <th 
-                className={`${paddingClass} text-center bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800 ${
-                  isSticky ? 'sticky left-0 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]' : ''
+                className={`${paddingClass} text-center bg-[var(--app-table-thead)] border-b-2 border-[var(--app-border-strong)] border-r border-[var(--app-border)]/70 ${
+                  isSticky ? 'sticky left-0 z-20 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.18)]' : ''
                 }`} 
                 style={{ width: '48px', minWidth: '48px', maxWidth: '48px', ...(isSticky ? { left: 0 } : {}) }}
               >
                 <div className="flex items-center justify-center">
                   <input
                     type="checkbox"
-                    className="w-4 h-4 text-blue-600 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-800 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 text-blue-600 rounded border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] focus:ring-blue-500 cursor-pointer"
                     checked={filteredItems.length > 0 && filteredItems.every((i: InventoryItem) => selectedRowIdSet.has(Number(i._rowIndex)))}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -212,15 +212,15 @@ export const InventoryTable: React.FC = () => {
               {showRowCol && (
                 <th 
                   style={{ width: `${rowColWidth}px`, minWidth: `${rowColWidth}px`, maxWidth: `${rowColWidth}px`, ...(isSticky ? { left: '48px' } : {}) }} 
-                  className={`${paddingClass} text-center text-slate-500 dark:text-slate-400 bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold ${
-                    isSticky ? 'sticky left-[48px] z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]' : ''
+                  className={`${paddingClass} text-center text-[var(--app-table-thead-ink)] bg-[var(--app-table-thead)] border-b-2 border-[var(--app-border-strong)] border-r border-[var(--app-border)]/70 relative group font-bold ${
+                    isSticky ? 'sticky left-[48px] z-20 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.18)]' : ''
                   }`}
                 >
                   {groupByColumn && groupByColumn !== 'none' ? (
                     <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={collapseAllGroups}
-                        className="p-1 rounded bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-500 transition-colors cursor-pointer shrink-0"
+                        className="p-1 rounded bg-[var(--app-surface-elevated)] text-[var(--app-ink)] border border-[var(--app-border)] hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer shrink-0"
                         title="Contraer todos los grupos"
                       >
                         <svg className="w-3 h-3 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -229,7 +229,7 @@ export const InventoryTable: React.FC = () => {
                       </button>
                       <button
                         onClick={expandAllGroups}
-                        className="p-1 rounded bg-slate-200 dark:bg-slate-600 text-slate-600 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-500 transition-colors cursor-pointer shrink-0"
+                        className="p-1 rounded bg-[var(--app-surface-elevated)] text-[var(--app-ink)] border border-[var(--app-border)] hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer shrink-0"
                         title="Expandir todos los grupos"
                       >
                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -247,7 +247,7 @@ export const InventoryTable: React.FC = () => {
                       resizingCol?.colId === '_row' ? 'bg-blue-600 w-2.5' : ''
                     }`}
                   >
-                    <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                    <div className="w-[1px] h-3.5 bg-[var(--app-border-strong)] group-hover:bg-blue-500"></div>
                   </div>
                 </th>
               )}
@@ -255,7 +255,7 @@ export const InventoryTable: React.FC = () => {
               {showExpiryCol && (
                 <th 
                   style={{ width: `${getColWidth('_status', 'Estado / Radar PM')}px`, minWidth: `${getColWidth('_status', 'Estado / Radar PM')}px`, maxWidth: `${getColWidth('_status', 'Estado / Radar PM')}px` }} 
-                  className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold`}
+                  className={`${paddingClass} bg-[var(--app-table-thead)] text-[var(--app-table-thead-ink)] border-b-2 border-[var(--app-border-strong)] border-r border-[var(--app-border)]/70 relative group font-bold`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full min-w-0 pr-1">
                     <span className="truncate pr-1">Estado / Radar PM</span>
@@ -281,7 +281,7 @@ export const InventoryTable: React.FC = () => {
                       resizingCol?.colId === '_status' ? 'bg-blue-600 w-2.5' : ''
                     }`}
                   >
-                     <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                     <div className="w-[1px] h-3.5 bg-[var(--app-border-strong)] group-hover:bg-blue-500"></div>
                   </div>
                 </th>
               )}
@@ -289,7 +289,7 @@ export const InventoryTable: React.FC = () => {
               {showResolutionCol && (
                 <th 
                   style={{ width: `${getColWidth('_res_status', 'Estado Gestión')}px`, minWidth: `${getColWidth('_res_status', 'Estado Gestión')}px`, maxWidth: `${getColWidth('_res_status', 'Estado Gestión')}px` }} 
-                  className={`${paddingClass} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group font-bold`}
+                  className={`${paddingClass} bg-[var(--app-table-thead)] text-[var(--app-table-thead-ink)] border-b-2 border-[var(--app-border-strong)] border-r border-[var(--app-border)]/70 relative group font-bold`}
                 >
                   <div className="truncate pr-2">Estado Gestión</div>
                   <div
@@ -299,7 +299,7 @@ export const InventoryTable: React.FC = () => {
                       resizingCol?.colId === '_res_status' ? 'bg-blue-600 w-2.5' : ''
                     }`}
                   >
-                    <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                    <div className="w-[1px] h-3.5 bg-[var(--app-border-strong)] group-hover:bg-blue-500"></div>
                   </div>
                 </th>
               )}
@@ -322,7 +322,7 @@ export const InventoryTable: React.FC = () => {
                   <th 
                     key={header} 
                     style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
-                    className={`${paddingClass} ${isNumericCol ? 'text-right' : 'text-left'} bg-slate-50/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 border-b border-slate-200/90 dark:border-slate-800 relative group transition-all cursor-grab active:cursor-grabbing hover:bg-slate-100/90 dark:hover:bg-slate-800 select-none ${
+                    className={`${paddingClass} ${isNumericCol ? 'text-right' : 'text-left'} bg-[var(--app-table-thead)] text-[var(--app-table-thead-ink)] border-b-2 border-[var(--app-border-strong)] border-r border-[var(--app-border)]/70 last:border-r-0 relative group transition-all cursor-grab active:cursor-grabbing hover:bg-[var(--app-table-thead-hover)] select-none ${
                       isDraggingThis ? 'opacity-40 scale-[0.98]' : ''
                     } ${
                       isDropTarget ? 'ring-2 ring-blue-500 ring-inset bg-blue-50/50 dark:bg-blue-950/50 shadow-inner' : ''
@@ -452,7 +452,7 @@ export const InventoryTable: React.FC = () => {
                         isResizingThis ? 'bg-blue-600 w-2.5' : ''
                       }`}
                     >
-                      <div className="w-[1px] h-3 bg-slate-300 dark:bg-slate-500 group-hover:bg-blue-500"></div>
+                      <div className="w-[1px] h-3.5 bg-[var(--app-border-strong)] group-hover:bg-blue-500"></div>
                     </div>
                   </th>
                 );
@@ -461,7 +461,7 @@ export const InventoryTable: React.FC = () => {
               {/* Fixed Actions Column Header */}
               {showActionsCol && (
                 <th
-                  className={`${paddingClass} text-right bg-slate-50/95 dark:bg-slate-900/95 text-slate-500 dark:text-slate-400 border-b border-slate-200/90 dark:border-slate-800 font-bold sticky right-0 z-10 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.12)]`}
+                  className={`${paddingClass} text-right bg-[var(--app-table-thead)] text-[var(--app-table-thead-ink)] border-b-2 border-[var(--app-border-strong)] border-l border-[var(--app-border)]/70 font-bold sticky right-0 z-10 shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.22)]`}
                   style={{ width: '110px', minWidth: '110px', maxWidth: '110px' }}
                 >
                   Acciones
@@ -469,12 +469,12 @@ export const InventoryTable: React.FC = () => {
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm text-slate-700 dark:text-slate-200 block md:table-row-group">
+          <tbody className="divide-y divide-[var(--app-border)] bg-[var(--app-table-bg)] text-sm text-[var(--app-ink)] block md:table-row-group">
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={visibleHeaders.length + extraCols} className="p-12 text-center">
+                <td colSpan={visibleHeaders.length + extraCols} className="p-12 text-center bg-[var(--app-table-bg)]">
                   <div className="inline-flex flex-col items-center gap-3 max-w-sm">
-                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                    <p className="text-sm font-medium text-[var(--app-ink-muted)]">
                       {dashboard.hasActiveFilters
                         ? 'No hay registros que coincidan con los filtros activos.'
                         : 'No hay datos cargados en esta hoja.'}
@@ -483,7 +483,7 @@ export const InventoryTable: React.FC = () => {
                       <button
                         type="button"
                         onClick={dashboard.clearAllFilters}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--app-ink)] hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer"
                       >
                         <FilterX className="w-3.5 h-3.5" />
                         <span>Limpiar filtros</span>
@@ -518,7 +518,7 @@ export const InventoryTable: React.FC = () => {
                       data-index={virtualRow.index}
                       ref={measureElementRef}
                       onClick={() => toggleGroupCollapse?.(rowData.groupKey)}
-                      className="bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 cursor-pointer select-none border-y-2 border-slate-200 dark:border-slate-700 transition-colors"
+                      className="bg-[var(--app-table-group)] hover:bg-[var(--app-table-hover)] cursor-pointer select-none border-y-2 border-[var(--app-border-strong)] transition-colors"
                       title={isCollapsed ? 'Clic para expandir grupo' : 'Clic para contraer grupo'}
                     >
                       <td
@@ -527,29 +527,29 @@ export const InventoryTable: React.FC = () => {
                       >
                         <div className="flex items-center gap-2 sm:gap-3.5 flex-wrap min-w-0 max-w-full overflow-hidden">
                           {/* Chevron Icon */}
-                          <div className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                          <div className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/70 text-blue-800 dark:text-blue-200 flex items-center justify-center shrink-0 border border-blue-200/80 dark:border-blue-700/70">
                             <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`} />
                           </div>
 
                           {/* Group Field Name & Value */}
                           <div className="flex items-center gap-1.5 min-w-0 shrink-0">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+                            <span className="text-xs text-[var(--app-ink-muted)] font-semibold shrink-0">
                               {groupByColumn}:
                             </span>
-                            <span className="font-extrabold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate max-w-[200px] sm:max-w-none">
+                            <span className="font-extrabold text-[var(--app-ink)] text-xs sm:text-sm truncate max-w-[200px] sm:max-w-none">
                               {rowData.groupKey}
                             </span>
                           </div>
 
                           {/* Count Badge */}
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono font-bold shrink-0">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/80 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 font-mono font-bold shrink-0">
                             {rowData.count} {rowData.count === 1 ? 'reg.' : 'registros'}
                           </span>
 
                           {/* Group Selection Checkbox Button */}
                           {groupRowIndexes.length > 0 && (
                             <div 
-                              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-600 hover:border-blue-500 transition-colors shadow-2xs cursor-pointer shrink-0"
+                              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] hover:border-blue-500 transition-colors shadow-2xs cursor-pointer shrink-0"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <input
@@ -571,10 +571,10 @@ export const InventoryTable: React.FC = () => {
                                     }
                                   }
                                 }}
-                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                className="w-3.5 h-3.5 rounded border-[var(--app-border-strong)] text-blue-600 focus:ring-blue-500 cursor-pointer"
                                 title={isAllGroupSelected ? 'Deseleccionar grupo' : 'Seleccionar grupo'}
                               />
-                              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                              <span className="text-xs font-bold text-[var(--app-ink)]">
                                 {isAllGroupSelected 
                                   ? 'Grupo' 
                                   : isSomeGroupSelected 
@@ -585,7 +585,7 @@ export const InventoryTable: React.FC = () => {
                           )}
 
                           {/* Collapse State Indicator */}
-                          <span className="text-[11px] text-slate-400 dark:text-slate-500 italic shrink-0 ml-auto sm:ml-0">
+                          <span className="text-[11px] text-[var(--app-ink-muted)] italic shrink-0 ml-auto sm:ml-0">
                             {isCollapsed ? 'Contraído' : 'Expandido'}
                           </span>
                         </div>

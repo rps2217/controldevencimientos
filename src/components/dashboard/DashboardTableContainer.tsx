@@ -26,7 +26,7 @@ export const DashboardTableContainer: React.FC = () => {
   const setActiveView = dashboard.setActiveView;
 
   return (
-    <div className="h-full flex flex-col bg-white dark:bg-slate-900 overflow-hidden min-h-0 relative">
+    <div className="h-full flex flex-col bg-[var(--app-table-bg)] overflow-hidden min-h-0 relative">
       {/* Subtle top worker processing indicator */}
       {isWorkerProcessing && (
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/20 overflow-hidden z-30">
@@ -35,8 +35,8 @@ export const DashboardTableContainer: React.FC = () => {
       )}
 
       {otherSheets.length > 0 && (
-        <div className="flex items-center gap-1.5 px-3 sm:px-5 py-1 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 overflow-x-auto no-scrollbar shrink-0">
-          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 shrink-0 mr-0.5 whitespace-nowrap">
+        <div className="flex items-center gap-1.5 px-3 sm:px-5 py-1 border-b border-[var(--app-border)] bg-[var(--app-chrome)] overflow-x-auto no-scrollbar shrink-0">
+          <span className="text-[11px] font-medium text-[var(--app-ink-muted)] shrink-0 mr-0.5 whitespace-nowrap">
             Hojas:
           </span>
           {otherSheets.map((title) => (
@@ -47,8 +47,8 @@ export const DashboardTableContainer: React.FC = () => {
               title={title}
               className={`touch-compact shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 activeView === title
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'bg-[#2a241c] text-[#fcfaf6] dark:bg-[#14171c] dark:text-[#eef1f6] border border-transparent dark:border-[var(--app-border)]'
+                  : 'text-[var(--app-ink)]/80 hover:bg-[var(--app-chrome-hover)]'
               }`}
             >
               {title}
@@ -67,25 +67,25 @@ export const DashboardTableContainer: React.FC = () => {
       </div>
 
       {/* Minimalist Footer Bar */}
-      <div className="px-3 sm:px-5 py-1.5 bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
+      <div className="px-3 sm:px-5 py-1.5 bg-[var(--app-chrome)] border-t border-[var(--app-border-strong)] text-xs text-[var(--app-ink-muted)] flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
         <div className="flex items-center gap-2.5 flex-wrap justify-between sm:justify-start w-full sm:w-auto">
           <span className="text-[11px] font-medium tabular-nums">
             {filteredItems.length === totalItemsCount ? (
-              <span><strong className="text-slate-700 dark:text-slate-200 font-semibold">{totalItemsCount}</strong> registros</span>
+              <span><strong className="text-[var(--app-ink)] font-semibold">{totalItemsCount}</strong> registros</span>
             ) : (
-              <span>Mostrando <strong className="text-slate-700 dark:text-slate-200 font-semibold">{filteredItems.length}</strong> de <strong className="text-slate-700 dark:text-slate-200 font-semibold">{totalItemsCount}</strong></span>
+              <span>Mostrando <strong className="text-[var(--app-ink)] font-semibold">{filteredItems.length}</strong> de <strong className="text-[var(--app-ink)] font-semibold">{totalItemsCount}</strong></span>
             )}
           </span>
 
           {groupByColumn && groupByColumn !== 'none' && groupedItems && (
-            <div className="flex items-center gap-1.5 sm:gap-2 border-l border-slate-200 dark:border-slate-800 pl-2 sm:pl-2.5 overflow-x-auto no-scrollbar max-w-full text-[11px]">
+            <div className="flex items-center gap-1.5 sm:gap-2 border-l border-[var(--app-border-strong)] pl-2 sm:pl-2.5 overflow-x-auto no-scrollbar max-w-full text-[11px]">
               <span className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1 whitespace-nowrap">
                 {groupedItems.length} grupos ({groupByColumn})
               </span>
               {toggleGroupByDirection && (
                 <button
                   onClick={toggleGroupByDirection}
-                  className="bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap text-[10px]"
+                  className="bg-[var(--app-surface-elevated)] border border-[var(--app-border)] hover:bg-[var(--app-table-hover)] text-[var(--app-ink)] font-bold px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap text-[10px]"
                   title={`Orden: ${groupByDirection === 'desc' ? 'Descendente' : 'Ascendente'}`}
                 >
                   {groupByDirection === 'desc' ? 'Z-A' : 'A-Z'}
@@ -94,16 +94,16 @@ export const DashboardTableContainer: React.FC = () => {
               {expandAllGroups && (
                 <button
                   onClick={expandAllGroups}
-                  className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 font-medium cursor-pointer whitespace-nowrap text-[10px]"
+                  className="text-[var(--app-ink-muted)] hover:text-blue-600 dark:hover:text-blue-400 font-medium cursor-pointer whitespace-nowrap text-[10px]"
                 >
                   Expandir
                 </button>
               )}
-              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-[var(--app-border-strong)]">·</span>
               {collapseAllGroups && (
                 <button
                   onClick={collapseAllGroups}
-                  className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 font-medium cursor-pointer whitespace-nowrap text-[10px]"
+                  className="text-[var(--app-ink-muted)] hover:text-blue-600 dark:hover:text-blue-400 font-medium cursor-pointer whitespace-nowrap text-[10px]"
                 >
                   Contraer
                 </button>
@@ -115,7 +115,7 @@ export const DashboardTableContainer: React.FC = () => {
         <div className="flex items-center gap-3 shrink-0">
           <TablePagination />
           {(dashboard.selectedRowIds?.length ?? 0) === 0 && (
-            <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-slate-400 dark:text-slate-500 xl:flex">
+            <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-[var(--app-ink-muted)] xl:flex">
               <span>Clic en una fila para ver el detalle</span>
             </div>
           )}

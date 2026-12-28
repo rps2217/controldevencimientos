@@ -112,7 +112,7 @@ export const RelationalOperationsStrip: React.FC = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/75 overflow-x-auto no-scrollbar shrink-0 text-xs">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 border-b border-[var(--app-border)] bg-[var(--app-chrome)] overflow-x-auto no-scrollbar shrink-0 text-xs">
         <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap">
           {activeView === 'main' && (
             <>
@@ -121,8 +121,8 @@ export const RelationalOperationsStrip: React.FC = () => {
                 onClick={() => openTab('fefo')}
                 className={`px-2.5 py-1 rounded-lg border font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                   urgentFefoCount > 0
-                    ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-800 hover:bg-orange-100'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                    ? 'bg-orange-50 dark:bg-orange-950/60 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-700 hover:bg-orange-100'
+                    : 'bg-[var(--app-surface-elevated)] text-[var(--app-ink)] border-[var(--app-border-strong)] hover:bg-[var(--app-chrome-hover)]'
                 }`}
                 title="Abrir Cola FEFO priorizada de retiro y rotación"
               >
@@ -175,14 +175,14 @@ export const RelationalOperationsStrip: React.FC = () => {
                 onClick={() => openTab('health')}
                 className={`px-2.5 py-1 rounded-lg border font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                   healthAlertCount > 0
-                    ? 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-50'
-                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                    ? 'bg-[var(--app-surface-elevated)] text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                    : 'bg-[var(--app-surface-elevated)] text-[var(--app-ink)] border-[var(--app-border-strong)] hover:bg-[var(--app-chrome-hover)]'
                 }`}
               >
                 <Activity className="w-3.5 h-3.5" />
                 <span>Salud {health.healthScore}%</span>
                 {health.stats.orphanSkuCount > 0 && (
-                  <span className="font-mono text-[10px] text-amber-600 dark:text-amber-400">
+                  <span className="font-mono text-[10px] text-amber-700 dark:text-amber-300">
                     ({health.stats.orphanSkuCount} huérf.)
                   </span>
                 )}
@@ -195,7 +195,7 @@ export const RelationalOperationsStrip: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openTab('suppliers')}
-                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] text-[var(--app-ink)] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-[var(--app-chrome-hover)] transition-colors"
               >
                 <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>Proveedores Unificados ({suppliers.length})</span>
@@ -209,7 +209,7 @@ export const RelationalOperationsStrip: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openTab('health')}
-                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] text-[var(--app-ink)] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-[var(--app-chrome-hover)] transition-colors"
               >
                 <Sliders className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>Simulador de Impacto</span>
@@ -245,7 +245,7 @@ export const RelationalOperationsStrip: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openTab('suppliers')}
-                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                className="px-2.5 py-1 rounded-lg bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] text-[var(--app-ink)] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-[var(--app-chrome-hover)] transition-colors"
               >
                 <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>Proveedores ({suppliers.length})</span>
@@ -261,8 +261,8 @@ export const RelationalOperationsStrip: React.FC = () => {
                 onClick={() => openTab('health')}
                 className={`px-2.5 py-1 rounded-lg border font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                   health.stats.orphanSkuCount > 0 || health.stats.suppliersWithoutPolicy > 0
-                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                    : 'bg-[var(--app-surface-elevated)] text-[var(--app-ink)] border-[var(--app-border-strong)]'
                 }`}
               >
                 <Activity className="w-3.5 h-3.5" />

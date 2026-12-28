@@ -53,9 +53,9 @@ export const InlineItemDetailRow: React.FC<InlineItemDetailRowProps> = ({
   onSelectRelatedItem,
 }) => {
   return (
-    <tr className="bg-slate-50/90 dark:bg-slate-900/90 border-b border-blue-200/70 dark:border-blue-900/50">
+    <tr className="bg-[var(--app-contrast-well)] border-b border-blue-400/50 dark:border-blue-700/60">
       <td colSpan={colSpan} className="p-2 sm:p-3">
-        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm max-h-[60vh] overflow-y-auto">
+        <div className="rounded-xl overflow-hidden border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] shadow-md max-h-[60vh] overflow-y-auto">
           <ItemDetailDrawer
             product={product}
             onClose={onClose}

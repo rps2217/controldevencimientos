@@ -62,7 +62,7 @@ export const InlineEditCell: React.FC<InlineEditCellProps> = ({
           void handleCommit();
         }}
         onKeyDown={handleKeyDown}
-        className="w-full min-w-0 px-2 py-1 text-xs rounded-md border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 font-mono tabular-nums"
+        className="w-full min-w-0 px-2 py-1 text-xs rounded-md border border-blue-400 dark:border-blue-600 bg-[var(--app-surface-elevated)] text-[var(--app-ink)] focus:outline-none focus:ring-2 focus:ring-blue-500/40 font-mono tabular-nums"
       />
       {isSaving ? (
         <Loader2 className="w-3.5 h-3.5 text-blue-500 animate-spin shrink-0" />

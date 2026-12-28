@@ -1220,7 +1220,7 @@ export const InventoryDashboard: React.FC = () => {
       filterValue={filterContextValue}
       uiValue={uiContextValue}
     >
-    <div className="flex h-full overflow-hidden bg-slate-100 dark:bg-slate-950 print:hidden">
+    <div className="flex h-full overflow-hidden bg-[var(--app-canvas)] text-[var(--app-ink)] print:hidden">
       
       {/* DESKTOP SIDEBAR NAVIGATION */}
       <div className="hidden lg:flex">

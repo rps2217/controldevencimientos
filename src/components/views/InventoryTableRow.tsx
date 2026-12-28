@@ -170,28 +170,28 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
   // Zebra Striping calculation
   const isOdd = virtualIndex % 2 === 1;
   const zebraBgClass = isOdd 
-    ? 'bg-slate-50/70 dark:bg-slate-800/40' 
-    : 'bg-white dark:bg-slate-900';
+    ? 'bg-[var(--app-table-alt)]' 
+    : 'bg-[var(--app-table-bg)]';
 
   const stickyBg = isActiveDetail
-    ? 'bg-blue-50 dark:bg-blue-950'
+    ? 'bg-blue-100/90 dark:bg-blue-950/90'
     : isSelected
-      ? 'bg-blue-100/80 dark:bg-blue-900/80'
+      ? 'bg-blue-100/80 dark:bg-blue-900/85'
       : isOdd
-        ? 'bg-slate-100/90 dark:bg-slate-800'
-        : 'bg-white dark:bg-slate-900';
+        ? 'bg-[var(--app-table-alt)]'
+        : 'bg-[var(--app-table-bg)]';
 
-  let rowBgClass = zebraBgClass + ' hover:bg-slate-100/80 dark:hover:bg-slate-800/70';
+  let rowBgClass = `${zebraBgClass} hover:bg-[var(--app-table-hover)]`;
   if (isActiveDetail) {
-    rowBgClass = 'bg-blue-50/80 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-500/50 hover:bg-blue-100/80 dark:hover:bg-blue-900/60';
+    rowBgClass = 'bg-blue-100/75 dark:bg-blue-950/75 ring-1 ring-inset ring-blue-500/60 hover:bg-blue-100 dark:hover:bg-blue-900/75';
   } else if (isSelected) {
-    rowBgClass = 'bg-blue-50/60 dark:bg-blue-950/50 hover:bg-blue-100/80 dark:hover:bg-blue-900/60';
+    rowBgClass = 'bg-blue-100/60 dark:bg-blue-950/55 hover:bg-blue-100/90 dark:hover:bg-blue-900/65';
   } else if (isFocused) {
-    rowBgClass = zebraBgClass + ' ring-2 ring-inset ring-blue-400/70 hover:bg-slate-100/80 dark:hover:bg-slate-800/70';
+    rowBgClass = `${zebraBgClass} ring-2 ring-inset ring-blue-500/80 hover:bg-[var(--app-table-hover)]`;
   } else if (isEventView) {
     rowBgClass = eventResStatus?.isResolved
-      ? (isOdd ? 'bg-emerald-50/35 dark:bg-emerald-950/25' : 'bg-emerald-50/15 dark:bg-emerald-950/15') + ' hover:bg-emerald-100/45 dark:hover:bg-emerald-950/40'
-      : (isOdd ? 'bg-amber-50/40 dark:bg-amber-950/30' : 'bg-amber-50/20 dark:bg-amber-950/15') + ' hover:bg-amber-100/50 dark:hover:bg-amber-950/45';
+      ? (isOdd ? 'bg-emerald-100/45 dark:bg-emerald-950/40' : 'bg-emerald-50/35 dark:bg-emerald-900/25') + ' hover:bg-emerald-100/70 dark:hover:bg-emerald-950/55'
+      : (isOdd ? 'bg-amber-100/50 dark:bg-amber-950/40' : 'bg-amber-50/35 dark:bg-amber-900/25') + ' hover:bg-amber-100/75 dark:hover:bg-amber-950/55';
   }
 
   return (
@@ -203,7 +203,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       style={formatResult?.rowStyle?.textColor && !isActiveDetail && !isSelected ? {
         borderLeft: `4px solid ${formatResult.rowStyle.textColor}`
       } : undefined}
-      className={`transition-all duration-150 group cursor-pointer ${rowBgClass} md:border-b border-transparent md:border-slate-100 dark:md:border-slate-800 block md:table-row w-full`}
+      className={`transition-colors duration-100 group cursor-pointer ${rowBgClass} md:border-b border-transparent md:border-[var(--app-border)] block md:table-row w-full`}
       title="Haz clic para ver detalles del registro"
     >
       {/* 📱 TRUE MOBILE CARD VIEW (iOS Inset Grouped Card with Generous Touch Targets) */}
@@ -321,7 +321,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
           </div>
 
           {/* iOS Inset Metrics Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 bg-slate-50/90 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 bg-[var(--app-contrast-well)] rounded-2xl border border-[var(--app-border)] text-xs">
             {qtyCol && item[qtyCol] !== undefined && (() => {
               const qtyStyle = getColumnFormatStyle(formatResult, qtyCol, headers, customAliases) ||
                                getColumnFormatStyle(formatResult, 'CANTIDAD', headers, customAliases);
@@ -416,9 +416,9 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       {/* 💻 DESKTOP TABLE VIEW */}
       {/* Selection Checkbox */}
       <td 
-        className={`hidden md:table-cell ${paddingClass} text-center transition-colors ${
+        className={`hidden md:table-cell ${paddingClass} text-center transition-colors border-r border-[var(--app-border)]/65 ${
           isStickyEnabled
-            ? `sticky left-0 z-10 ${stickyBg} shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]`
+            ? `sticky left-0 z-10 ${stickyBg} group-hover:bg-[var(--app-table-hover)] shadow-[2px_0_6px_-2px_rgba(0,0,0,0.16)]`
             : ''
         }`} 
         style={{ width: '48px', minWidth: '48px', maxWidth: '48px', ...(isStickyEnabled ? { left: 0 } : {}) }} 
@@ -427,7 +427,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
         <div className="flex items-center justify-center">
           <input
             type="checkbox"
-            className="w-5 h-5 md:w-4 md:h-4 text-blue-600 rounded border-slate-300 dark:border-slate-700 dark:bg-slate-800 focus:ring-blue-500 cursor-pointer shadow-sm md:shadow-none"
+            className="w-5 h-5 md:w-4 md:h-4 text-blue-600 rounded border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] focus:ring-blue-500 cursor-pointer shadow-sm md:shadow-none"
             checked={isSelected}
             onChange={(e) => onSelectRow(item._rowIndex as number, e.target.checked)}
             onClick={(e) => e.stopPropagation()}
@@ -439,9 +439,9 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       {showRowCol && (
         <td 
           style={{ width: `${getColWidth('_row', '#')}px`, minWidth: `${getColWidth('_row', '#')}px`, maxWidth: `${getColWidth('_row', '#')}px`, ...(isStickyEnabled ? { left: '48px' } : {}) }}
-          className={`hidden md:table-cell ${paddingClass} text-center font-mono text-xs text-slate-400 dark:text-slate-500 truncate transition-colors ${
+          className={`hidden md:table-cell ${paddingClass} text-center font-mono text-xs text-[var(--app-ink-muted)] truncate transition-colors border-r border-[var(--app-border)]/65 ${
             isStickyEnabled
-              ? `sticky left-[48px] z-10 ${stickyBg} shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]`
+              ? `sticky left-[48px] z-10 ${stickyBg} group-hover:bg-[var(--app-table-hover)] shadow-[2px_0_6px_-2px_rgba(0,0,0,0.16)]`
               : ''
           }`}
         >
@@ -453,7 +453,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       {showExpiryCol && (
         <td 
           style={{ width: `${getColWidth('_status', 'Estado / Radar PM')}px`, minWidth: `${getColWidth('_status', 'Estado / Radar PM')}px`, maxWidth: `${getColWidth('_status', 'Estado / Radar PM')}px` }}
-          className={`hidden md:table-cell ${paddingClass} truncate`}
+          className={`hidden md:table-cell ${paddingClass} truncate border-r border-[var(--app-border)]/65`}
         >
           {eventCategory === 'VENCIMIENTO' ? (
             <button 
@@ -506,7 +506,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       {showResolutionCol && (
         <td 
           style={{ width: `${getColWidth('_res_status', 'Estado Gestión')}px`, minWidth: `${getColWidth('_res_status', 'Estado Gestión')}px`, maxWidth: `${getColWidth('_res_status', 'Estado Gestión')}px` }}
-          className={`hidden md:table-cell ${paddingClass} truncate`}
+          className={`hidden md:table-cell ${paddingClass} truncate border-r border-[var(--app-border)]/65`}
         >
           {eventResStatus?.isResolved ? (
             <button
@@ -566,10 +566,10 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
                 backgroundColor: `${colFormatStyle.backgroundColor}15`
               } : {})
             }}
-            className={`hidden md:table-cell ${paddingClass} truncate ${
+            className={`hidden md:table-cell ${paddingClass} truncate border-r border-[var(--app-border)]/65 last:border-r-0 ${
               isNumericCol ? 'text-right tabular-nums' : ''
             } ${
-              colFormatStyle?.textColor ? '' : 'text-slate-800 dark:text-slate-200'
+              colFormatStyle?.textColor ? '' : 'text-[var(--app-ink)]'
             }`}
           >
             <div className={`w-full flex items-center overflow-hidden ${isNumericCol ? 'justify-end' : 'justify-start'}`}>
@@ -633,7 +633,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
                       } : undefined}
                       className={`font-mono font-semibold hover:text-blue-600 dark:hover:text-blue-400 hover:underline truncate block text-left cursor-pointer ${
                         colFormatStyle?.badge ? 'px-2 py-0.5 rounded-lg border shadow-2xs' : ''
-                      } ${colFormatStyle?.textColor ? '' : 'text-slate-800 dark:text-slate-100'}`}
+                      } ${colFormatStyle?.textColor ? '' : 'text-[var(--app-ink)]'}`}
                       title={`SKU: ${String(val)}. Clic para exploración relacional cruzada.`}
                     >
                       {String(val)}
@@ -911,7 +911,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
                         ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border shadow-2xs max-w-full'
                         : ''
                     } ${
-                      !colFormatStyle?.textColor ? 'text-slate-800 dark:text-slate-200' : ''
+                      !colFormatStyle?.textColor ? 'text-[var(--app-ink)]' : ''
                     } ${(isDateCol || (val !== null && typeof val === 'number') || (typeof val === 'string' && !isNaN(Number(val)) && val.trim() !== '')) ? 'font-mono tabular-nums' : ''}`}
                     title={colFormatStyle?.ruleName ? `Regla: ${colFormatStyle.ruleName}` : undefined}
                   >
@@ -938,9 +938,9 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
       {/* Row Actions */}
       {showActionsCol && (
         <td 
-          className={`hidden md:table-cell ${paddingClass} text-right transition-colors ${
+          className={`hidden md:table-cell ${paddingClass} text-right transition-colors border-l border-[var(--app-border)]/65 ${
             isStickyEnabled
-              ? 'sticky right-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.03)]'
+              ? `sticky right-0 ${stickyBg} group-hover:bg-[var(--app-table-hover)] shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.18)]`
               : ''
           }`} 
           style={{ width: '110px', minWidth: '110px', maxWidth: '110px' }}

@@ -35,11 +35,11 @@ export const TablePagination: React.FC = () => {
         disabled={currentPage <= 1}
         aria-label="Página anterior"
         title="Página anterior"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <span className="whitespace-nowrap text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+      <span className="whitespace-nowrap text-[11px] font-semibold text-[var(--app-ink-muted)]">
         Página {currentPage} de {totalPages}
       </span>
       <button
@@ -48,7 +48,7 @@ export const TablePagination: React.FC = () => {
         disabled={currentPage >= totalPages}
         aria-label="Página siguiente"
         title="Página siguiente"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <ChevronRight className="h-4 w-4" />
       </button>
