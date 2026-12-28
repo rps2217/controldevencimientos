@@ -283,7 +283,7 @@ export function isFormFieldAutoCalculated(
  * Identifies core operational fields for quick FRC minimal form preset.
  */
 export function isFrcEssentialField(header: string): boolean {
-  return /^(frc(_|\s)?even|tipo(_|\s)?evento|^evento$|sku|c[oó]digo|cod_prod|desc|producto|art[ií]culo|cant|unidades|stock|n(_|\s)?traspaso|traspaso|folio_traspaso|frc_bod|responsable|observ|motivo|detalle)/i.test(
+  return /^((frc(_|\s)?)?(even|sku|desc|lote|cant(idad)?)|tipo(_|\s)?evento|^evento$|sku|c[oó]digo|cod_prod|desc|producto|art[ií]culo|cant|unidades|stock|n(_|\s)?traspaso|traspaso|folio_traspaso|frc_bod|responsable|observ|motivo|detalle)/i.test(
     String(header).trim()
   );
 }

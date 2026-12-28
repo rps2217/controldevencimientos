@@ -192,6 +192,7 @@ export const FIELD_PATTERNS: Record<KnownFieldSemantic, RegExp[]> = {
     /^(an?io|a[ñn]o)(_|\s)?(vc|vencimiento|caducidad)?$/i
   ],
   cantidad: [
+    /^frc(_|\s)?cant(idad)?$/i,
     /^cantidad$/i,
     /^cant$/i,
     /^unidades$/i,

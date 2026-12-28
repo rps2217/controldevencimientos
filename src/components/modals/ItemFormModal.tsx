@@ -137,7 +137,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   const currentSkuVal = skuHeader ? String(formData[skuHeader] || '').trim() : '';
 
   const cantHeader = findColumnBySemantic(headers, 'cantidad', sheetConfig.customAliases) || 
-                     headers.find(h => /^(cant|cantidad|stock|unidades)$/i.test(String(h).trim()));
+                     headers.find(h => /^(frc(_|\s)?)?(cant|cantidad|stock|unidades)$/i.test(String(h).trim()));
 
   const currentEnteredQty = cantHeader && formData[cantHeader] 
     ? parseLocaleNumber(formData[cantHeader]) 
@@ -459,10 +459,14 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     }
   };
 
-  // Handler for quantity shortcuts
-  const handleAdjustQuantity = (header: string, delta: number) => {
-    const currentVal = parseInt(formData[header] || '0', 10);
-    const newVal = Math.max(1, (isNaN(currentVal) ? 0 : currentVal) + delta);
+  // Handler for quantity shortcuts (permite negativos en FRC_CANT / módulo de incidencias)
+  const handleAdjustQuantity = (header: string, delta: number, allowNegative = false) => {
+    const raw = String(formData[header] || '').trim();
+    const currentVal = raw ? parseLocaleNumber(raw, 0) : 0;
+    const isFrcCantHeader = /^frc(_|\s)?cant(idad)?$/i.test(header.trim());
+    const canBeNegative = allowNegative || isFrcCantHeader || canLogEvents;
+    const sum = (isNaN(currentVal) ? 0 : currentVal) + delta;
+    const newVal = canBeNegative ? sum : Math.max(1, sum);
 
     if (onBatchUpdateFormData) {
       onBatchUpdateFormData({ [header]: String(newVal) });
@@ -701,6 +705,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                   colSchema={colSchema}
                   isKey={isKey}
                   canExpire={canExpire}
+                  canLogEvents={canLogEvents}
                   headers={headers}
                   resolvedPolicyInfo={resolvedPolicyInfo}
                   onBatchUpdateFormData={onBatchUpdateFormData}

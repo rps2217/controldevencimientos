@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ColumnSchema, SheetRecord, SheetConfig } from '../../../types';
 import { MasterProductSummary, findMasterProduct, searchMasterProducts, ResolvedItemPolicyInfo } from '../../../utils/referenceResolver';
 import { QUICK_QUANTITY_PRESETS, getOperationalSuggestions } from '../../../utils/dynamicFormRules';
-import { formatInputDate, formatInputDateTime } from '../../../utils/dateCalculations';
+import { formatInputDate, formatInputDateTime, parseLocaleNumber } from '../../../utils/dateCalculations';
 import { findColumnBySemantic } from '../../../utils/columnAliases';
 import { resolveEnumOptions, toggleEnumListValue, resolveCurrentSku } from '../../../utils/itemFormLogic';
 import { AlertCircle, Search, CheckCircle2, Package, ClipboardPaste, X } from 'lucide-react';
@@ -14,6 +14,7 @@ interface ItemFormFieldInputProps {
   colSchema?: ColumnSchema;
   isKey?: boolean;
   canExpire: boolean;
+  canLogEvents?: boolean;
   headers?: string[];
   resolvedPolicyInfo?: ResolvedItemPolicyInfo;
   onBatchUpdateFormData?: (updates: Record<string, string>) => void;
@@ -31,7 +32,7 @@ interface ItemFormFieldInputProps {
   onSelectMasterProduct?: (selected: MasterProductSummary) => void;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
   onApplySuggestion: (header: string, suggestion: string) => void;
-  onAdjustQuantity: (header: string, delta: number) => void;
+  onAdjustQuantity: (header: string, delta: number, allowNegative?: boolean) => void;
   onGenerateTraspaso: (header: string) => void;
   onClearTraspaso: (header: string) => void;
 }
@@ -41,6 +42,7 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
   colSchema,
   isKey,
   canExpire,
+  canLogEvents = false,
   headers = [],
   resolvedPolicyInfo,
   onBatchUpdateFormData,
@@ -86,10 +88,18 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
                       /^(frc_)?desc|descripci[oó]n|producto|art[ií]culo|nombre/i.test(header);
 
   const isObs = /observ|nota|motivo|detalle|coment|causa/i.test(header);
-  const isCant = /^cant|unidades|stock/i.test(header);
+  const isFrcCant = /^frc(_|\s)?cant(idad)?$/i.test(String(header).trim());
+  const isCant = isFrcCant || /^cant|unidades|stock/i.test(header);
   
   const isDaysColumn = /dias|días|days|anticipacion|anticipaci[oó]n|cant|stock|unidades|num/i.test(header) || 
                        /^retiro$/i.test(String(header).trim());
+  const isPureDaysCol = !isCant && isDaysColumn;
+  const allowsNegative = Boolean(
+    isFrcCant ||
+    (canLogEvents && !isPureDaysCol) ||
+    (/frc|incidenc/i.test(String(activeSheetTitle || '')) && !isPureDaysCol) ||
+    /diferencia|ajuste|saldo|variaci[oó]n/i.test(String(header))
+  );
 
   const isExpiryCol = (canExpire || /vencimiento|caducidad|expiraci[oó]n|^fecha_vc$|^f_vc$/i.test(header) || colSchema?.behavior === 'calc_fecha_vc') &&
                       Boolean(findColumnBySemantic([header], 'fecha_vc', customAliases) || /vencimiento|caducidad|expiraci[oó]n|^fecha_vc$|^f_vc$/i.test(header) || colSchema?.behavior === 'calc_fecha_vc') &&
@@ -192,8 +202,20 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { value } = e.target;
-    if (isCant && !isNaN(Number(value)) && Number(value) < 0) {
+    if (isCant && !allowsNegative && !isNaN(Number(value)) && Number(value) < 0) {
+      return;
+    }
+    if (isNumericCol && allowsNegative) {
+      const compact = value.replace(/\s+/g, '');
+      if (compact !== '' && !/^-?\d*(?:[.,]\d*)?$/.test(compact)) {
         return;
+      }
+      if (compact !== value) {
+        onChange({
+          target: { name: header, value: compact }
+        } as React.ChangeEvent<HTMLInputElement>);
+        return;
+      }
     }
     onChange(e);
 
@@ -744,31 +766,84 @@ export const ItemFormFieldInput: React.FC<ItemFormFieldInputProps> = ({
         </div>
       ) : isNumericCol ? (
         <div className="space-y-1.5">
-          <input
-            type="number"
-            name={header}
-            min={0}
-            step="any"
-            value={formData[header] !== undefined ? formData[header] : ''}
-            onChange={handleChange}
-            readOnly={isAutoCalc}
-            placeholder={isAutoCalc ? 'Calculado' : '0'}
-            className={`w-full border rounded-xl px-3.5 py-2 text-sm font-mono font-bold outline-none transition-all ${
-              isAutoCalc
-                ? 'bg-slate-100/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 cursor-not-allowed border-dashed border-slate-300 dark:border-slate-700'
-                : hasError 
-                  ? 'border-rose-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100' 
-                  : 'border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
-            }`}
-          />
+          {allowsNegative ? (
+            <input
+              type="text"
+              inputMode="decimal"
+              name={header}
+              value={formData[header] !== undefined ? formData[header] : ''}
+              onChange={handleChange}
+              readOnly={isAutoCalc}
+              placeholder={isAutoCalc ? 'Calculado' : 'Ej: -5 o 10'}
+              className={`w-full border rounded-xl px-3.5 py-2 text-sm font-mono font-bold outline-none transition-all ${
+                isAutoCalc
+                  ? 'bg-slate-100/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 cursor-not-allowed border-dashed border-slate-300 dark:border-slate-700'
+                  : hasError 
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100' 
+                    : 'border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
+              }`}
+            />
+          ) : (
+            <input
+              type="number"
+              name={header}
+              min={0}
+              step="any"
+              value={formData[header] !== undefined ? formData[header] : ''}
+              onChange={handleChange}
+              readOnly={isAutoCalc}
+              placeholder={isAutoCalc ? 'Calculado' : '0'}
+              className={`w-full border rounded-xl px-3.5 py-2 text-sm font-mono font-bold outline-none transition-all ${
+                isAutoCalc
+                  ? 'bg-slate-100/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 cursor-not-allowed border-dashed border-slate-300 dark:border-slate-700'
+                  : hasError 
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-4 focus:ring-rose-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100' 
+                    : 'border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
+              }`}
+            />
+          )}
           {/* Quantity Presets */}
           {!isAutoCalc && isCant && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center flex-wrap gap-1">
+              {allowsNegative && (
+                <>
+                  {[-10, -5, -1].map(delta => (
+                    <button
+                      key={delta}
+                      type="button"
+                      onClick={() => onAdjustQuantity(header, delta, true)}
+                      className="text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
+                    >
+                      {delta}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = String(currentValue || '').trim();
+                      if (trimmed === '-') {
+                        onChange({ target: { name: header, value: '' } } as React.ChangeEvent<HTMLInputElement>);
+                        return;
+                      }
+                      const parsed = parseLocaleNumber(trimmed, NaN);
+                      if (!isNaN(parsed) && parsed !== 0) {
+                        onChange({ target: { name: header, value: String(-parsed) } } as React.ChangeEvent<HTMLInputElement>);
+                      } else {
+                        onChange({ target: { name: header, value: '-1' } } as React.ChangeEvent<HTMLInputElement>);
+                      }
+                    }}
+                    className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
+                    title="Invertir signo (+/-)"
+                  >
+                    +/-
+                  </button>
+                </>
+              )}
               {QUICK_QUANTITY_PRESETS.map(delta => (
                 <button
                   key={delta}
                   type="button"
-                  onClick={() => onAdjustQuantity(header, delta)}
+                  onClick={() => onAdjustQuantity(header, delta, allowsNegative)}
                   className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
                 >
                   +{delta}

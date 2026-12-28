@@ -55,6 +55,7 @@ export const InlineEditCell: React.FC<InlineEditCellProps> = ({
       <input
         ref={inputRef}
         type={type}
+        step={type === 'number' ? 'any' : undefined}
         value={draft}
         disabled={isSaving}
         onChange={(e) => setDraft(e.target.value)}

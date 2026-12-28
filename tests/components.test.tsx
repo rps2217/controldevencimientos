@@ -39,7 +39,9 @@ import { useDashboardData } from '../src/context/DashboardDataProvider';
 import { useDashboardUI } from '../src/context/DashboardUIProvider';
 import { mergeCloudConfigs } from '../src/utils/dashboardConfigUtils';
 import { ItemFormModal } from '../src/components/modals/ItemFormModal';
-import { orderFormHeaders } from '../src/utils/dynamicFormRules';
+import { orderFormHeaders, isFrcEssentialField } from '../src/utils/dynamicFormRules';
+import { findColumnBySemantic } from '../src/utils/columnAliases';
+import { useItemFormManager } from '../src/hooks/useItemFormManager';
 import { TableCapabilitiesPanel } from '../src/components/settings/TableCapabilitiesPanel';
 import { InventoryTableRow } from '../src/components/views/InventoryTableRow';
 import {
@@ -1332,6 +1334,174 @@ async function testGuiaInternaGmailSearchLink() {
   await detailView.unmount();
 }
 
+async function testFrcCantAllowsNegativeNumbers() {
+  console.log('\n--- 29. FRC_CANT en editor FRC Incidencias acepta números negativos ---');
+
+  assert(
+    findColumnBySemantic(['FRC_SKU', 'FRC_CANT', 'FRC_EVEN'], 'cantidad') === 'FRC_CANT',
+    'findColumnBySemantic reconoce FRC_CANT como columna semántica cantidad'
+  );
+  assert(
+    isFrcEssentialField('FRC_CANT') === true,
+    'isFrcEssentialField incluye FRC_CANT en el preset esencial FRC'
+  );
+
+  // Prueba de integración con useItemFormManager + ItemFormModal en módulo FRC
+  const frcHeaders = ['ID_FRC', 'FRC_SKU', 'FRC_DESC', 'FRC_CANT', 'FRC_EVEN', 'OBSERVACION'];
+  const sheetConfig: SheetConfig = {
+    schema: {
+      FRC: {
+        ID_FRC: { visible: true, searchable: true, type: 'text', behavior: 'auto_id', isKey: true },
+        FRC_CANT: { visible: true, searchable: false, type: 'number', behavior: 'none' }
+      }
+    }
+  };
+
+  let latestFormData: Record<string, string> = {};
+  let latestValidationErrors: Record<string, string> = {};
+  const validateRef: { current: (() => Record<string, string>) | null } = { current: null };
+
+  function FrcFormProbe() {
+    const manager = useItemFormManager({
+      headers: frcHeaders,
+      activeSheet: { sheetId: 2, title: 'FRC' },
+      canLogEvents: true,
+      sheetConfig,
+      products: [],
+      policies: [],
+      eventFilter: ['DIFERENCIA'],
+    });
+
+    React.useEffect(() => {
+      manager.handleOpenModal(
+        { _rowIndex: 2, ID_FRC: 'FRC-101', FRC_SKU: '2000210', FRC_DESC: 'Producto A', FRC_CANT: '4', FRC_EVEN: 'DIF. PED', OBSERVACION: '' },
+        undefined,
+        'DIFERENCIA'
+      );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    latestFormData = manager.formData;
+    latestValidationErrors = manager.formErrors;
+    validateRef.current = manager.validateForm;
+
+    return (
+      <ItemFormModal
+        isOpen={manager.isModalOpen}
+        onClose={manager.handleCloseModal}
+        editingItem={manager.editingItem}
+        activeSheet={{ sheetId: 2, title: 'FRC' }}
+        canExpire={false}
+        canLogEvents={true}
+        headers={frcHeaders}
+        formData={manager.formData}
+        formErrors={manager.formErrors}
+        selectedEventCategory={manager.selectedEventCategory}
+        onSelectEventCategory={manager.handleSelectEventCategory}
+        onChange={manager.handleFormChange}
+        onSave={async () => {
+          const errs = manager.validateForm();
+          manager.setFormErrors(errs);
+        }}
+        isSaving={false}
+        sheetConfig={sheetConfig}
+        products={[]}
+        onBatchUpdateFormData={manager.handleBatchFormUpdate}
+      />
+    );
+  }
+
+  const view = await mount(<FrcFormProbe />);
+  const frcCantInput = view.container.querySelector('input[name="FRC_CANT"]') as HTMLInputElement | null;
+  assert(Boolean(frcCantInput), 'renderiza el input FRC_CANT en el editor de registro FRC');
+  assert(frcCantInput?.getAttribute('min') === null, 'FRC_CANT no tiene atributo min="0" que bloquee negativos', frcCantInput?.getAttribute('min'));
+
+  const setNativeValue = (el: HTMLInputElement, val: string) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(el, val);
+    el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+
+  // Escribir "-" en curso y luego "-5"
+  await view.run(() => {
+    if (frcCantInput) setNativeValue(frcCantInput, '-');
+  });
+  assert(latestFormData.FRC_CANT === '-', 'permite escribir el signo negativo "-" inicial sin borrarlo', latestFormData.FRC_CANT);
+
+  await view.run(() => {
+    if (frcCantInput) setNativeValue(frcCantInput, '-5');
+  });
+  assert(latestFormData.FRC_CANT === '-5', 'FRC_CANT conserva el valor negativo "-5"', latestFormData.FRC_CANT);
+
+  const negErrors = validateRef.current ? validateRef.current() : { __missing: 'no validate' };
+  assert(
+    Object.keys(negErrors).length === 0,
+    'validateForm acepta "-5" en FRC_CANT sin errores de validación',
+    negErrors
+  );
+
+  // Botón de acceso rápido "-5" y botón "+/-"
+  const minus5Btn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim() === '-5');
+  assert(Boolean(minus5Btn), 'muestra botón de ajuste rápido "-5" en FRC_CANT');
+  await view.run(() => { minus5Btn?.click(); });
+  assert(latestFormData.FRC_CANT === '-10', 'pulsar "-5" sobre "-5" ajusta FRC_CANT a "-10"', latestFormData.FRC_CANT);
+
+  const toggleSignBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim() === '+/-');
+  assert(Boolean(toggleSignBtn), 'muestra botón "+/-" para invertir signo');
+  await view.run(() => { toggleSignBtn?.click(); });
+  assert(latestFormData.FRC_CANT === '10', 'pulsar "+/-" sobre "-10" cambia a "10"', latestFormData.FRC_CANT);
+
+  await view.run(() => { toggleSignBtn?.click(); });
+  assert(latestFormData.FRC_CANT === '-10', 'pulsar "+/-" sobre "10" vuelve a "-10"', latestFormData.FRC_CANT);
+
+  await view.run(() => {
+    if (frcCantInput) setNativeValue(frcCantInput, '-2,5');
+  });
+  const decErrors = validateRef.current ? validateRef.current() : { __missing: 'no validate' };
+  assert(Object.keys(decErrors).length === 0, 'validateForm acepta decimal negativo "-2,5" en FRC_CANT', decErrors);
+
+  // Verificar que un texto inválido falla validación aunque el campo permita negativos
+  await view.run(() => {
+    if (frcCantInput) setNativeValue(frcCantInput, '10');
+  });
+  const form = view.container.querySelector('form') as HTMLFormElement | null;
+  await view.run(() => {
+    form?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  });
+  assert(Object.keys(latestValidationErrors).length === 0, 'permite enviar el formulario sin errores con valores válidos');
+
+  await view.unmount();
+
+  // Verificar que en Vencimiento (sin canLogEvents) CANTIDAD mantiene min=0
+  const vencView = await mount(
+    <ItemFormModal
+      isOpen={true}
+      onClose={() => {}}
+      editingItem={null}
+      activeSheet={{ sheetId: 1, title: 'VENCIMIENTOS' }}
+      canExpire={true}
+      canLogEvents={false}
+      headers={['SKU', 'DESCRIPCION', 'CANTIDAD']}
+      formData={{ SKU: '100', DESCRIPCION: 'Test', CANTIDAD: '5' }}
+      formErrors={{}}
+      selectedEventCategory="VENCIMIENTO"
+      onSelectEventCategory={() => {}}
+      onChange={() => {}}
+      onSave={async () => {}}
+      isSaving={false}
+      sheetConfig={{}}
+      products={[]}
+    />
+  );
+  const vencCantInput = vencView.container.querySelector('input[name="CANTIDAD"]') as HTMLInputElement | null;
+  assert(
+    vencCantInput?.getAttribute('min') === '0',
+    'fuera de Incidencias FRC, CANTIDAD en Vencimientos conserva min="0"',
+    vencCantInput?.getAttribute('min')
+  );
+  await vencView.unmount();
+}
+
 async function viewClickLink(
   mounted: Awaited<ReturnType<typeof mount>>,
   link: HTMLAnchorElement | null
@@ -1369,6 +1539,7 @@ async function main() {
   await testAjustesViewUnifiedHub();
   await testTopNavIncidenciasScriptButton();
   await testGuiaInternaGmailSearchLink();
+  await testFrcCantAllowsNegativeNumbers();
 
   teardownDom();
 

@@ -226,10 +226,12 @@ export function useItemFormManager({
       }
 
       // Type specific validation
-      if (effectiveType === 'number' || /^cant|unidades|stock|dias/i.test(header)) {
+      if (effectiveType === 'number' || /^(frc(_|\s)?)?cant|unidades|stock|dias/i.test(header)) {
         fieldSchema = fieldSchema.refine((val: unknown) => {
-          if (!isRequired && (!val || String(val).trim() === '' || String(val).trim() === '-')) return true;
-          const num = parseLocaleNumber(val);
+          const str = val === undefined || val === null ? '' : String(val).trim();
+          if (!isRequired && (str === '' || str === '-')) return true;
+          if (str === '' || str === '-') return false;
+          const num = parseLocaleNumber(str, NaN);
           return !isNaN(num);
         }, 'Debe ser un número válido.');
       } else if (effectiveType === 'date' || (/fecha|vencimiento|vence|retiro/i.test(header) && !/dias|días|cant|stock|unidades|num/i.test(header))) {
