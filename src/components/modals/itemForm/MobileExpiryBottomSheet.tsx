@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowLeft, AlertCircle, CalendarDays, Check, X } from 'lucide-react';
+import { ArrowLeft, AlertCircle, CalendarDays, Check, Loader2, X } from 'lucide-react';
 import { QUICK_MONTH_OPTIONS, QUICK_YEAR_OPTIONS } from './mobileQuickCaptureUtils';
 
 export type ExpirySheetStep = 'month' | 'year';
@@ -16,6 +16,7 @@ interface MobileExpiryBottomSheetProps {
   onSelectMonth: (mmCode: string) => void;
   onSelectYear: (yearCode: string) => void;
   autoSaveOnYear: boolean;
+  confirmingYear?: string | null;
   isEditing?: boolean;
   isSaving?: boolean;
   isDuplicateCandidate?: boolean;
@@ -33,6 +34,7 @@ export const MobileExpiryBottomSheet: React.FC<MobileExpiryBottomSheetProps> = R
   onSelectMonth,
   onSelectYear,
   autoSaveOnYear,
+  confirmingYear = null,
   isEditing = false,
   isSaving = false,
   isDuplicateCandidate = false,
@@ -179,18 +181,20 @@ export const MobileExpiryBottomSheet: React.FC<MobileExpiryBottomSheetProps> = R
               aria-label="Año de vencimiento"
             >
               {QUICK_YEAR_OPTIONS.map(year => {
-                const isSelected = selectedYyyy === year;
+                const isConfirming = confirmingYear === year;
+                const isSelected = isConfirming || (!confirmingYear && selectedYyyy === year);
+                const isBlocked = Boolean(isSaving || confirmingYear);
                 return (
                   <button
                     key={year}
                     type="button"
                     aria-pressed={isSelected}
-                    disabled={isSaving}
+                    disabled={isBlocked}
                     onClick={() => onSelectYear(year)}
-                    className={`min-h-[68px] rounded-xl border text-2xl font-mono font-bold tabular-nums flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer select-none disabled:opacity-50 ${
+                    className={`min-h-[68px] rounded-xl border text-2xl font-mono font-bold tabular-nums flex items-center justify-center gap-2 transition-all cursor-pointer select-none ${
                       isSelected
-                        ? 'bg-sky-600 dark:bg-sky-500 border-sky-700 dark:border-sky-300 text-white shadow-sm ring-2 ring-sky-500/30'
-                        : 'bg-[var(--app-surface-elevated)] border-[var(--app-border-strong)] text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)]'
+                        ? `bg-sky-600 dark:bg-sky-500 border-sky-700 dark:border-sky-300 text-white shadow-sm ring-2 ring-sky-500/40 ${isConfirming ? 'scale-[0.98]' : ''}`
+                        : `bg-[var(--app-surface-elevated)] border-[var(--app-border-strong)] text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)] active:scale-95 ${isBlocked ? 'opacity-45 cursor-not-allowed' : ''}`
                     }`}
                   >
                     <span>{year}</span>
@@ -200,20 +204,34 @@ export const MobileExpiryBottomSheet: React.FC<MobileExpiryBottomSheetProps> = R
               })}
             </div>
 
-            {isDuplicateCandidate && (
+            {isDuplicateCandidate && !confirmingYear && (
               <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>Ya existe este producto/mes · se sumará al guardar</span>
               </p>
             )}
 
-            <p className="text-xs text-[var(--app-ink-muted)] text-center">
-              {autoSaveOnYear
-                ? isEditing
-                  ? 'Al tocar el año se actualizará automáticamente'
-                  : 'Al tocar el año se guardará automáticamente'
-                : 'Al tocar el año volverás al formulario para ingresar el SKU'}
-            </p>
+            {confirmingYear ? (
+              <p
+                role="status"
+                className="flex items-center justify-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 tabular-nums"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  {isEditing
+                    ? `Actualizando ${selectedMm}/${confirmingYear}...`
+                    : `Guardando ${selectedMm}/${confirmingYear}...`}
+                </span>
+              </p>
+            ) : (
+              <p className="text-xs text-[var(--app-ink-muted)] text-center">
+                {autoSaveOnYear
+                  ? isEditing
+                    ? 'Al tocar el año se actualizará automáticamente'
+                    : 'Al tocar el año se guardará automáticamente'
+                  : 'Al tocar el año volverás al formulario para ingresar el SKU'}
+              </p>
+            )}
           </div>
         )}
       </div>

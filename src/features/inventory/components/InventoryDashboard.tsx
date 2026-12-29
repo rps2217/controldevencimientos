@@ -411,21 +411,61 @@ export const InventoryDashboard: React.FC = () => {
     activeView
   });
 
+  // Caché incremental por fila: al guardar o editar 1 registro solo recalcula fórmulas de esa fila,
+  // evitando bloquear el hilo principal recalculando toda la hoja.
+  const enrichedRowCacheRef = useRef<{
+    schema: typeof activeTableSchema;
+    headers: typeof allTableHeaders;
+    products: typeof products;
+    policies: typeof policies;
+    aliases: typeof sheetConfig.customAliases;
+    map: WeakMap<InventoryItem, InventoryItem>;
+  }>({
+    schema: undefined,
+    headers: allTableHeaders,
+    products,
+    policies,
+    aliases: sheetConfig.customAliases,
+    map: new WeakMap(),
+  });
+
   // Evaluación en memoria de fórmulas de columnas virtuales sobre cada registro cargado
   const enrichedItems = useMemo(() => {
     if (items.length === 0 || !activeTableSchema) return items;
     const hasFormulas = Object.values(activeTableSchema).some(col => col.formula && col.formula.trim());
     if (!hasFormulas) return items;
 
+    const cache = enrichedRowCacheRef.current;
+    if (
+      cache.schema !== activeTableSchema ||
+      cache.headers !== allTableHeaders ||
+      cache.products !== products ||
+      cache.policies !== policies ||
+      cache.aliases !== sheetConfig.customAliases
+    ) {
+      cache.schema = activeTableSchema;
+      cache.headers = allTableHeaders;
+      cache.products = products;
+      cache.policies = policies;
+      cache.aliases = sheetConfig.customAliases;
+      cache.map = new WeakMap();
+    }
+
     const allCols = Array.from(new Set([...allTableHeaders, ...Object.keys(activeTableSchema)]));
     const sortedCols = sortColumnsByDependency(allCols, activeTableSchema);
+    const rowMap = cache.map;
+    const formulaCtx = {
+      products,
+      policies,
+      customAliases: sheetConfig.customAliases
+    };
 
     return items.map(item => {
-      return applyTableSchemaFormulasPreSorted(item, sortedCols, activeTableSchema, {
-        products,
-        policies,
-        customAliases: sheetConfig.customAliases
-      }) as InventoryItem;
+      const cached = rowMap.get(item);
+      if (cached) return cached;
+      const computed = applyTableSchemaFormulasPreSorted(item, sortedCols, activeTableSchema, formulaCtx) as InventoryItem;
+      rowMap.set(item, computed);
+      return computed;
     });
   }, [items, activeTableSchema, allTableHeaders, products, policies, sheetConfig.customAliases]);
 

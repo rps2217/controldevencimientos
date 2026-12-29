@@ -35,6 +35,7 @@ import {
   SessionEntrySyncStatus,
 } from './MobileSessionCaptureList';
 import { isDemoMode } from '../../../utils/appStorage';
+import { playScanBeep, unlockAudioFeedback } from '../../../utils/audioFeedback';
 import type { OfflineMutation } from '../../../db/indexedDbService';
 import type { SaveItemOptions } from '../../../features/inventory/hooks/useInventoryMutations';
 
@@ -101,6 +102,8 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   // Selector de vencimiento en bottom sheet de 2 pasos (Mes -> Año con auto-guardado)
   const [expirySheetOpen, setExpirySheetOpen] = useState(false);
   const [expirySheetStep, setExpirySheetStep] = useState<ExpirySheetStep>('month');
+  const [confirmingYear, setConfirmingYear] = useState<string | null>(null);
+  const confirmYearTimerRef = useRef<number | null>(null);
 
   // Lista de capturas de la sesión activa (para editar / eliminar rápido)
   const [sessionEntries, setSessionEntries] = useState<SessionCaptureEntry[]>([]);
@@ -215,16 +218,35 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   const existingDuplicateMatchRef = useRef(existingDuplicateMatch);
   existingDuplicateMatchRef.current = existingDuplicateMatch;
 
+  const clearConfirmYearTimer = useCallback(() => {
+    if (confirmYearTimerRef.current !== null) {
+      window.clearTimeout(confirmYearTimerRef.current);
+      confirmYearTimerRef.current = null;
+    }
+    setConfirmingYear(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (confirmYearTimerRef.current !== null) {
+        window.clearTimeout(confirmYearTimerRef.current);
+        confirmYearTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const openExpirySheet = useCallback((initialStep: ExpirySheetStep = 'month') => {
     // Ocultar el teclado virtual antes de deslizar el selector de vencimiento
+    clearConfirmYearTimer();
     skuInputRef.current?.blur();
     setExpirySheetStep(initialStep);
     setExpirySheetOpen(true);
-  }, []);
+  }, [clearConfirmYearTimer]);
 
   const closeExpirySheet = useCallback(() => {
+    clearConfirmYearTimer();
     setExpirySheetOpen(false);
-  }, []);
+  }, [clearConfirmYearTimer]);
 
   const applyScannedCode = useCallback(
     (rawCode: string, source: 'camera' | 'pda' | 'manual' = 'manual') => {
@@ -262,6 +284,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         setLastScanFeedback(`Código ${resolution.sku} · ${sum.name}`);
       } else if (resolution.sku) {
         setLastScanFeedback(`Código leído: ${resolution.sku}`);
+      }
+
+      if (resolution.sku && (source === 'camera' || source === 'pda')) {
+        playScanBeep();
       }
 
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -378,11 +404,12 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     setEditingSessionId(null);
     setValidationError(null);
     setDismissedFormErrorsSig(null);
+    clearConfirmYearTimer();
     setExpirySheetOpen(false);
     setExpirySheetStep('month');
     // Mantener el teclado oculto tras guardar para no tapar la cámara ni la lista
     skuInputRef.current?.blur();
-  }, [headers, customAliases, sheetConfig, activeSheet.title, products, policies, applyUpdates, onSetEditingItem]);
+  }, [headers, customAliases, sheetConfig, activeSheet.title, products, policies, applyUpdates, onSetEditingItem, clearConfirmYearTimer]);
 
   const executeQuickSave = useCallback(
     async (overrides?: { sku?: string; mm?: string; yyyy?: string; event?: React.FormEvent }) => {
@@ -593,6 +620,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
 
   const handleSelectYear = useCallback(
     (yearCode: string) => {
+      if (isSubmittingRef.current || isSaving || confirmYearTimerRef.current !== null) return;
       setValidationError(null);
       const mmCode = selectedMmRef.current;
       const updates = buildExpiryMonthYearUpdates({
@@ -605,17 +633,22 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         updates[cols.cantCol] = '1';
       }
       selectedYyyyRef.current = yearCode;
+      // Pintar inmediatamente la selección visual del año antes de disparar el guardado
+      setConfirmingYear(yearCode);
       applyUpdates(updates);
 
       const cleanSku = skuValueRef.current.trim();
-      if (cleanSku && mmCode) {
-        // Auto-guardado inmediato tras elegir el año
-        void executeQuickSave({ sku: cleanSku, mm: mmCode, yyyy: yearCode });
-      } else {
-        setExpirySheetOpen(false);
-      }
+      confirmYearTimerRef.current = window.setTimeout(() => {
+        confirmYearTimerRef.current = null;
+        setConfirmingYear(null);
+        if (cleanSku && mmCode) {
+          void executeQuickSave({ sku: cleanSku, mm: mmCode, yyyy: yearCode });
+        } else {
+          setExpirySheetOpen(false);
+        }
+      }, 140);
     },
-    [headers, customAliases, cols.cantCol, applyUpdates, executeQuickSave]
+    [isSaving, headers, customAliases, cols.cantCol, applyUpdates, executeQuickSave]
   );
 
   const handleStartEditSessionEntry = useCallback(
@@ -776,7 +809,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
           <button
             type="button"
             aria-pressed={isPdaMode}
-            onClick={() => setIsPdaMode(prev => !prev)}
+            onClick={() => {
+              unlockAudioFeedback();
+              setIsPdaMode(prev => !prev);
+            }}
             className={`min-h-[40px] px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isPdaMode
                 ? 'bg-emerald-600/15 dark:bg-emerald-500/20 border-emerald-600/40 dark:border-emerald-400/50 text-emerald-800 dark:text-emerald-200'
@@ -963,7 +999,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
                 type="button"
                 aria-pressed={isCameraOpen}
                 aria-label={isCameraOpen ? 'Ocultar cámara' : 'Escanear con cámara'}
-                onClick={() => setIsCameraOpen(prev => !prev)}
+                onClick={() => {
+                  unlockAudioFeedback();
+                  setIsCameraOpen(prev => !prev);
+                }}
                 className={`min-w-[48px] min-h-[48px] mr-0.5 flex items-center justify-center rounded-r-lg transition-colors cursor-pointer shrink-0 ${
                   isCameraOpen
                     ? 'bg-sky-600/15 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300'
@@ -1127,6 +1166,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         onSelectMonth={handleSelectMonth}
         onSelectYear={handleSelectYear}
         autoSaveOnYear={Boolean(skuValue.trim())}
+        confirmingYear={confirmingYear}
         isEditing={Boolean(editingSessionId || editingItem)}
         isSaving={isSaving}
         isDuplicateCandidate={

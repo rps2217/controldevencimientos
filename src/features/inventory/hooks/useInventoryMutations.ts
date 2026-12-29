@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, startTransition } from 'react';
 import { InventoryItem, SheetConfig, SheetRecord, EventCategory } from '../../../types';
 import { appendRow, updateRow, deleteRow, clearSheetsCache } from '../../../lib/sheets';
 import { rowToObject, getErrorMessage, parseLocaleNumber } from '../../../utils/pureCalculations';
@@ -250,10 +250,19 @@ export function useInventoryMutations({
         nextItems = [...items, newItem];
       }
 
-      setItems(nextItems);
-      if (activeView === 'main') setAllMainItems(nextItems);
-      if (activeView === 'products') setProducts(nextItems);
-      if (activeView === 'policies') setPolicies(nextItems);
+      if (isNonBlocking) {
+        startTransition(() => {
+          setItems(nextItems);
+          if (activeView === 'main') setAllMainItems(nextItems);
+          if (activeView === 'products') setProducts(nextItems);
+          if (activeView === 'policies') setPolicies(nextItems);
+        });
+      } else {
+        setItems(nextItems);
+        if (activeView === 'main') setAllMainItems(nextItems);
+        if (activeView === 'products') setProducts(nextItems);
+        if (activeView === 'policies') setPolicies(nextItems);
+      }
 
       // Persistir en localStorage solo en Modo Demostración
       if (isDemo) {

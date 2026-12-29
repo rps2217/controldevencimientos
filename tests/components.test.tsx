@@ -1723,9 +1723,17 @@ async function testMobileVencimientosQuickCapture() {
       'no muestra ningún campo visual para CU_VC en la captura rápida'
     );
 
-    // Tocar año 2027 -> guarda automáticamente, cierra el sheet, mantiene visor abierto y limpia SKU
+    // Tocar año 2027 -> primero confirma visualmente (aria-pressed + "Guardando"), luego auto-guarda y cierra
     const y2027Btn = yearButtons[0] as HTMLButtonElement;
     await view.run(() => y2027Btn.click());
+    assert(
+      y2027Btn.getAttribute('aria-pressed') === 'true' &&
+      Boolean(view.container.querySelector('[role="status"]')?.textContent?.includes('Guardando 05/2027')),
+      'muestra selección visual inmediata y mensaje Guardando al tocar el año'
+    );
+    await view.run(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 180));
+    });
 
     assert(
       savedRecords.length === 1 && savedRecords[0].CU_VC === '7801234567890202705',
@@ -1761,6 +1769,9 @@ async function testMobileVencimientosQuickCapture() {
     await view.run(() => m11Btn.click());
     const y2028Btn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[1] as HTMLButtonElement;
     await view.run(() => y2028Btn.click());
+    await view.run(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 180));
+    });
 
     const sessionListItems = view.container.querySelectorAll('[data-testid="mobile-session-capture-list"] li');
     assert(
@@ -1780,6 +1791,9 @@ async function testMobileVencimientosQuickCapture() {
     await view.run(() => m09Btn.click());
     const y2027EditBtn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[0] as HTMLButtonElement;
     await view.run(() => y2027EditBtn.click());
+    await view.run(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 180));
+    });
 
     const updatedRec = savedRecords.find(r => r.SKU_VC === '7801234567890');
     assert(
