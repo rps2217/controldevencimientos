@@ -254,16 +254,16 @@ export const DashboardTopNav: React.FC = () => {
         {/* RIGHT: Primary Action, Grouped Tools Menu, Sync & Theme */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
-          {/* PRIMARY ACTION (+ Nuevo Registro) */}
+          {/* PRIMARY ACTION (+ Nuevo Registro) — en móvil/tablet (< lg) se usa el FAB flotante */}
           {activeView !== 'schema' && activeView !== 'analytics' && handleOpenModal && (
             <button
               disabled={!activeSheet || isModalOpen}
               onClick={() => handleOpenModal()}
-              className="app-button bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/20 flex items-center gap-1.5 px-3 sm:px-4 whitespace-nowrap shrink-0"
+              className="app-button hidden lg:flex bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/20 items-center gap-1.5 px-3 sm:px-4 whitespace-nowrap shrink-0"
               title={`Crear ${viewMeta.actionLabel}`}
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">{viewMeta.actionLabel}</span>
+              <span>{viewMeta.actionLabel}</span>
             </button>
           )}
 
@@ -521,14 +521,19 @@ export const DashboardTopNav: React.FC = () => {
 
       {/* ROW 2 (Mobile & Tablet < 1024px): Compact Full-Width Search Input Bar with Camera Scanner */}
       {(activeView !== 'schema' || searchableHeaders.length > 0) && (
-        <div className="lg:hidden px-3 sm:px-5 pb-2 pt-0.5">
+        <div className="lg:hidden px-3 sm:px-5 pb-1.5 pt-0.5">
           <div className="relative flex h-10 w-full items-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-contrast-well)] transition-all focus-within:bg-[var(--app-surface-elevated)] focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
             <Search className="ml-3 h-4 w-4 shrink-0 text-[var(--app-ink-muted)]" />
 
             <input
               key={`search-mob-${activeView}`}
               ref={searchInputRef}
-              type="text"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               value={typedSearch}
               onChange={(e) => commitSearch(e.target.value)}
               placeholder={activeView === 'analytics' ? "Buscar métricas..." : `Buscar en ${searchableHeaders.length} columnas...`}

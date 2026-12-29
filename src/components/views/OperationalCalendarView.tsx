@@ -328,7 +328,7 @@ export const OperationalCalendarView: React.FC<OperationalCalendarViewProps> = (
                     {/* Indicator Dots */}
                     <div className="flex items-center gap-1">
                       {criticalCount > 0 && (
-                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" title={`${criticalCount} Críticos`} />
+                        <span className="w-2 h-2 rounded-full bg-red-500" title={`${criticalCount} Críticos`} />
                       )}
                       {pendingTasksCount > 0 && (
                         <span className="w-2 h-2 rounded-full bg-blue-500" title={`${pendingTasksCount} Tareas`} />

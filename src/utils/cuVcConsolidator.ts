@@ -73,7 +73,23 @@ export function extractCuVcFromRow(
     }
   }
 
-  // If we found directCu and it looks like a valid composite, unpack SKU and YYYYMM if needed
+  // If we have both SKU and valid YYYY + MM, generate the standard composite CU_VC first
+  // so edits to SKU, month, or year always recompute CU_VC instead of keeping a stale value.
+  if (skuVal && /^\d{4}$/.test(yyyyVal) && /^(0[1-9]|1[0-2])$/.test(mmVal)) {
+    const generatedCu = `${skuVal}${yyyyVal}${mmVal}`;
+    const lotKey = lotVal ? `${generatedCu}::${lotVal}` : generatedCu;
+    return {
+      cuVc: generatedCu,
+      sku: skuVal,
+      yyyy: yyyyVal,
+      mm: mmVal,
+      lot: lotVal,
+      lotKey,
+      isValidComposite: true
+    };
+  }
+
+  // Fallback: if we found directCu and it looks like a valid composite, unpack SKU and YYYYMM
   if (directCu && directCu.length >= 7) {
     const matchYm = directCu.match(/(\d{4})(0[1-9]|1[0-2])$/);
     if (matchYm) {
@@ -89,21 +105,6 @@ export function extractCuVcFromRow(
         isValidComposite: true
       };
     }
-  }
-
-  // If we have both SKU and valid YYYY + MM, generate the standard composite CU_VC
-  if (skuVal && /^\d{4}$/.test(yyyyVal) && /^(0[1-9]|1[0-2])$/.test(mmVal)) {
-    const generatedCu = `${skuVal}${yyyyVal}${mmVal}`;
-    const lotKey = lotVal ? `${generatedCu}::${lotVal}` : generatedCu;
-    return {
-      cuVc: generatedCu,
-      sku: skuVal,
-      yyyy: yyyyVal,
-      mm: mmVal,
-      lot: lotVal,
-      lotKey,
-      isValidComposite: true
-    };
   }
 
   const baseCu = directCu || skuVal;

@@ -96,19 +96,19 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
   const activeGroupTitle = CONFIG_GROUPS.find((g) => g.items.some((i) => i.id === activeTab))?.title;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-5xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col h-[90vh] md:h-[82vh] overflow-hidden animate-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-4">
+      <div className="w-full max-w-5xl bg-[var(--app-surface)] text-[var(--app-ink)] rounded-none md:rounded-3xl shadow-2xl border-0 md:border border-[var(--app-border-strong)] flex flex-col h-dvh md:h-[82vh] overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/60 dark:bg-slate-900/50">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--app-border)] flex items-center justify-between shrink-0 bg-[var(--app-chrome)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
               <Settings className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-base sm:text-lg">
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-[var(--app-ink)] text-base sm:text-lg truncate">
                 Configuración de la Aplicación
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--app-ink-muted)] truncate">
                 Pestañas conectadas, módulos visibles, aliases semánticos y entorno de datos
               </p>
             </div>
@@ -116,7 +116,7 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-xl transition-colors cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center text-[var(--app-ink-muted)] hover:bg-[var(--app-chrome-hover)] hover:text-[var(--app-ink)] rounded-xl transition-colors cursor-pointer shrink-0"
             aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
@@ -126,14 +126,14 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
         {/* Workspace: Sidebar and Content */}
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
           {/* Mobile Tab Selector */}
-          <div className="p-4 border-b border-slate-100 dark:border-slate-800 md:hidden bg-slate-50/50 dark:bg-slate-900/10 shrink-0">
-            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+          <div className="px-4 py-3 border-b border-[var(--app-border)] md:hidden bg-[var(--app-chrome)]/70 shrink-0">
+            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-ink-muted)] mb-1.5">
               Sección de Ajustes
             </label>
             <select
               value={activeTab}
               onChange={(e) => setActiveTab(e.target.value as GlobalConfigTab)}
-              className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
+              className="w-full min-h-11 bg-[var(--app-surface-elevated)] border border-[var(--app-border-strong)] rounded-xl px-3 py-2.5 text-sm font-bold text-[var(--app-ink)] outline-none focus:border-blue-500"
             >
               {CONFIG_GROUPS.map((group) => (
                 <optgroup key={group.id} label={group.title}>
@@ -146,10 +146,10 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
           </div>
 
           {/* Desktop Sidebar */}
-          <div className="hidden md:flex w-72 border-r border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/10 flex-col overflow-y-auto shrink-0 p-4 space-y-5">
+          <div className="hidden md:flex w-72 border-r border-[var(--app-border)] bg-[var(--app-chrome)]/60 flex-col overflow-y-auto shrink-0 p-4 space-y-5">
             {CONFIG_GROUPS.map((group) => (
               <div key={group.id} className="space-y-1.5">
-                <h4 className="px-3 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+                <h4 className="px-3 text-[10px] font-extrabold text-[var(--app-ink-muted)] uppercase tracking-widest">
                   {group.title}
                 </h4>
                 <div className="space-y-0.5">
@@ -163,14 +163,14 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
                         onClick={() => setActiveTab(item.id)}
                         className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-bold border border-blue-100/60 dark:border-blue-900/30'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/60 dark:hover:bg-slate-800/40 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                            ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold border border-blue-500/30'
+                            : 'text-[var(--app-ink-muted)] hover:bg-[var(--app-chrome-hover)] hover:text-[var(--app-ink)] border border-transparent'
                         }`}
                       >
-                        <IconComponent className={`w-4 h-4 mt-0.5 shrink-0 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}`} />
+                        <IconComponent className={`w-4 h-4 mt-0.5 shrink-0 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--app-ink-muted)]'}`} />
                         <div className="min-w-0">
                           <span className="text-xs block leading-tight font-extrabold">{item.label}</span>
-                          <span className="text-[10px] text-slate-400 block truncate mt-0.5 leading-none">{item.desc}</span>
+                          <span className="text-[10px] text-[var(--app-ink-muted)] block truncate mt-0.5 leading-none">{item.desc}</span>
                         </div>
                       </button>
                     );
@@ -181,14 +181,14 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
           </div>
 
           {/* Content Pane */}
-          <div className="flex-1 overflow-y-auto p-6 min-h-0 bg-white dark:bg-slate-900 flex flex-col">
-            <div className="mb-5 pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 bg-[var(--app-surface)] flex flex-col">
+            <div className="mb-5 pb-4 border-b border-[var(--app-border)] shrink-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-[var(--app-ink-muted)] uppercase tracking-wider">
                 <span>Ajustes</span>
                 <span>/</span>
                 <span>{activeGroupTitle}</span>
               </div>
-              <h4 className="text-base font-extrabold text-slate-900 dark:text-slate-100 mt-1 flex items-center gap-2">
+              <h4 className="text-base font-extrabold text-[var(--app-ink)] mt-1 flex items-center gap-2">
                 {activeItem && <activeItem.icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />}
                 <span>{activeItem?.label}</span>
               </h4>
@@ -271,16 +271,16 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
 
               {activeTab === 'ticketPrint' && (
                 <div className="space-y-5 animate-in fade-in duration-150">
-                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/60 shadow-2xs space-y-4">
+                  <div className="p-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface-elevated)] shadow-2xs space-y-4">
                     <div className="flex items-start gap-3.5">
-                      <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
+                      <div className="p-2.5 bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
                         <Printer className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+                        <h4 className="font-extrabold text-sm text-[var(--app-ink)]">
                           Plantillas de Impresión Térmica & Tickets
                         </h4>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-normal">
+                        <p className="text-xs text-[var(--app-ink-muted)] mt-1 leading-normal">
                           Configura columnas visibles, anchos, códigos de barras Code128, QR y encabezados para impresoras térmicas de 58mm/80mm o Bluetooth BLE (Marklife P15).
                         </p>
                         <div className="mt-4">
@@ -303,11 +303,11 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3.5 border-t border-[var(--app-border)] bg-[var(--app-chrome)] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+            className="min-h-11 px-4 py-2.5 text-xs font-semibold text-[var(--app-ink-muted)] hover:text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)] rounded-xl transition-colors cursor-pointer"
           >
             Cerrar
           </button>
@@ -317,7 +317,7 @@ export const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({
               onClose();
               fetchData(sheetConfig, activeView);
             }}
-            className="px-6 py-2.5 bg-blue-600 text-white font-bold text-sm rounded-xl hover:bg-blue-700 shadow-sm shadow-blue-200 dark:shadow-none transition-all flex items-center gap-2 cursor-pointer"
+            className="min-h-11 px-6 py-2.5 bg-blue-600 text-white font-bold text-sm rounded-xl hover:bg-blue-700 shadow-sm transition-all flex items-center gap-2 cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>Aplicar y Recargar</span>

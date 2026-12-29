@@ -130,11 +130,11 @@ export const DashboardPageHeader: React.FC = () => {
             <button
               type="button"
               onClick={onOpenSliceManager}
-              className="p-1.5 rounded-lg text-[var(--app-ink-muted)] hover:text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)] transition-colors shrink-0 cursor-pointer ml-0.5"
+              className="flex min-h-[38px] min-w-[38px] items-center justify-center p-2 rounded-lg text-[var(--app-ink-muted)] hover:text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)] transition-colors shrink-0 cursor-pointer ml-0.5"
               title="Gestionar y personalizar Slices / Vistas"
               aria-label="Gestionar Slices"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-4 h-4" />
             </button>
           </>
         ) : (

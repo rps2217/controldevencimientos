@@ -15,6 +15,7 @@ import { getStoredFormatRules } from '../../utils/formatRulesEngine';
 import { findColumnBySemantic } from '../../utils/columnAliases';
 import { getItemStatus } from '../../utils/dateCalculations';
 import { InventoryItem } from '../../types';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import type { ConfigStorageMode } from '../../hooks/useCloudConfigSync';
 
 const SchemaEditorView = lazy(() => import('../views/SchemaEditorView').then(m => ({ default: m.SchemaEditorView })));
@@ -37,7 +38,7 @@ export interface DashboardViewRouterProps {
 }
 
 export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
-  isMobile = typeof window !== 'undefined' && window.innerWidth < 640,
+  isMobile: isMobileProp,
   configStorageMode,
   hasCloudConfigSheet,
   cloudConfigSheetName,
@@ -48,6 +49,8 @@ export const DashboardViewRouter: React.FC<DashboardViewRouterProps> = ({
   handlePushPropertiesConfig,
   handlePushCloudConfig
 }) => {
+  const detectedIsMobile = useIsMobile();
+  const isMobile = isMobileProp ?? detectedIsMobile;
   const data = useDashboardData();
   const ui = useDashboardUI();
   const modalsActions = useModalsActions();

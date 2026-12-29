@@ -39,6 +39,12 @@ import { useDashboardData } from '../src/context/DashboardDataProvider';
 import { useDashboardUI } from '../src/context/DashboardUIProvider';
 import { mergeCloudConfigs } from '../src/utils/dashboardConfigUtils';
 import { ItemFormModal } from '../src/components/modals/ItemFormModal';
+import { DashboardTableContainer } from '../src/components/dashboard/DashboardTableContainer';
+import { InventoryMobileList } from '../src/components/InventoryMobileList';
+import { BarcodeScannerModal } from '../src/components/modals/BarcodeScannerModal';
+import { TablePagination } from '../src/components/dashboard/TablePagination';
+import { buildExistingCuVcIndex, hasCuVcInIndex } from '../src/components/modals/itemForm/mobileQuickCaptureUtils';
+import { getMasterCatalogIndex } from '../src/utils/referenceResolver';
 import { orderFormHeaders, isFrcEssentialField } from '../src/utils/dynamicFormRules';
 import { findColumnBySemantic } from '../src/utils/columnAliases';
 import { useItemFormManager } from '../src/hooks/useItemFormManager';
@@ -1502,6 +1508,418 @@ async function testFrcCantAllowsNegativeNumbers() {
   await vencView.unmount();
 }
 
+async function testMobileVencimientosQuickCapture() {
+  console.log('\n--- 25. Vista móvil de captura rápida de Vencimientos (cámara continua, PDA y lista de sesión) ---');
+
+  const headers = ['SKU_VC', 'DESCRIPCION', 'MM', 'YYYY', 'FECHA_VC', 'CU_VC', 'CANTIDAD', 'POLITICA'];
+  const products = [
+    { SKU: '7801234567890', DESCRIPCION: 'Paracetamol 500mg Comprimidos', PROVEEDOR: 'Lab Chile', POLITICA: 'Canje 30d' },
+  ];
+
+  let nextRowIdx = 10;
+  let savedRecords: InventoryItem[] = [];
+  const deletedRowIndexes: number[] = [];
+
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('1023px'),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+
+  try {
+    let view: Awaited<ReturnType<typeof mount>> | null = null;
+
+    const MobileHarness: React.FC = () => {
+      const manager = useItemFormManager({
+        headers,
+        activeSheet: { sheetId: 1, title: 'VENCIMIENTOS' },
+        canLogEvents: false,
+        sheetConfig: {},
+        products,
+        policies: [],
+        eventFilter: [],
+      });
+
+      React.useEffect(() => {
+        manager.handleOpenModal();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+
+      const handleSaveStub = async (e: React.FormEvent, _opts?: { keepOpen?: boolean }) => {
+        e.preventDefault();
+        if (manager.editingItem) {
+          const updated: InventoryItem = {
+            ...manager.editingItem,
+            ...manager.formData,
+            _entityKey: `${manager.formData.SKU_VC}${manager.formData.YYYY}${manager.formData.MM}`,
+          };
+          savedRecords = savedRecords.map(r => (r._rowIndex === updated._rowIndex ? updated : r));
+          return updated;
+        }
+        const created: InventoryItem = {
+          ...manager.formData,
+          _rowIndex: nextRowIdx++,
+          _entityKey: `${manager.formData.SKU_VC}${manager.formData.YYYY}${manager.formData.MM}`,
+        };
+        savedRecords = [...savedRecords, created];
+        return created;
+      };
+
+      const handleDeleteStub = async (item: InventoryItem) => {
+        deletedRowIndexes.push(Number(item._rowIndex));
+        savedRecords = savedRecords.filter(r => r._rowIndex !== item._rowIndex);
+        return true;
+      };
+
+      return (
+        <ItemFormModal
+          isOpen={manager.isModalOpen}
+          onClose={manager.handleCloseModal}
+          editingItem={manager.editingItem}
+          onSetEditingItem={manager.setEditingItem}
+          existingItems={savedRecords}
+          activeSheet={{ sheetId: 1, title: 'VENCIMIENTOS' }}
+          canExpire={true}
+          canLogEvents={false}
+          headers={headers}
+          formData={manager.formData}
+          formErrors={manager.formErrors}
+          selectedEventCategory={manager.selectedEventCategory}
+          onSelectEventCategory={manager.handleSelectEventCategory}
+          onChange={manager.handleFormChange}
+          onSave={handleSaveStub}
+          onDeleteItem={handleDeleteStub}
+          isSaving={false}
+          sheetConfig={{}}
+          products={products}
+          onBatchUpdateFormData={manager.handleBatchFormUpdate}
+        />
+      );
+    };
+
+    view = await mount(<MobileHarness />);
+
+    const rootQuick = view.container.querySelector('[data-testid="mobile-vencimiento-quick-capture"]');
+    assert(Boolean(rootQuick), 'abre automáticamente la vista de captura rápida en pantalla móvil de Vencimientos');
+
+    // 12 botones de mes (01 al 12) + 2 botones de año (2027 y 2028) + solo 1 input SKU
+    const monthButtons = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'));
+    assert(
+      monthButtons.length === 12 &&
+      monthButtons[0]?.textContent?.trim() === '01' &&
+      monthButtons[11]?.textContent?.trim() === '12',
+      'muestra los 12 botones numerados del 01 al 12 para el mes',
+      monthButtons.map(b => b.textContent?.trim())
+    );
+
+    const yearButtons = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'));
+    assert(
+      yearButtons.length === 2 &&
+      yearButtons[0]?.textContent?.trim() === '2027' &&
+      yearButtons[1]?.textContent?.trim() === '2028',
+      'muestra exactamente los 2 botones rápidos de año 2027 y 2028',
+      yearButtons.map(b => b.textContent?.trim())
+    );
+
+    const visibleInputs = view.container.querySelectorAll('input');
+    assert(
+      visibleInputs.length === 1 && (visibleInputs[0] as HTMLInputElement).id === 'mobile-quick-sku',
+      'muestra únicamente el input de captura SKU en el formulario principal',
+      visibleInputs.length
+    );
+
+    // PDA listo y activo + toggle teclado oculto para escáner láser
+    const pdaBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'PDA');
+    assert(pdaBtn?.getAttribute('aria-pressed') === 'true', 'opción PDA activa y lista por defecto');
+
+    const toggleKbBtn = Array.from(view.container.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('Con teclado') || b.textContent?.includes('Sin teclado')
+    );
+    assert(Boolean(toggleKbBtn), 'ofrece control para ocultar teclado virtual en PDA');
+    await view.run(() => (toggleKbBtn as HTMLButtonElement).click());
+
+    const skuInput = view.container.querySelector('#mobile-quick-sku') as HTMLInputElement;
+    assert(
+      skuInput.getAttribute('inputmode') === 'none',
+      'activa inputMode="none" al ocultar teclado en modo PDA láser',
+      skuInput.getAttribute('inputmode')
+    );
+
+    // Botón de cámara dentro del input SKU + visor continuo abierto
+    const cameraBtn = view.container.querySelector('button[aria-label="Escanear con cámara"]') as HTMLButtonElement | null;
+    assert(Boolean(cameraBtn), 'muestra botón de cámara integrado en el input de SKU');
+    await view.run(() => cameraBtn?.click());
+
+    const viewfinder = view.container.querySelector('[data-testid="mobile-camera-viewfinder"]');
+    const keepOpenBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Mantener abierta'));
+    assert(
+      Boolean(viewfinder) && keepOpenBtn?.getAttribute('aria-pressed') === 'true',
+      'abre el visor de cámara con "Mantener abierta" activo para lecturas continuas'
+    );
+
+    // Simular captura por gatillo hardware PDA (global keydown wedge + Enter) cuando el foco NO está en el input
+    const buttonTarget = yearButtons[0] as HTMLButtonElement;
+    await view.run(() => buttonTarget.focus());
+    await view.run(() => {
+      for (const ch of '7801234567890') {
+        buttonTarget.dispatchEvent(new window.KeyboardEvent('keydown', { key: ch, bubbles: true }));
+      }
+      buttonTarget.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    assert(
+      skuInput.value === '7801234567890',
+      'modo PDA captura lectura hardware aunque el foco esté en otro botón',
+      skuInput.value
+    );
+
+    const catalogDescriptorBox = view.container.querySelector('[data-testid="mobile-catalog-descriptor"]');
+    assert(
+      Boolean(catalogDescriptorBox && catalogDescriptorBox.textContent?.includes('Paracetamol 500mg Comprimidos')),
+      'muestra el descriptor del producto del catálogo al detectar un código existente',
+      catalogDescriptorBox?.textContent
+    );
+
+    // Seleccionar mes 05 y año 2027 -> verifica que no se renderice ningún campo CU_VC visible
+    const m05Btn = monthButtons[4] as HTMLButtonElement;
+    const y2027Btn = yearButtons[0] as HTMLButtonElement;
+    await view.run(() => m05Btn.click());
+    await view.run(() => y2027Btn.click());
+
+    assert(
+      view.container.querySelector('[data-testid="mobile-quick-cuvc"]') === null,
+      'no muestra ningún campo visual para CU_VC en la captura rápida'
+    );
+
+    // Guardar primer producto y verificar que visor sigue abierto + aparece en lista de sesión
+    const formEl = view.container.querySelector('form') as HTMLFormElement;
+    await view.run(() => {
+      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    assert(
+      savedRecords.length === 1 && savedRecords[0].CU_VC === '7801234567890202705',
+      'guarda el producto capturado con CU_VC y fecha derivados',
+      savedRecords[0]
+    );
+    assert(
+      view.container.querySelector('[data-testid="mobile-camera-viewfinder"]') !== null,
+      'mantiene el visor de cámara abierto tras guardar cuando "Mantener abierta" está activo'
+    );
+    assert(
+      skuInput.value === '',
+      'limpia el SKU tras guardar dejándolo listo para el siguiente producto',
+      skuInput.value
+    );
+
+    // Guardar segundo producto manualmente para probar edición/eliminación en lista de sesión
+    await view.run(() => {
+      const nativeSet = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      nativeSet?.call(skuInput, '2000999111');
+      skuInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert(
+      view.container.querySelector('[data-testid="mobile-catalog-descriptor"]') === null,
+      'no muestra bloque de descriptor de catálogo cuando el código no existe en la base'
+    );
+    const m11Btn = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'))[10] as HTMLButtonElement;
+    const y2028Btn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[1] as HTMLButtonElement;
+    await view.run(() => m11Btn.click());
+    await view.run(() => y2028Btn.click());
+    await view.run(() => {
+      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    const sessionListItems = view.container.querySelectorAll('[data-testid="mobile-session-capture-list"] li');
+    assert(
+      sessionListItems.length === 2,
+      'lista de sesión muestra ambos productos capturados en la sesión',
+      sessionListItems.length
+    );
+
+    // Editar el primer producto capturado (7801234567890) desde la lista de sesión: cambiar mes 05 -> 09
+    const editFirstBtn = view.container.querySelector('button[aria-label="Editar 7801234567890"]') as HTMLButtonElement | null;
+    assert(Boolean(editFirstBtn), 'incluye botón Editar en cada fila de la lista de sesión');
+    await view.run(() => editFirstBtn?.click());
+
+    assert(skuInput.value === '7801234567890', 'cargar registro desde lista rellena el SKU en el editor');
+    const m09Btn = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'))[8] as HTMLButtonElement;
+    await view.run(() => m09Btn.click());
+    await view.run(() => {
+      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    const updatedRec = savedRecords.find(r => r.SKU_VC === '7801234567890');
+    assert(
+      updatedRec?.MM === '09' && updatedRec?.CU_VC === '7801234567890202709',
+      'actualizar registro desde la lista de sesión modifica mes y CU_VC del registro real',
+      updatedRec
+    );
+
+    // Eliminar el segundo producto (2000999111) desde la lista de sesión
+    const deleteSecondBtn = view.container.querySelector('button[aria-label="Eliminar 2000999111"]') as HTMLButtonElement | null;
+    assert(Boolean(deleteSecondBtn), 'incluye botón Eliminar en cada fila de la lista de sesión');
+    await view.run(() => deleteSecondBtn?.click());
+
+    const remainingListItems = view.container.querySelectorAll('[data-testid="mobile-session-capture-list"] li');
+    assert(
+      deletedRowIndexes.length === 1 && remainingListItems.length === 1,
+      'eliminar desde lista de sesión borra el registro real y lo remueve de la lista',
+      { deletedRowIndexes, remainingCount: remainingListItems.length }
+    );
+
+    await view.unmount();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+}
+
+async function testMobileQuickCaptureCuVcIndex() {
+  console.log('\n--- 26. Índice O(1) de duplicados CU_VC para captura rápida móvil ---');
+
+  const headersWithLot = ['SKU_VC', 'MM', 'YYYY', 'LOTE', 'CANTIDAD'];
+  const itemsWithLot: InventoryItem[] = [
+    { SKU_VC: '780111222', MM: '05', YYYY: '2027', LOTE: 'L-10', CANTIDAD: 2, _rowIndex: 2 },
+    { SKU_VC: '780999000', MM: '11', YYYY: '2028', LOTE: '', CANTIDAD: 1, _rowIndex: 3 },
+  ];
+
+  const idx1 = buildExistingCuVcIndex(itemsWithLot, headersWithLot);
+  assert(hasCuVcInIndex(idx1, '780111222202705', 'l-10'), 'detecta coincidencia exacta de CU_VC y lote ignorando mayúsculas');
+  assert(!hasCuVcInIndex(idx1, '780111222202705', 'L-99'), 'no marca falso duplicado cuando el lote es distinto');
+  assert(hasCuVcInIndex(idx1, '780111222202705'), 'detecta coincidencia por prefijo CU_VC cuando no se especificó lote');
+  assert(hasCuVcInIndex(idx1, '780999000202811', 'NUEVO'), 'coincide cuando el registro existente no tiene lote');
+
+  const headersDateFallback = ['SKU', 'FECHA_VC', 'CANTIDAD'];
+  const itemsDateFallback: InventoryItem[] = [
+    { SKU: '20001234', FECHA_VC: '31/08/2027', CANTIDAD: 4, _rowIndex: 2 },
+  ];
+  const idx2 = buildExistingCuVcIndex(itemsDateFallback, headersDateFallback);
+  assert(hasCuVcInIndex(idx2, '20001234202708'), 'deriva MM y YYYY desde FECHA_VC al construir el índice O(1)');
+  assert(!hasCuVcInIndex(idx2, '20001234202709'), 'distingue correctamente otro mes sobre el mismo SKU');
+
+  const catalogWithDescriptorCol = [
+    {
+      SKU: '998877',
+      PRODUCTO: 'INT-01',
+      DESCRIPTOR: 'Ibuprofeno 400mg Cápsulas Blandas',
+      EAN13: '7805554443332',
+      PROVEEDOR: 'Mintlab',
+    },
+  ];
+  const catalogIndex = getMasterCatalogIndex(catalogWithDescriptorCol);
+  assert(
+    catalogIndex.getBySku('998877')?.name === 'Ibuprofeno 400mg Cápsulas Blandas',
+    'resuelve la columna DESCRIPTOR por encima de PRODUCTO genérico',
+    catalogIndex.getBySku('998877')
+  );
+  assert(
+    catalogIndex.getBySku('07805554443332')?.name === 'Ibuprofeno 400mg Cápsulas Blandas',
+    'resuelve descriptor vía EAN con cero inicial adicional (GTIN-14 -> EAN-13)',
+    catalogIndex.getBySku('07805554443332')
+  );
+}
+
+async function testMobileAllBlocksImprovements() {
+  console.log('\n--- 27. Mejoras móviles (Bloques 1-3: montaje exclusivo, aliases, paginación y escáner) ---');
+  const { setupDom } = await import('./harness');
+  setupDom();
+  const originalMatchMedia = window.matchMedia;
+
+  const setMobileViewport = (matches: boolean) => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width') ? matches : false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  };
+
+  try {
+    // 1. InventoryMobileList respeta customAliases y contextos divididos
+    setMobileViewport(true);
+    const aliasHeaders = ['COD_PROPIO', 'GLOSA_INTERNA', 'STOCK_ACTUAL'];
+    const aliasItems: InventoryItem[] = [
+      { COD_PROPIO: 'A-100', GLOSA_INTERNA: 'Paracetamol 500mg Custom', STOCK_ACTUAL: '7', _rowIndex: 2 },
+    ];
+    const listCtx = makeContext({
+      headers: aliasHeaders,
+      allTableHeaders: aliasHeaders,
+      filteredItems: aliasItems,
+      items: aliasItems,
+      products: [],
+      sheetConfig: {
+        customAliases: {
+          sku: ['COD_PROPIO'],
+          descripcion: ['GLOSA_INTERNA'],
+          cantidad: ['STOCK_ACTUAL'],
+        },
+      } as SheetConfig,
+    });
+    const listView = await mount(
+      <DashboardProvider value={listCtx}>
+        <InventoryMobileList />
+      </DashboardProvider>
+    );
+    assert(listView.text().includes('A-100'), 'InventoryMobileList resuelve SKU mediante customAliases');
+    assert(listView.text().includes('Paracetamol 500mg Custom'), 'InventoryMobileList resuelve descripción mediante customAliases');
+    assert(listView.text().includes('Cant: 7'), 'InventoryMobileList resuelve cantidad mediante customAliases');
+    await listView.unmount();
+
+    // 2. DashboardTableContainer monta solo la lista móvil en < 768px (sin InventoryTable)
+    const tableView = await mount(
+      <DashboardProvider value={listCtx}>
+        <DashboardTableContainer />
+      </DashboardProvider>
+    );
+    assert(tableView.container.querySelector('table') === null, 'DashboardTableContainer no monta <table> en móvil (< 768px)');
+    assert(tableView.text().includes('A-100'), 'DashboardTableContainer monta InventoryMobileList en móvil (< 768px)');
+    await tableView.unmount();
+
+    // 3. TablePagination usa botones de 44×44px (h-11 w-11)
+    const pagCtx = makeContext({
+      filteredItems: Array.from({ length: 120 }, (_, i) => ({ SKU: String(i), _rowIndex: i + 2 })),
+      currentPage: 1,
+      pageSize: 50,
+      setCurrentPage: () => {},
+    });
+    const pagView = await mount(
+      <DashboardProvider value={pagCtx}>
+        <TablePagination />
+      </DashboardProvider>
+    );
+    const prevBtn = pagView.container.querySelector('button[aria-label="Página anterior"]');
+    const nextBtn = pagView.container.querySelector('button[aria-label="Página siguiente"]');
+    assert(Boolean(prevBtn?.className.includes('h-11') && prevBtn.className.includes('w-11')), 'Botón página anterior tiene área táctil 44×44px');
+    assert(Boolean(nextBtn?.className.includes('h-11') && nextBtn.className.includes('w-11')), 'Botón página siguiente tiene área táctil 44×44px');
+    await pagView.unmount();
+
+    // 4. BarcodeScannerModal usa tokens --app-*, diseño sheet móvil y sin animate-bounce/pulse ocioso
+    const scanView = await mount(
+      <BarcodeScannerModal
+        isOpen={true}
+        onClose={() => {}}
+        onScanSuccess={() => {}}
+      />
+    );
+    const modalHtml = scanView.container.innerHTML;
+    assert(modalHtml.includes('bg-[var(--app-surface)]'), 'BarcodeScannerModal usa tokens --app-surface para soporte dual de tema');
+    assert(modalHtml.includes('rounded-t-3xl sm:rounded-3xl'), 'BarcodeScannerModal usa formato sheet en móvil');
+    assert(!modalHtml.includes('animate-bounce') && !modalHtml.includes('animate-pulse'), 'BarcodeScannerModal evita animaciones continuas animate-bounce/pulse');
+    await scanView.unmount();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+}
+
 async function viewClickLink(
   mounted: Awaited<ReturnType<typeof mount>>,
   link: HTMLAnchorElement | null
@@ -1540,6 +1958,9 @@ async function main() {
   await testTopNavIncidenciasScriptButton();
   await testGuiaInternaGmailSearchLink();
   await testFrcCantAllowsNegativeNumbers();
+  await testMobileVencimientosQuickCapture();
+  await testMobileQuickCaptureCuVcIndex();
+  await testMobileAllBlocksImprovements();
 
   teardownDom();
 

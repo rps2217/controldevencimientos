@@ -366,7 +366,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
               <div className="flex flex-col col-span-2 sm:col-span-1">
                 <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Gestión</span>
                 <span className={`font-bold text-xs flex items-center gap-1 mt-0.5 ${eventResStatus.isResolved ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                  {eventResStatus.isResolved ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock3 className="w-3.5 h-3.5 animate-pulse" />}
+                  {eventResStatus.isResolved ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock3 className="w-3.5 h-3.5" />}
                   {eventResStatus.isResolved ? 'Resuelto' : 'Pendiente'}
                 </span>
               </div>
@@ -529,7 +529,7 @@ export const InventoryTableRow: React.FC<InventoryTableRowProps> = React.memo(({
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700/80 shadow-2xs cursor-pointer hover:opacity-80 transition-opacity"
               title="Clic normal: Solo pendientes. Ctrl+Clic: Sumar."
             >
-              <Clock3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 animate-pulse" />
+              <Clock3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>Pendiente</span>
             </button>
           )}

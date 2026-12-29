@@ -113,8 +113,8 @@ export interface DashboardUIContextType {
   handleSelectEventCategory?: (cat: EventCategory) => void;
   handleFormChange?: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
   handleBatchFormUpdate?: (updates: Record<string, string>) => void;
-  handleSave?: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<void>;
-  onDeleteRow?: (item: InventoryItem) => Promise<void>;
+  handleSave?: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<InventoryItem | null | void>;
+  onDeleteRow?: (item: InventoryItem) => Promise<boolean | void>;
   isWhatsAppEnabled?: boolean;
   isEmailEnabled?: boolean;
   isCopyEnabled?: boolean;

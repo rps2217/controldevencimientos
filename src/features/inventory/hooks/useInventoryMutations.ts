@@ -73,14 +73,14 @@ export function useInventoryMutations({
 }: UseInventoryMutationsParams) {
   const [isSaving, setIsSaving] = useState(false);
 
-  const handleSave = useCallback(async (e: React.FormEvent, options?: { keepOpen?: boolean }) => {
+  const handleSave = useCallback(async (e: React.FormEvent, options?: { keepOpen?: boolean }): Promise<InventoryItem | null> => {
     e.preventDefault();
-    if (!activeSheet || headers.length === 0) return;
+    if (!activeSheet || headers.length === 0) return null;
 
     const errors = validateForm();
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
-      return;
+      return null;
     }
     setFormErrors({});
 
@@ -216,7 +216,7 @@ export function useInventoryMutations({
         } else {
           showToast(isUpdate ? 'Registro actualizado con éxito (Modo Local)' : 'Registro guardado con éxito (Modo Local)', 'success', 'Operación Exitosa');
         }
-        return;
+        return newItem;
       }
 
       try {
@@ -250,11 +250,13 @@ export function useInventoryMutations({
         });
         showToast('Sin conexión con Google Sheets. Los cambios se guardaron localmente en la cola offline.', 'info', 'Modo Offline');
       }
+      return newItem;
     } catch (err: unknown) {
       // Rollback
       setItems(originalItems);
       setAllMainItems(originalMainItems);
       showToast(`Error guardando datos (rollback aplicado): ${getErrorMessage(err)}`, 'error', 'Error');
+      return null;
     } finally {
       setIsSaving(false);
     }
@@ -281,14 +283,14 @@ export function useInventoryMutations({
     enqueueMutation
   ]);
 
-  const handleDelete = useCallback(async (item: InventoryItem) => {
-    if (!activeSheet) return;
+  const handleDelete = useCallback(async (item: InventoryItem): Promise<boolean> => {
+    if (!activeSheet) return false;
     const confirmed = await confirm({
       title: 'Eliminar fila',
       message: `¿Estás seguro de que deseas eliminar la fila ${item._rowIndex}? Esta acción no se puede deshacer.`,
       confirmLabel: 'Eliminar'
     });
-    if (!confirmed) return;
+    if (!confirmed) return false;
 
     const originalItems = [...items];
     const originalMainItems = [...allMainItems];
@@ -350,10 +352,12 @@ export function useInventoryMutations({
         }
         await fetchData(sheetConfig, activeView, true);
       }
+      return true;
     } catch (err: unknown) {
       setItems(originalItems);
       setAllMainItems(originalMainItems);
       showToast(`Error al eliminar fila: ${getErrorMessage(err)}`, 'error', 'Error de Eliminación');
+      return false;
     } finally {
       setIsSaving(false);
     }

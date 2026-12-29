@@ -4,9 +4,11 @@ import { InventoryMobileList } from '../InventoryMobileList';
 import { TablePagination } from './TablePagination';
 import { useDashboard } from '../../context/DashboardContext';
 import { RelationalOperationsStrip } from '../relational/RelationalOperationsStrip';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 export const DashboardTableContainer: React.FC = () => {
   const dashboard = useDashboard();
+  const isMobile = useIsMobile();
 
   const totalItemsCount = dashboard.domainItemsCount ?? dashboard.items?.length ?? 0;
   const groupedItems = dashboard.groupedItems ?? null;
@@ -30,7 +32,7 @@ export const DashboardTableContainer: React.FC = () => {
       {/* Subtle top worker processing indicator */}
       {isWorkerProcessing && (
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/20 overflow-hidden z-30">
-          <div className="h-full bg-blue-600 dark:bg-blue-400 animate-pulse w-full" />
+          <div className="h-full bg-blue-600 dark:bg-blue-400 w-full transition-opacity" />
         </div>
       )}
 
@@ -59,12 +61,15 @@ export const DashboardTableContainer: React.FC = () => {
 
       <RelationalOperationsStrip />
 
-      <div className="flex-1 min-h-0 md:hidden">
-        <InventoryMobileList />
-      </div>
-      <div className="hidden flex-1 min-h-0 md:flex md:flex-col">
-        <InventoryTable />
-      </div>
+      {isMobile ? (
+        <div className="flex-1 min-h-0">
+          <InventoryMobileList />
+        </div>
+      ) : (
+        <div className="flex flex-1 min-h-0 flex-col">
+          <InventoryTable />
+        </div>
+      )}
 
       {/* Minimalist Footer Bar */}
       <div className="px-3 sm:px-5 py-1.5 bg-[var(--app-chrome)] border-t border-[var(--app-border-strong)] text-xs text-[var(--app-ink-muted)] flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">

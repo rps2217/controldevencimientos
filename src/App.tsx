@@ -244,7 +244,7 @@ export default function App() {
   };
 
   const setupScreen = (
-    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 py-8 px-4 font-sans transition-colors overflow-y-auto">
+    <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 py-8 px-4 font-sans transition-colors overflow-y-auto">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white dark:bg-slate-900 shadow-xl border border-slate-200 dark:border-slate-800 my-auto">
         <div className="bg-blue-600 px-6 py-7 text-center text-white">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white bg-opacity-20 mb-3 shadow-xs">
@@ -557,7 +557,7 @@ export default function App() {
     <Router>
       <ToastProvider>
         <ConfirmProvider>
-          <div className="flex flex-col h-screen w-full bg-slate-100 dark:bg-slate-950 font-sans overflow-hidden transition-colors print:overflow-visible print:h-auto print:min-h-0 print:block">
+          <div className="flex flex-col h-dvh w-full bg-slate-100 dark:bg-slate-950 font-sans overflow-hidden transition-colors print:overflow-visible print:h-auto print:min-h-0 print:block">
             {needsSetup === true || isChangingUrl ? setupScreen : dashboardElement}
           </div>
         </ConfirmProvider>

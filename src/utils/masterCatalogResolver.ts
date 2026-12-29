@@ -102,7 +102,18 @@ export function buildMasterCatalogIndex(
         if (barcodeVal) {
           if (!exactMap.has(barcodeVal)) exactMap.set(barcodeVal, prod);
           if (!summaryMap.has(barcodeVal)) summaryMap.set(barcodeVal, summary);
+          const bAlpha = barcodeVal.replace(/[^a-z0-9]/g, '');
+          if (bAlpha && !alphaMap.has(bAlpha)) alphaMap.set(bAlpha, prod);
+          const bNoZero = bAlpha.replace(/^0+/, '');
+          if (bNoZero.length >= 4 && !alphaMap.has(bNoZero)) alphaMap.set(bNoZero, prod);
         }
+      }
+    }
+
+    if (skuStr) {
+      const noZero = skuStr.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^0+/, '');
+      if (noZero.length >= 4 && !alphaMap.has(noZero)) {
+        alphaMap.set(noZero, prod);
       }
     }
   }
@@ -121,6 +132,13 @@ export function buildMasterCatalogIndex(
     if (alpha) {
       const alphaMatch = alphaMap.get(alpha);
       if (alphaMatch) return alphaMatch;
+
+      // 3. Fallback sin ceros a la izquierda (GTIN-14 <-> EAN-13 o códigos con padding)
+      const noZero = alpha.replace(/^0+/, '');
+      if (noZero.length >= 4 && noZero !== alpha) {
+        const noZeroMatch = alphaMap.get(noZero);
+        if (noZeroMatch) return noZeroMatch;
+      }
     }
 
     return null;
@@ -215,13 +233,23 @@ export function getMasterProductSummary(
 
   const keys = Object.keys(product);
   const skuCol = findColumnBySemantic(keys, 'sku', customAliases) || keys.find(k => /sku|código|codigo/i.test(k));
-  const descCol = findColumnBySemantic(keys, 'descripcion', customAliases) || keys.find(k => /desc|nombre|name|producto/i.test(k));
+  const descCol = findColumnBySemantic(keys, 'descripcion', customAliases) || keys.find(k => /desc|descriptor|nombre|name|producto|glosa/i.test(k));
   const provCol = findColumnBySemantic(keys, 'proveedor', customAliases) || keys.find(k => /prov|laboratorio|marca/i.test(k));
   const catCol = findColumnBySemantic(keys, 'categoria', customAliases) || keys.find(k => /categor|familia|rubro/i.test(k));
 
+  let resolvedName = descCol && product[descCol] !== undefined ? String(product[descCol]).trim() : String(product.DESCRIPCION ?? product.DESCRIPTOR ?? '').trim();
+  if (!resolvedName) {
+    const fallbackKey = keys.find(
+      k => /desc|descriptor|nombre|glosa|denominaci[oó]n|detalle/i.test(k) && product[k] !== undefined && String(product[k]).trim() !== ''
+    );
+    if (fallbackKey) {
+      resolvedName = String(product[fallbackKey]).trim();
+    }
+  }
+
   return {
     sku: skuCol && product[skuCol] !== undefined ? String(product[skuCol]).trim() : String(product.SKU ?? ''),
-    name: descCol && product[descCol] !== undefined ? String(product[descCol]).trim() : String(product.DESCRIPCION ?? ''),
+    name: resolvedName,
     provider: provCol && product[provCol] !== undefined ? String(product[provCol]).trim() : String(product.PROVEEDOR ?? ''),
     category: catCol && product[catCol] !== undefined ? String(product[catCol]).trim() : String(product.CATEGORIA ?? product.FAMILIA ?? ''),
     raw: product

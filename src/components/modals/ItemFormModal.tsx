@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { X, Loader2, Plus, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
-import { SheetProperties, InventoryItem, EventCategory, SheetConfig, ColumnSchema, SheetRecord, TableFormConfig } from '../../types';
+import { X, Loader2, Plus, Sparkles, CheckCircle2, AlertCircle, Smartphone } from 'lucide-react';
+import { SheetProperties, InventoryItem, EventCategory, SheetConfig, SheetRecord, TableFormConfig } from '../../types';
 import { 
   EVENT_CATEGORIES, 
   parseLocaleNumber
@@ -30,6 +30,15 @@ import { ItemFormCuVcBanner } from './itemForm/ItemFormCuVcBanner';
 import { ItemFormControlsHeader } from './itemForm/ItemFormControlsHeader';
 import { ItemFormFieldInput } from './itemForm/ItemFormFieldInput';
 import { ItemFormFieldCustomizer } from './itemForm/ItemFormFieldCustomizer';
+import { MobileExpirationQuickCapture } from './itemForm/MobileExpirationQuickCapture';
+
+function detectMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(max-width: 1023px)').matches;
+  }
+  return window.innerWidth < 1024;
+}
 
 interface ItemFormModalProps {
   isOpen: boolean;
@@ -48,7 +57,8 @@ interface ItemFormModalProps {
   selectedEventCategory: EventCategory;
   onSelectEventCategory: (cat: EventCategory) => void;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
-  onSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<void>;
+  onSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<InventoryItem | null | void>;
+  onDeleteItem?: (item: InventoryItem) => Promise<boolean | void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
   onSaveConfig?: (newConfig: SheetConfig) => void;
@@ -57,8 +67,78 @@ interface ItemFormModalProps {
   policies?: SheetRecord[];
 }
 
-export const ItemFormModal: React.FC<ItemFormModalProps> = ({
-  isOpen,
+interface FullItemFormModalProps extends Omit<ItemFormModalProps, 'isOpen' | 'activeSheet'> {
+  activeSheet: SheetProperties;
+  onSwitchToQuickCapture?: () => void;
+}
+
+export const ItemFormModal: React.FC<ItemFormModalProps> = (props) => {
+  const {
+    isOpen,
+    onClose,
+    editingItem,
+    onSetEditingItem,
+    existingItems = [],
+    activeSheet,
+    canExpire = false,
+    canLogEvents = false,
+    headers,
+    formData,
+    onChange,
+    onSave,
+    onDeleteItem,
+    isSaving,
+    sheetConfig,
+    products,
+    onBatchUpdateFormData,
+  } = props;
+
+  const [captureMode, setCaptureMode] = useState<'quick' | 'full'>('full');
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (justOpened) {
+      const shouldUseQuickMobile = canExpire && !canLogEvents && !editingItem && detectMobileViewport();
+      setCaptureMode(shouldUseQuickMobile ? 'quick' : 'full');
+    }
+  }, [isOpen, canExpire, canLogEvents, editingItem]);
+
+  if (!isOpen || !activeSheet) return null;
+
+  if (captureMode === 'quick' && canExpire && !canLogEvents) {
+    return (
+      <MobileExpirationQuickCapture
+        onClose={onClose}
+        onSwitchToFullForm={() => setCaptureMode('full')}
+        editingItem={editingItem}
+        onSetEditingItem={onSetEditingItem}
+        existingItems={existingItems}
+        activeSheet={activeSheet}
+        headers={headers}
+        formData={formData}
+        onChange={onChange}
+        onBatchUpdateFormData={onBatchUpdateFormData}
+        onSave={onSave}
+        onDeleteItem={onDeleteItem}
+        isSaving={isSaving}
+        sheetConfig={sheetConfig}
+        products={products}
+      />
+    );
+  }
+
+  return (
+    <FullItemFormModal
+      {...props}
+      activeSheet={activeSheet}
+      onSwitchToQuickCapture={canExpire && !canLogEvents ? () => setCaptureMode('quick') : undefined}
+    />
+  );
+};
+
+const FullItemFormModal: React.FC<FullItemFormModalProps> = ({
   onClose,
   editingItem,
   onSetEditingItem,
@@ -70,7 +150,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   formData,
   formErrors,
   selectedEventCategory,
-  onSelectEventCategory,
+  onSelectEventCategory: _onSelectEventCategory,
   onChange,
   onSave,
   isSaving,
@@ -78,7 +158,8 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   onSaveConfig,
   products,
   onBatchUpdateFormData,
-  policies = []
+  policies = [],
+  onSwitchToQuickCapture,
 }) => {
   // Show_If state: whether to force show all fields or keep conditional filter
   const [showAllFields, setShowAllFields] = useState(false);
@@ -88,14 +169,6 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   const [continuousStrategy, setContinuousStrategy] = useState<'same_product' | 'new_product'>('same_product');
   const [sessionSavedCount, setSessionSavedCount] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setSessionSavedCount(0);
-      setIsCustomizingFields(false);
-      setValidationError(null);
-    }
-  }, [isOpen]);
 
   // Ref / Master Catalog Search Typeahead state
   const [catalogSearchOpen, setCatalogSearchOpen] = useState(false);
@@ -579,8 +652,6 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     }
   };
 
-  if (!isOpen || !activeSheet) return null;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm md:p-4">
       <div className="w-full h-full md:h-auto max-w-2xl app-panel flex flex-col md:max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
@@ -606,13 +677,26 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
               Formulario operativo con reglas condicionales y referencias maestras
             </p>
           </div>
-          <button 
-            onClick={onClose} 
-            className="text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-xl transition-colors"
-            aria-label="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onSwitchToQuickCapture && (
+              <button
+                type="button"
+                onClick={onSwitchToQuickCapture}
+                className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Cambiar a captura rápida móvil / PDA"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>Captura rápida</span>
+              </button>
+            )}
+            <button 
+              onClick={onClose} 
+              className="text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 p-2 rounded-xl transition-colors"
+              aria-label="Cerrar"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Form Body or AppSheet Field Customizer */}

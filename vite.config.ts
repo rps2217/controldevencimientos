@@ -28,8 +28,8 @@ export default defineConfig(({ mode }) => {
           short_name: 'Vencimientos',
           description:
             'Gestión especializada de fechas de vencimiento, políticas de retiro, incidencias FRC y catálogo maestro con Google Sheets.',
-          theme_color: '#0f172a',
-          background_color: '#090f1d',
+          theme_color: '#22252b',
+          background_color: '#22252b',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

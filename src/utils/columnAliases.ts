@@ -140,6 +140,7 @@ export const FIELD_PATTERNS: Record<KnownFieldSemantic, RegExp[]> = {
   descripcion: [
     /^descripci[oó]n(_|\s)?(de|del)?(_|\s)?(producto|articulo|item|material)?(_|\s)?(vc|calculado)?$/i,
     /^desc(_|\s)?(vc|calculado)?$/i,
+    /^descriptor(es)?$/i,
     /^producto(_|\s)?(vc|calculado)?$/i,
     /^articulo(_|\s)?(vc|calculado)?$/i,
     /^art[ií]culo(_|\s)?(vc|calculado)?$/i,
@@ -148,7 +149,6 @@ export const FIELD_PATTERNS: Record<KnownFieldSemantic, RegExp[]> = {
     /^detalle(_|\s)?(producto)?(_|\s)?(vc|calculado)?$/i,
     /^denominaci[oó]n(_|\s)?(vc|calculado)?$/i,
     /^descripci[oó]n$/i,
-    /^descriptor(es)?$/i,
     /^producto_ev$/i,
     /.*_desc$/i,
     /^frc_desc$/i

@@ -51,7 +51,7 @@ export interface DashboardDataContextType {
   frcBodCol?: string | null;
   globalTicketConfig?: GlobalTicketConfig;
   fetchData: (config?: SheetConfig, view?: string, force?: boolean) => Promise<void>;
-  handleDelete: (item: InventoryItem) => Promise<void>;
+  handleDelete: (item: InventoryItem) => Promise<boolean | void>;
   handleInlineSave?: (item: InventoryItem, columnHeader?: string, newValue?: string) => Promise<void>;
   handleBulkDelete?: () => Promise<void>;
   handleReconcileWithCatalog?: () => Promise<void>;

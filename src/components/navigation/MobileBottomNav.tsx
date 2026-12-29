@@ -39,7 +39,7 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Navegación rápida móvil"
-      className="lg:hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden shrink-0 border-t border-[var(--app-border)] bg-[var(--app-chrome)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       <div
         className="grid h-14 items-center px-1"
@@ -57,7 +57,7 @@ export const MobileBottomNav: React.FC = () => {
               className={`touch-compact relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors cursor-pointer ${
                 isActive
                   ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  : 'text-[var(--app-ink-muted)] hover:text-[var(--app-ink)]'
               }`}
             >
               {isActive && (
@@ -74,7 +74,7 @@ export const MobileBottomNav: React.FC = () => {
           type="button"
           onClick={() => setIsMobileMenuOpen(true)}
           aria-label="Más módulos y opciones"
-          className="touch-compact flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+          className="touch-compact flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[var(--app-ink-muted)] hover:text-[var(--app-ink)] transition-colors cursor-pointer"
         >
           <Menu className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
           <span className="text-[10px] leading-none tracking-tight whitespace-nowrap">Más</span>

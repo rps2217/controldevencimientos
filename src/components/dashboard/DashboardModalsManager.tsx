@@ -180,6 +180,7 @@ export const DashboardModalsManager: React.FC = () => {
               onSelectEventCategory={handleSelectEventCategory}
               onChange={handleFormChange}
               onSave={handleSave}
+              onDeleteItem={context.handleDelete}
               isSaving={isSaving}
               sheetConfig={sheetConfig}
               onSaveConfig={saveConfig}

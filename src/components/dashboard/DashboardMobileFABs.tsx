@@ -11,7 +11,7 @@ export const DashboardMobileFABs: React.FC = () => {
     return null;
   }
   return (
-    <div className="fixed bottom-20 right-4 z-30 flex flex-col items-end gap-2.5 pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <div className="fixed bottom-[calc(7.25rem+env(safe-area-inset-bottom))] right-3.5 md:bottom-20 z-30 flex flex-col items-end gap-2.5 lg:hidden">
       <button
         type="button"
         onClick={() => handleOpenModal()}

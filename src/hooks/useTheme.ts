@@ -25,6 +25,10 @@ export function useTheme() {
         localStorage.setItem(STORAGE_KEYS.THEME_VARIANT, 'gray');
         document.documentElement.classList.add('dark', 'theme-gray');
       }
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeColorMeta) {
+        themeColorMeta.setAttribute('content', themeMode === 'light' ? '#e6dfd3' : '#22252b');
+      }
     } catch (err) {
       console.warn('LocalStorage error setting theme:', err);
     }

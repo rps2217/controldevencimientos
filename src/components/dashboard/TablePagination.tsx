@@ -35,7 +35,7 @@ export const TablePagination: React.FC = () => {
         disabled={currentPage <= 1}
         aria-label="Página anterior"
         title="Página anterior"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -48,7 +48,7 @@ export const TablePagination: React.FC = () => {
         disabled={currentPage >= totalPages}
         aria-label="Página siguiente"
         title="Página siguiente"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] text-[var(--app-ink)] transition-colors hover:bg-[var(--app-chrome-hover)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
       >
         <ChevronRight className="h-4 w-4" />
       </button>
