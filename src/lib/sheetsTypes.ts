@@ -18,6 +18,9 @@ export interface ScriptResponse {
   sheets?: SheetMetadata['sheets'];
   data?: Record<string, SheetMatrix>;
   config?: CloudConfig;
+  newRow?: number;
+  updatedRow?: number;
+  deduplicated?: boolean;
   [key: string]: unknown;
 }
 

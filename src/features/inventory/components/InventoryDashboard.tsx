@@ -686,6 +686,7 @@ export const InventoryDashboard: React.FC = () => {
     setProducts,
     setPolicies,
     enqueueMutation,
+    syncQueue,
     fetchData,
     showToast,
     confirm,

@@ -154,6 +154,25 @@ function doPost(e) {
         return responseJson({ success: true, count: 0 });
       }
 
+      var mutationId = action === 'appendRow' && payload.clientMutationId ? String(payload.clientMutationId).trim() : '';
+      var mutationCache = null;
+      if (mutationId) {
+        try {
+          mutationCache = CacheService.getScriptCache();
+          var existingRowStr = mutationCache ? mutationCache.get('mut_' + mutationId) : null;
+          if (existingRowStr) {
+            return responseJson({
+              success: true,
+              newRow: parseInt(existingRowStr, 10) || sheet.getLastRow(),
+              appendedCount: 0,
+              deduplicated: true
+            });
+          }
+        } catch (cacheErr) {
+          mutationCache = null;
+        }
+      }
+
       var lastRow = sheet.getLastRow();
       var maxCols = sheet.getMaxColumns();
       var requiredCols = 1;
@@ -169,7 +188,15 @@ function doPost(e) {
 
       // Escribir en un solo bloque getRange().setValues() para velocidad instantánea
       sheet.getRange(lastRow + 1, 1, rowsToAppend.length, requiredCols).setValues(rowsToAppend);
-      return responseJson({ success: true, newRow: sheet.getLastRow(), appendedCount: rowsToAppend.length });
+      var newLastRow = sheet.getLastRow();
+      if (mutationId && mutationCache) {
+        try {
+          mutationCache.put('mut_' + mutationId, String(newLastRow), 21600);
+        } catch (putErr) {
+          // Ignorar errores de caché sin abortar el guardado
+        }
+      }
+      return responseJson({ success: true, newRow: newLastRow, appendedCount: rowsToAppend.length });
     }
 
     // 4.1 VOLCADO COMPLETO / REEMPLAZO EN LOTE DE HOJA (SET SHEET DATA / BULK SAVE)

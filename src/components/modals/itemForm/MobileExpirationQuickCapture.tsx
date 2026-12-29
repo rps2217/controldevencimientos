@@ -27,7 +27,14 @@ import {
   resolveScannedOrTypedSku,
 } from './mobileQuickCaptureUtils';
 import { MobileQuickCameraPanel } from './MobileQuickCameraPanel';
-import { MobileSessionCaptureList, SessionCaptureEntry } from './MobileSessionCaptureList';
+import {
+  MobileSessionCaptureList,
+  SessionCaptureEntry,
+  SessionEntrySyncStatus,
+} from './MobileSessionCaptureList';
+import { isDemoMode } from '../../../utils/appStorage';
+import type { OfflineMutation } from '../../../db/indexedDbService';
+import type { SaveItemOptions } from '../../../features/inventory/hooks/useInventoryMutations';
 
 interface MobileExpirationQuickCaptureProps {
   onClose: () => void;
@@ -38,13 +45,18 @@ interface MobileExpirationQuickCaptureProps {
   activeSheet: SheetProperties;
   headers: string[];
   formData: Record<string, string>;
+  formErrors?: Record<string, string>;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
   onBatchUpdateFormData?: (updates: Record<string, string>) => void;
-  onSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<InventoryItem | null | void>;
+  onSave: (e: React.FormEvent, options?: SaveItemOptions) => Promise<InventoryItem | null | void>;
   onDeleteItem?: (item: InventoryItem) => Promise<boolean | void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
   products: SheetRecord[];
+  policies?: SheetRecord[];
+  offlineQueue?: OfflineMutation[];
+  isOffline?: boolean;
+  onRetryMutation?: (id: string) => Promise<unknown>;
 }
 
 interface QuickMonthGridProps {
@@ -159,6 +171,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   activeSheet,
   headers,
   formData,
+  formErrors,
   onChange,
   onBatchUpdateFormData,
   onSave,
@@ -166,6 +179,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   isSaving,
   sheetConfig,
   products,
+  policies,
+  offlineQueue,
+  isOffline,
+  onRetryMutation,
 }) => {
   const customAliases = sheetConfig?.customAliases;
   const cols = useMemo(
@@ -187,11 +204,13 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [dismissedFormErrorsSig, setDismissedFormErrorsSig] = useState<string | null>(null);
 
   const skuInputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const wedgeBufferRef = useRef('');
   const wedgeLastKeyAtRef = useRef(0);
+  const isSubmittingRef = useRef(false);
 
   // Mantener refs actualizadas para callbacks estables (evita re-renders de grids/cámara/lista al escribir SKU)
   const formDataRef = useRef(formData);
@@ -438,20 +457,27 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   );
 
   const resetFormForNextCapture = useCallback(() => {
-    const blank = buildBlankQuickCaptureReset(headers, customAliases);
+    const blank = buildBlankQuickCaptureReset(headers, customAliases, {
+      sheetConfig,
+      activeSheetTitle: activeSheet.title,
+      products,
+      policies,
+    });
     applyUpdates(blank);
     onSetEditingItem?.(null);
     setEditingSessionId(null);
     setValidationError(null);
+    setDismissedFormErrorsSig(null);
     if (isPdaMode) {
       window.setTimeout(() => {
         skuInputRef.current?.focus();
       }, 40);
     }
-  }, [headers, customAliases, applyUpdates, onSetEditingItem, isPdaMode]);
+  }, [headers, customAliases, sheetConfig, activeSheet.title, products, policies, applyUpdates, onSetEditingItem, isPdaMode]);
 
   const handleSubmitQuickSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isSaving) return;
 
     const cleanSku = skuValue.trim();
     if (!cleanSku) {
@@ -468,107 +494,144 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       return;
     }
 
-    if (!editingItem && cols.cantCol && !String(formData[cols.cantCol] || '').trim()) {
-      applyUpdates({ [cols.cantCol]: '1' });
+    const currentForm = formDataRef.current;
+    const formDataOverride: Record<string, string> = {
+      [cols.skuCol]: cleanSku,
+      ...buildExpiryMonthYearUpdates({
+        mm: selectedMm,
+        yyyy: selectedYyyy,
+        headers,
+        customAliases,
+      }),
+    };
+    if (!editingItem && cols.cantCol && !String(currentForm[cols.cantCol] || '').trim()) {
+      formDataOverride[cols.cantCol] = '1';
     }
 
     setValidationError(null);
-    const result = await onSave(e, { keepOpen: true });
-    if (result === null) {
-      return;
-    }
+    setDismissedFormErrorsSig(null);
+    isSubmittingRef.current = true;
+    let enqueuedMutationId: string | undefined;
 
-    const savedItem: InventoryItem = result || ({
-      ...formData,
-      [cols.skuCol]: cleanSku,
-      ...(cols.mmCol ? { [cols.mmCol]: selectedMm } : {}),
-      ...(cols.yyyyCol ? { [cols.yyyyCol]: selectedYyyy } : {}),
-      ...(cols.cuVcCol ? { [cols.cuVcCol]: cuVcInfo.cuVc } : {}),
-      _rowIndex: editingItem?._rowIndex ?? (existingItems.length + 2),
-      _entityKey: editingItem?._entityKey || cuVcInfo.cuVc || cleanSku,
-    } as InventoryItem);
-
-    const savedDesc =
-      (cols.descCol ? String(savedItem[cols.descCol] || '').trim() : '') ||
-      masterSummary?.name ||
-      '';
-    const savedCu =
-      extractCuVcFromRow(savedItem, headers, customAliases).cuVc ||
-      cuVcInfo.cuVc ||
-      `${cleanSku}${selectedYyyy}${selectedMm}`;
-
-    const timeLabel = new Date().toLocaleTimeString('es-CL', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const isExistingConsolidation = Boolean(!editingSessionId && !editingItem && existingDuplicateMatch);
-
-    setSessionEntries(prev => {
-      if (editingSessionId) {
-        return prev.map(entry =>
-          entry.sessionId === editingSessionId
-            ? {
-                ...entry,
-                item: savedItem,
-                sku: cleanSku,
-                mm: selectedMm,
-                yyyy: selectedYyyy,
-                cuVc: savedCu,
-                descripcion: savedDesc,
-                savedAtLabel: timeLabel,
-                consolidated: false,
-              }
-            : entry
-        );
+    try {
+      const result = await onSave(e, {
+        keepOpen: true,
+        nonBlocking: true,
+        formDataOverride,
+        onEnqueued: (mutationId) => {
+          enqueuedMutationId = mutationId;
+        },
+      });
+      if (result === null) {
+        return;
       }
 
-      const existingEntryIdx = prev.findIndex(entry => {
-        if (savedItem._entityKey && entry.item._entityKey) {
-          return savedItem._entityKey === entry.item._entityKey;
-        }
-        return entry.cuVc === savedCu;
+      const savedItem: InventoryItem = result || ({
+        ...currentForm,
+        ...formDataOverride,
+        ...(cols.cuVcCol ? { [cols.cuVcCol]: cuVcInfo.cuVc } : {}),
+        _rowIndex: editingItem?._rowIndex ?? (existingItems.length + 2),
+        _entityKey: editingItem?._entityKey || cuVcInfo.cuVc || cleanSku,
+      } as InventoryItem);
+
+      const savedDesc =
+        (cols.descCol ? String(savedItem[cols.descCol] || '').trim() : '') ||
+        masterSummary?.name ||
+        '';
+      const savedCu =
+        extractCuVcFromRow(savedItem, headers, customAliases).cuVc ||
+        cuVcInfo.cuVc ||
+        `${cleanSku}${selectedYyyy}${selectedMm}`;
+
+      const timeLabel = new Date().toLocaleTimeString('es-CL', {
+        hour: '2-digit',
+        minute: '2-digit',
       });
 
-      if (existingEntryIdx !== -1) {
-        const updatedEntry: SessionCaptureEntry = {
-          ...prev[existingEntryIdx],
+      const isExistingConsolidation = Boolean(!editingSessionId && !editingItem && existingDuplicateMatch);
+      const isLocalDemo = isDemoMode();
+      const initialSyncStatus: SessionEntrySyncStatus = isLocalDemo
+        ? 'local'
+        : enqueuedMutationId
+          ? (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'pending' : 'syncing')
+          : 'synced';
+
+      setSessionEntries(prev => {
+        if (editingSessionId) {
+          return prev.map(entry =>
+            entry.sessionId === editingSessionId
+              ? {
+                  ...entry,
+                  mutationId: enqueuedMutationId,
+                  item: savedItem,
+                  sku: cleanSku,
+                  mm: selectedMm,
+                  yyyy: selectedYyyy,
+                  cuVc: savedCu,
+                  descripcion: savedDesc,
+                  savedAtLabel: timeLabel,
+                  consolidated: false,
+                  syncStatus: initialSyncStatus,
+                }
+              : entry
+          );
+        }
+
+        const existingEntryIdx = prev.findIndex(entry => {
+          if (savedItem._entityKey && entry.item._entityKey) {
+            return savedItem._entityKey === entry.item._entityKey;
+          }
+          return entry.cuVc === savedCu;
+        });
+
+        if (existingEntryIdx !== -1) {
+          const updatedEntry: SessionCaptureEntry = {
+            ...prev[existingEntryIdx],
+            mutationId: enqueuedMutationId,
+            item: savedItem,
+            sku: cleanSku,
+            mm: selectedMm,
+            yyyy: selectedYyyy,
+            cuVc: savedCu,
+            descripcion: savedDesc || prev[existingEntryIdx].descripcion,
+            savedAtLabel: timeLabel,
+            consolidated: true,
+            syncStatus: initialSyncStatus,
+          };
+          return [
+            updatedEntry,
+            ...prev.filter((_, idx) => idx !== existingEntryIdx),
+          ];
+        }
+
+        const newEntry: SessionCaptureEntry = {
+          sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          mutationId: enqueuedMutationId,
           item: savedItem,
           sku: cleanSku,
           mm: selectedMm,
           yyyy: selectedYyyy,
           cuVc: savedCu,
-          descripcion: savedDesc || prev[existingEntryIdx].descripcion,
+          descripcion: savedDesc,
           savedAtLabel: timeLabel,
-          consolidated: true,
+          consolidated: isExistingConsolidation,
+          syncStatus: initialSyncStatus,
         };
-        return [
-          updatedEntry,
-          ...prev.filter((_, idx) => idx !== existingEntryIdx),
-        ];
-      }
+        return [newEntry, ...prev];
+      });
 
-      const newEntry: SessionCaptureEntry = {
-        sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        item: savedItem,
-        sku: cleanSku,
-        mm: selectedMm,
-        yyyy: selectedYyyy,
-        cuVc: savedCu,
-        descripcion: savedDesc,
-        savedAtLabel: timeLabel,
-        consolidated: isExistingConsolidation,
-      };
-      return [newEntry, ...prev];
-    });
+      setLastScanFeedback(
+        editingSessionId
+          ? `Actualizado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
+          : isLocalDemo
+            ? `Guardado local: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
+            : `Registrado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
+      );
 
-    setLastScanFeedback(
-      editingSessionId
-        ? `Actualizado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
-        : `Guardado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
-    );
-
-    resetFormForNextCapture();
+      resetFormForNextCapture();
+    } finally {
+      isSubmittingRef.current = false;
+    }
   };
 
   const handleStartEditSessionEntry = useCallback(
@@ -627,6 +690,73 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       onClose();
     }
   };
+
+  const handleRetrySessionEntry = useCallback(
+    (entry: SessionCaptureEntry) => {
+      if (!entry.mutationId || !onRetryMutation) return;
+      void onRetryMutation(entry.mutationId);
+    },
+    [onRetryMutation]
+  );
+
+  // Derivar estado de sincronización en vivo desde la cola offline (SSOT)
+  const resolvedSessionEntries = useMemo(() => {
+    if (sessionEntries.length === 0) return sessionEntries;
+    const isLocalDemo = isDemoMode();
+    const queueById = new Map<string, OfflineMutation>();
+    if (offlineQueue && offlineQueue.length > 0) {
+      for (const m of offlineQueue) {
+        queueById.set(m.id, m);
+      }
+    }
+    return sessionEntries.map(entry => {
+      if (isLocalDemo) {
+        return entry.syncStatus === 'local' ? entry : { ...entry, syncStatus: 'local' as const };
+      }
+      if (!entry.mutationId) {
+        return entry.syncStatus === 'synced' ? entry : { ...entry, syncStatus: 'synced' as const };
+      }
+      const queued = queueById.get(entry.mutationId);
+      if (!queued) {
+        return { ...entry, syncStatus: 'synced' as const, syncError: undefined };
+      }
+      const mappedStatus: SessionEntrySyncStatus =
+        queued.status === 'failed'
+          ? 'failed'
+          : queued.status === 'syncing'
+            ? 'syncing'
+            : queued.status === 'completed'
+              ? 'synced'
+              : 'pending';
+      return {
+        ...entry,
+        syncStatus: mappedStatus,
+        syncError: queued.lastError,
+      };
+    });
+  }, [sessionEntries, offlineQueue]);
+
+  // Errores de validación provenientes del esquema completo (incluye campos ocultos)
+  const formErrorEntries = useMemo(() => {
+    if (!formErrors) return [];
+    return Object.entries(formErrors).filter(([, msg]) => Boolean(msg));
+  }, [formErrors]);
+  const formErrorsSig = useMemo(
+    () => (formErrorEntries.length > 0 ? formErrorEntries.map(([k, m]) => `${k}:${m}`).join('|') : null),
+    [formErrorEntries]
+  );
+  const visibleFormErrorSummary = useMemo(() => {
+    if (!formErrorsSig || dismissedFormErrorsSig === formErrorsSig) return null;
+    const [firstKey, firstMsg] = formErrorEntries[0];
+    const label = firstKey === '__event_category' ? 'Tipo de registro' : firstKey;
+    const extraCount = formErrorEntries.length - 1;
+    return extraCount > 0
+      ? `${label}: ${firstMsg} (+${extraCount} más)`
+      : `${label}: ${firstMsg}`;
+  }, [formErrorEntries, formErrorsSig, dismissedFormErrorsSig]);
+
+  const activeErrorMessage = validationError || visibleFormErrorSummary;
+  const isHiddenFieldError = Boolean(!validationError && visibleFormErrorSummary);
 
   const isReadyToSave = Boolean(skuValue.trim() && selectedMm && selectedYyyy);
 
@@ -734,18 +864,32 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
           )}
 
           {/* Validation / Feedback Banner */}
-          {validationError && (
+          {activeErrorMessage && (
             <div
               role="alert"
               className="rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 px-3 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{validationError}</span>
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <span className="break-words">{activeErrorMessage}</span>
+                  {isHiddenFieldError && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToFullForm}
+                      className="block mt-1 underline underline-offset-2 font-bold text-rose-900 dark:text-rose-100 cursor-pointer"
+                    >
+                      Abrir formulario completo para corregirlo
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setValidationError(null)}
+                onClick={() => {
+                  setValidationError(null);
+                  if (formErrorsSig) setDismissedFormErrorsSig(formErrorsSig);
+                }}
                 aria-label="Cerrar error"
                 className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md cursor-pointer shrink-0"
               >
@@ -754,7 +898,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
             </div>
           )}
 
-          {lastScanFeedback && !validationError && (
+          {lastScanFeedback && !activeErrorMessage && (
             <div className="rounded-lg border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -898,15 +1042,16 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
             </p>
           )}
 
-          {/* 4. Session Capture List (Edit & Delete) */}
+          {/* 4. Session Capture List (Edit, Delete & Live Sync Status) */}
           <MobileSessionCaptureList
-            entries={sessionEntries}
+            entries={resolvedSessionEntries}
             editingSessionId={editingSessionId}
             deletingSessionId={deletingSessionId}
             isSaving={isSaving}
             hasDeleteHandler={Boolean(onDeleteItem)}
             onEditEntry={handleStartEditSessionEntry}
             onDeleteEntry={handleDeleteSessionEntry}
+            onRetryEntry={onRetryMutation ? handleRetrySessionEntry : undefined}
           />
         </div>
 

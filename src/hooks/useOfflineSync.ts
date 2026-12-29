@@ -67,6 +67,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
 
   const isSyncingRef = useRef<boolean>(false);
   isSyncingRef.current = isSyncing;
+  const pendingResyncRef = useRef<boolean>(false);
 
   const onSyncSuccessRef = useRef(onSyncSuccess);
   useEffect(() => {
@@ -261,7 +262,12 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
 
   // Synchronize the queue of mutations with Google Sheets in FIFO order
   const syncQueue = useCallback(async (targetMutationId?: string) => {
-    if (isSyncingRef.current) return { success: false, count: 0, errors: ['Sincronización en curso'] };
+    if (isSyncingRef.current) {
+      if (!targetMutationId) {
+        pendingResyncRef.current = true;
+      }
+      return { success: false, count: 0, errors: ['Sincronización en curso'] };
+    }
 
     let currentQueue = await indexedDbService.getOfflineQueue();
     if (currentQueue.length === 0) {
@@ -284,21 +290,40 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
     const errors: string[] = [];
     const freshSheetsCache = new Map<string, SheetMatrix>();
     const freshIndexesCache = new Map<string, Map<string, number>>();
+    const processedIds = new Set<string>();
 
     try {
-      for (const mutation of currentQueue) {
-        // Skip mutations that have failed more than 4 times unless explicitly retried individually
-        if (!targetMutationId && mutation.attempts && mutation.attempts >= 5 && mutation.status === 'failed') {
-          continue;
-        }
+      let keepDraining = true;
+      while (keepDraining) {
+        keepDraining = false;
+        pendingResyncRef.current = false;
 
-        try {
-          await indexedDbService.updateMutationStatus(mutation.id, 'syncing');
-          await indexedDbService.updateAuditLogStatus(mutation.id, 'syncing');
+        for (const mutation of currentQueue) {
+          if (processedIds.has(mutation.id)) continue;
+          // Skip mutations that have failed more than 4 times unless explicitly retried individually
+          if (!targetMutationId && mutation.attempts && mutation.attempts >= 5 && mutation.status === 'failed') {
+            continue;
+          }
+          processedIds.add(mutation.id);
 
-          if (mutation.type === 'append') {
-            await appendRow(mutation.sheetTitle, Array.isArray(mutation.values) ? mutation.values : []);
-          } else if (mutation.type === 'update') {
+          try {
+            await indexedDbService.updateMutationStatus(mutation.id, 'syncing');
+            await indexedDbService.updateAuditLogStatus(mutation.id, 'syncing');
+
+            if (mutation.type === 'append') {
+              await appendRow(
+                mutation.sheetTitle,
+                Array.isArray(mutation.values) ? mutation.values : [],
+                {
+                  entityKey: mutation.entityKey || mutation.keyValue,
+                  entityKeyCol: mutation.entityKeyCol || mutation.keyColumn,
+                  clientMutationId: mutation.id,
+                }
+              );
+              // Invalidate cached sheet so subsequent FIFO updates/deletes locate the newly appended row
+              freshSheetsCache.delete(mutation.sheetTitle);
+              freshIndexesCache.delete(mutation.sheetTitle);
+            } else if (mutation.type === 'update') {
             let targetRowIndex: number | null = (typeof mutation.rowIndex === 'number' && !isNaN(mutation.rowIndex) && mutation.rowIndex > 1) 
               ? Math.floor(mutation.rowIndex) 
               : null;
@@ -381,7 +406,17 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
             } else {
               // Fallback: If row could not be found to update, append it so data is never lost
               console.warn(`[OfflineSync] Row index could not be located for update in "${mutation.sheetTitle}". Appending instead to preserve data.`);
-              await appendRow(mutation.sheetTitle, Array.isArray(mutation.values) ? mutation.values : []);
+              await appendRow(
+                mutation.sheetTitle,
+                Array.isArray(mutation.values) ? mutation.values : [],
+                {
+                  entityKey: entityKey,
+                  entityKeyCol: mutation.keyColumn || mutation.entityKeyCol,
+                  clientMutationId: mutation.id,
+                }
+              );
+              freshSheetsCache.delete(mutation.sheetTitle);
+              freshIndexesCache.delete(mutation.sheetTitle);
             }
           } else if (mutation.type === 'delete') {
             let targetRowIndex: number | null = (typeof mutation.rowIndex === 'number' && !isNaN(mutation.rowIndex) && mutation.rowIndex > 1) 
@@ -455,6 +490,18 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
           errors.push(getErrorMessage(err) || 'Error de sincronización');
           await indexedDbService.updateMutationStatus(mutation.id, 'failed', getErrorMessage(err) || 'Error en red');
           await indexedDbService.updateAuditLogStatus(mutation.id, 'failed', getErrorMessage(err) || 'Fallo de red');
+        }
+        }
+
+        if (!targetMutationId && navigator.onLine) {
+          const latestQueue = sortQueueFifo(await indexedDbService.getOfflineQueue());
+          const newlyPending = latestQueue.filter(
+            m => !processedIds.has(m.id) && m.status === 'pending'
+          );
+          if (pendingResyncRef.current || newlyPending.length > 0) {
+            currentQueue = latestQueue;
+            keepDraining = newlyPending.length > 0;
+          }
         }
       }
 

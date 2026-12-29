@@ -213,9 +213,29 @@ export async function getAllSheetsData(
   return result;
 }
 
-export async function appendRow(sheetName: string, values: SheetRow) {
+export async function appendRow(
+  sheetName: string,
+  values: SheetRow,
+  extraKeys?: {
+    entityKey?: string;
+    keyValue?: string;
+    entityKeyCol?: string;
+    keyColumn?: string;
+    clientMutationId?: string;
+  }
+) {
   clearSheetsCache(sheetName);
-  return fetchFromScript({ action: 'appendRow', sheetName, values, spreadsheetId: SPREADSHEET_ID });
+  const entityKey = extraKeys?.entityKey || extraKeys?.keyValue;
+  const entityKeyCol = extraKeys?.entityKeyCol || extraKeys?.keyColumn;
+  return fetchFromScript({
+    action: 'appendRow',
+    sheetName,
+    values,
+    entityKey: entityKey || undefined,
+    entityKeyCol: entityKeyCol || undefined,
+    clientMutationId: extraKeys?.clientMutationId || undefined,
+    spreadsheetId: SPREADSHEET_ID
+  });
 }
 
 export async function updateRow(

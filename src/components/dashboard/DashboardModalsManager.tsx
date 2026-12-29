@@ -186,6 +186,9 @@ export const DashboardModalsManager: React.FC = () => {
               products={products}
               onBatchUpdateFormData={handleBatchFormUpdate}
               policies={policies}
+              offlineQueue={offlineQueue}
+              isOffline={isOffline}
+              onRetryMutation={retryMutation}
             />
           </Suspense>
         </ScopedErrorBoundary>

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { InventoryItem, SheetConfig, SheetRecord, EventCategory } from '../../../types';
 import { appendRow, updateRow, deleteRow, clearSheetsCache } from '../../../lib/sheets';
 import { rowToObject, getErrorMessage, parseLocaleNumber } from '../../../utils/pureCalculations';
@@ -13,6 +13,36 @@ import { ToastType } from '../../../components/common/ToastContainer';
 import { ConfirmOptions } from '../../../components/common/ConfirmDialog';
 import { syncMemoryCacheFromItems } from './sheetMemoryCache';
 
+export interface SaveItemOptions {
+  keepOpen?: boolean;
+  /** Guardado instantáneo local-first: encola el delta en IndexedDB y sincroniza en segundo plano sin bloquear la UI. */
+  nonBlocking?: boolean;
+  /** Override atómico de campos para evitar condiciones de carrera con setState antes de guardar. */
+  formDataOverride?: Record<string, string>;
+  /** Notifica el ID de mutación apenas queda persistida localmente en la cola offline. */
+  onEnqueued?: (mutationId: string) => void;
+}
+
+const deferredSheetSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleDeferredSheetCacheSave(
+  sheetTitle: string,
+  physicalHeaders: string[],
+  nextItems: InventoryItem[],
+  delayMs = 400
+): void {
+  const existingTimer = deferredSheetSaveTimers.get(sheetTitle);
+  if (existingTimer) clearTimeout(existingTimer);
+  const timer = setTimeout(() => {
+    deferredSheetSaveTimers.delete(sheetTitle);
+    const cachedRows = syncMemoryCacheFromItems(sheetTitle, physicalHeaders, nextItems);
+    void indexedDbService.saveCachedSheet(sheetTitle, cachedRows).catch(cacheErr => {
+      console.warn('Error saving deferred cache to IndexedDB:', cacheErr);
+    });
+  }, delayMs);
+  deferredSheetSaveTimers.set(sheetTitle, timer);
+}
+
 export interface UseInventoryMutationsParams {
   activeSheet: { sheetId: number; title: string; index?: number } | null;
   activeView: string;
@@ -25,7 +55,7 @@ export interface UseInventoryMutationsParams {
   policies: SheetRecord[];
   editingItem: InventoryItem | null;
   formData: Record<string, string>;
-  validateForm: () => Record<string, string>;
+  validateForm: (dataOverride?: Record<string, string>) => Record<string, string>;
   setFormErrors: (errors: Record<string, string>) => void;
   handleCloseModal: () => void;
   setItems: React.Dispatch<React.SetStateAction<InventoryItem[]>>;
@@ -33,6 +63,7 @@ export interface UseInventoryMutationsParams {
   setProducts: React.Dispatch<React.SetStateAction<SheetRecord[]>>;
   setPolicies: React.Dispatch<React.SetStateAction<SheetRecord[]>>;
   enqueueMutation: (mutation: any) => Promise<any>;
+  syncQueue?: (targetMutationId?: string) => Promise<any>;
   fetchData: (config?: SheetConfig, targetView?: string, forceRefresh?: boolean) => Promise<any>;
   showToast: (message: string, type?: ToastType, title?: string) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -66,18 +97,39 @@ export function useInventoryMutations({
   setProducts,
   setPolicies,
   enqueueMutation,
+  syncQueue,
   fetchData,
   showToast,
   confirm,
   selectedEventCategory
 }: UseInventoryMutationsParams) {
   const [isSaving, setIsSaving] = useState(false);
+  const backgroundSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncQueueRef = useRef(syncQueue);
+  syncQueueRef.current = syncQueue;
 
-  const handleSave = useCallback(async (e: React.FormEvent, options?: { keepOpen?: boolean }): Promise<InventoryItem | null> => {
+  const scheduleBackgroundSync = useCallback(() => {
+    if (!syncQueueRef.current || typeof navigator === 'undefined' || !navigator.onLine) return;
+    if (backgroundSyncTimerRef.current) {
+      clearTimeout(backgroundSyncTimerRef.current);
+    }
+    backgroundSyncTimerRef.current = setTimeout(() => {
+      backgroundSyncTimerRef.current = null;
+      if (navigator.onLine && syncQueueRef.current) {
+        void syncQueueRef.current();
+      }
+    }, 1200);
+  }, []);
+
+  const handleSave = useCallback(async (e: React.FormEvent, options?: SaveItemOptions): Promise<InventoryItem | null> => {
     e.preventDefault();
     if (!activeSheet || headers.length === 0) return null;
 
-    const errors = validateForm();
+    const effectiveFormData = options?.formDataOverride
+      ? { ...formData, ...options.formDataOverride }
+      : formData;
+
+    const errors = validateForm(effectiveFormData);
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       return null;
@@ -87,6 +139,7 @@ export function useInventoryMutations({
     const originalItems = [...items];
     const originalMainItems = [...allMainItems];
     const isDemo = isDemoMode();
+    const isNonBlocking = Boolean(options?.nonBlocking);
 
     try {
       setIsSaving(true);
@@ -101,28 +154,28 @@ export function useInventoryMutations({
       let isConsolidatingWithExisting = false;
 
       if (!targetExistingItem && tableCapabilities.has('vencimiento')) {
-        const matched = findExistingItemByCuVc(formData, items, headers, sheetConfig.customAliases);
+        const matched = findExistingItemByCuVc(effectiveFormData, items, headers, sheetConfig.customAliases);
         if (matched.exists && matched.existingItem) {
           targetExistingItem = matched.existingItem;
           isConsolidatingWithExisting = true;
         }
       }
 
-      // If consolidating with an existing row, sum up the quantities!
-      const mergedFormData = { ...formData };
+      // If consolidating with an existing row, sum up the quantities safely (avoid NaN)
+      const mergedFormData = { ...effectiveFormData };
       if (isConsolidatingWithExisting && targetExistingItem) {
         const qtyCol = findColumnBySemantic(headers, 'cantidad') || headers.find(h => /cant|stock|unidades/i.test(h));
         if (qtyCol) {
-          const currentQty = parseLocaleNumber(targetExistingItem[qtyCol]);
-          const addQty = parseLocaleNumber(formData[qtyCol]);
-          mergedFormData[qtyCol] = String(currentQty + addQty);
+          const currentQty = parseLocaleNumber(targetExistingItem[qtyCol], 0);
+          const addQty = parseLocaleNumber(effectiveFormData[qtyCol], 0);
+          mergedFormData[qtyCol] = String((Number.isFinite(currentQty) ? currentQty : 0) + (Number.isFinite(addQty) ? addQty : 0));
         }
       }
 
       if (tableCapabilities.has('incidencia')) {
         const eventCol = findColumnBySemantic(headers, 'tipo_evento') || headers.find(h => /^frc(_|\s)?even/i.test(h.trim()) || /tipo.*evento|evento|tipo.*registro/i.test(h));
         if (eventCol) {
-          const userChoice = formData[eventCol]?.trim();
+          const userChoice = effectiveFormData[eventCol]?.trim();
           if (userChoice) {
             const upper = userChoice.toUpperCase() as EventCategory;
             const exactCatDef = EVENT_CATEGORIES[upper];
@@ -192,15 +245,22 @@ export function useInventoryMutations({
       if (activeView === 'products') setProducts(nextItems);
       if (activeView === 'policies') setPolicies(nextItems);
 
-      // Update persistent demo storage
-      saveStoredDemoItems(activeView, nextItems);
+      // Persistir en localStorage solo en Modo Demostración
+      if (isDemo) {
+        saveStoredDemoItems(activeView, nextItems);
+      }
 
-      // Save to memory cache and IndexedDB cached sheet
-      try {
-        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
-        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
-      } catch (cacheErr) {
-        console.warn('Error saving to IndexedDB:', cacheErr);
+      // Actualizar caché en memoria de forma inmediata; en captura rápida diferir el volcado completo a IndexedDB
+      if (isNonBlocking) {
+        syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
+        scheduleDeferredSheetCacheSave(activeSheet.title, physicalHeaders, nextItems);
+      } else {
+        try {
+          const cachedRows = syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
+          await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
+        } catch (cacheErr) {
+          console.warn('Error saving to IndexedDB:', cacheErr);
+        }
       }
 
       if (!options?.keepOpen) {
@@ -219,6 +279,27 @@ export function useInventoryMutations({
         return newItem;
       }
 
+      const clientMutationId = `mut_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      // Modo Local-First / Queue-First (captura rápida móvil): persiste el delta y libera la UI en milisegundos
+      if (isNonBlocking) {
+        const created = await enqueueMutation({
+          id: clientMutationId,
+          type: isUpdate ? 'update' : 'append',
+          sheetTitle: activeSheet.title,
+          rowIndex: targetRowIndex,
+          entityKey: identityInfo.keyValue,
+          entityKeyCol: identityInfo.keyColumn || undefined,
+          keyValue: identityInfo.keyValue,
+          keyColumn: identityInfo.keyColumn || undefined,
+          headers: physicalHeaders,
+          values: rowValues
+        });
+        options?.onEnqueued?.(created?.id || clientMutationId);
+        scheduleBackgroundSync();
+        return newItem;
+      }
+
       try {
         if (isUpdate && targetRowIndex) {
           await updateRow(activeSheet.title, targetRowIndex, rowValues, {
@@ -227,7 +308,25 @@ export function useInventoryMutations({
             entityKeyCol: identityInfo.keyColumn || undefined
           });
         } else {
-          await appendRow(activeSheet.title, rowValues);
+          const appendRes = await appendRow(activeSheet.title, rowValues, {
+            entityKey: identityInfo.keyValue,
+            entityKeyCol: identityInfo.keyColumn || undefined,
+            clientMutationId
+          });
+          if (appendRes?.newRow && appendRes.newRow > 1 && appendRes.newRow !== newItem._rowIndex) {
+            const realRowIndex = appendRes.newRow;
+            newItem._rowIndex = realRowIndex;
+            const correctedItems = nextItems.map(it =>
+              it._entityKey === newItem._entityKey && it._rowIndex === nextRowIndex
+                ? { ...it, _rowIndex: realRowIndex }
+                : it
+            );
+            setItems(correctedItems);
+            if (activeView === 'main') setAllMainItems(correctedItems);
+            if (activeView === 'products') setProducts(correctedItems);
+            if (activeView === 'policies') setPolicies(correctedItems);
+            syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, correctedItems);
+          }
         }
         clearSheetsCache(activeSheet.title);
         if (isConsolidatingWithExisting) {
@@ -237,7 +336,8 @@ export function useInventoryMutations({
         }
       } catch (saveErr) {
         console.warn('Network error during save, adding to offline queue:', saveErr);
-        await enqueueMutation({
+        const created = await enqueueMutation({
+          id: clientMutationId,
           type: isUpdate ? 'update' : 'append',
           sheetTitle: activeSheet.title,
           rowIndex: targetRowIndex,
@@ -245,16 +345,25 @@ export function useInventoryMutations({
           entityKeyCol: identityInfo.keyColumn || undefined,
           keyValue: identityInfo.keyValue,
           keyColumn: identityInfo.keyColumn || undefined,
-          headers,
+          headers: physicalHeaders,
           values: rowValues
         });
+        options?.onEnqueued?.(created?.id || clientMutationId);
         showToast('Sin conexión con Google Sheets. Los cambios se guardaron localmente en la cola offline.', 'info', 'Modo Offline');
       }
       return newItem;
     } catch (err: unknown) {
-      // Rollback
+      // Rollback completo en memoria
       setItems(originalItems);
-      setAllMainItems(originalMainItems);
+      if (activeView === 'main') setAllMainItems(originalMainItems);
+      if (activeView === 'products') setProducts(originalItems);
+      if (activeView === 'policies') setPolicies(originalItems);
+      const tableSchema = sheetConfig.schema?.[activeSheet.title] || {};
+      const physicalHeaders = headers.filter(h => {
+        const colDef = tableSchema[h];
+        return !colDef?.isVirtual && colDef?.type !== 'calculated';
+      });
+      syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, originalItems);
       showToast(`Error guardando datos (rollback aplicado): ${getErrorMessage(err)}`, 'error', 'Error');
       return null;
     } finally {
@@ -280,7 +389,8 @@ export function useInventoryMutations({
     setPolicies,
     handleCloseModal,
     showToast,
-    enqueueMutation
+    enqueueMutation,
+    scheduleBackgroundSync
   ]);
 
   const handleDelete = useCallback(async (item: InventoryItem): Promise<boolean> => {

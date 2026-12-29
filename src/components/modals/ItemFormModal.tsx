@@ -31,6 +31,8 @@ import { ItemFormControlsHeader } from './itemForm/ItemFormControlsHeader';
 import { ItemFormFieldInput } from './itemForm/ItemFormFieldInput';
 import { ItemFormFieldCustomizer } from './itemForm/ItemFormFieldCustomizer';
 import { MobileExpirationQuickCapture } from './itemForm/MobileExpirationQuickCapture';
+import type { OfflineMutation } from '../../db/indexedDbService';
+import type { SaveItemOptions } from '../../features/inventory/hooks/useInventoryMutations';
 
 function detectMobileViewport(): boolean {
   if (typeof window === 'undefined') return false;
@@ -57,7 +59,7 @@ interface ItemFormModalProps {
   selectedEventCategory: EventCategory;
   onSelectEventCategory: (cat: EventCategory) => void;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
-  onSave: (e: React.FormEvent, options?: { keepOpen?: boolean }) => Promise<InventoryItem | null | void>;
+  onSave: (e: React.FormEvent, options?: SaveItemOptions) => Promise<InventoryItem | null | void>;
   onDeleteItem?: (item: InventoryItem) => Promise<boolean | void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
@@ -65,6 +67,9 @@ interface ItemFormModalProps {
   products: SheetRecord[];
   onBatchUpdateFormData?: (updates: Record<string, string>) => void;
   policies?: SheetRecord[];
+  offlineQueue?: OfflineMutation[];
+  isOffline?: boolean;
+  onRetryMutation?: (id: string) => Promise<unknown>;
 }
 
 interface FullItemFormModalProps extends Omit<ItemFormModalProps, 'isOpen' | 'activeSheet'> {
@@ -84,13 +89,18 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = (props) => {
     canLogEvents = false,
     headers,
     formData,
+    formErrors,
     onChange,
     onSave,
     onDeleteItem,
     isSaving,
     sheetConfig,
     products,
+    policies,
     onBatchUpdateFormData,
+    offlineQueue,
+    isOffline,
+    onRetryMutation,
   } = props;
 
   const [captureMode, setCaptureMode] = useState<'quick' | 'full'>('full');
@@ -118,6 +128,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = (props) => {
         activeSheet={activeSheet}
         headers={headers}
         formData={formData}
+        formErrors={formErrors}
         onChange={onChange}
         onBatchUpdateFormData={onBatchUpdateFormData}
         onSave={onSave}
@@ -125,6 +136,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = (props) => {
         isSaving={isSaving}
         sheetConfig={sheetConfig}
         products={products}
+        policies={policies}
+        offlineQueue={offlineQueue}
+        isOffline={isOffline}
+        onRetryMutation={onRetryMutation}
       />
     );
   }

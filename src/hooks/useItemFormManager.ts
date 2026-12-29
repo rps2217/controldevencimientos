@@ -176,9 +176,10 @@ export function useItemFormManager({
     setFormErrors({});
   }, []);
 
-  const validateForm = useCallback((): Record<string, string> => {
+  const validateForm = useCallback((dataOverride?: Record<string, string>): Record<string, string> => {
     const errors: Record<string, string> = {};
     if (!activeSheet) return errors;
+    const effectiveFormData = dataOverride ?? formData;
 
     if (!selectedEventCategory) {
       errors.__event_category = 'Debe definir obligatoriamente el tipo de registro / evento.';
@@ -268,7 +269,7 @@ export function useItemFormManager({
         const ruleExpr = colSchema.validIfRule.trim();
         const customMsg = colSchema.validIfMessage || `El valor no cumple con la regla de validación: ${ruleExpr}`;
         fieldSchema = fieldSchema.refine((val: unknown) => {
-          const rowSnapshot = { ...formData, [header]: String(val ?? '') };
+          const rowSnapshot = { ...effectiveFormData, [header]: String(val ?? '') };
           return evaluateBooleanCondition(ruleExpr, {
             row: rowSnapshot,
             headers,
@@ -310,7 +311,7 @@ export function useItemFormManager({
     // Normalize formData so undefined values become empty strings for z.string().trim()
     const normalizedFormData: Record<string, string> = {};
     headers.forEach(h => {
-      normalizedFormData[h] = formData[h] !== undefined ? formData[h] : '';
+      normalizedFormData[h] = effectiveFormData[h] !== undefined ? effectiveFormData[h] : '';
     });
 
     const parseResult = formSchema.safeParse(normalizedFormData);

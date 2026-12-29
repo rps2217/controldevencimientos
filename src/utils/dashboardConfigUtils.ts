@@ -3,7 +3,7 @@ import { SheetConfig, TableSlice, SortConfig, DynamicMonthRange } from '../types
 /**
  * Helpers para almacenamiento persistente en Modo Demostración / Offline
  */
-import { demoItemsKey, readStorage, writeStorage, objectArraySchema } from '../utils/appStorage';
+import { demoItemsKey, isDemoMode, readStorage, writeStorage, objectArraySchema } from '../utils/appStorage';
 export const getStoredDemoItems = <T>(view: string, defaultItems: T[]): T[] => {
   // Sin validar, un objeto suelto o un null persistido se devolvia como lista de
   // items y reventaba al hacer .map/.filter o al alimentar el estado de la tabla.
@@ -11,6 +11,7 @@ export const getStoredDemoItems = <T>(view: string, defaultItems: T[]): T[] => {
 };
 
 export const saveStoredDemoItems = (view: string, items: readonly unknown[]) => {
+  if (!isDemoMode()) return;
   writeStorage(demoItemsKey(view), items);
 };
 

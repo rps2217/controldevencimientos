@@ -1,8 +1,9 @@
-import { InventoryItem, SheetRecord } from '../../../types';
+import { InventoryItem, SheetConfig, SheetRecord } from '../../../types';
 import { findColumnBySemantic } from '../../../utils/columnAliases';
 import { parseAnyDate, formatInputDate, getEndOfMonthDateForYm } from '../../../utils/dateCalculations';
 import { parseGs1Barcode, formatGs1Summary } from '../../../utils/gs1Parser';
 import { findMasterProduct, dereferenceMasterProduct } from '../../../utils/referenceResolver';
+import { evaluateAppSheetFormula } from '../../../utils/appSheetFormulaEngine';
 
 export interface QuickMonthOption {
   code: string;
@@ -253,15 +254,45 @@ export function resolveScannedOrTypedSku(params: {
   };
 }
 
+export interface QuickCaptureResetContext {
+  sheetConfig?: SheetConfig;
+  activeSheetTitle?: string;
+  products?: SheetRecord[];
+  policies?: SheetRecord[];
+}
+
 export function buildBlankQuickCaptureReset(
   headers: string[],
-  customAliases?: Record<string, string[]>
+  customAliases?: Record<string, string[]>,
+  context?: QuickCaptureResetContext
 ): Record<string, string> {
   const cols = resolveMobileCaptureColumns(headers, customAliases);
   const updates: Record<string, string> = {};
+  const tableSchema =
+    context?.activeSheetTitle && context?.sheetConfig?.schema
+      ? context.sheetConfig.schema[context.activeSheetTitle] || {}
+      : {};
+  const now = new Date();
+  const localISO = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
   headers.forEach(h => {
-    updates[h] = '';
+    const colSchema = tableSchema[h];
+    if (colSchema?.initialValue && colSchema.initialValue.trim()) {
+      const initRes = evaluateAppSheetFormula(colSchema.initialValue, {
+        row: updates,
+        headers,
+        products: context?.products || [],
+        policies: context?.policies || [],
+      });
+      updates[h] = initRes.stringValue || colSchema.initialValue;
+    } else if (
+      colSchema?.type === 'datetime' ||
+      /timestamp|created_at|fecha_creaci[oó]n|fecha_registro|fecha_ingreso/i.test(h)
+    ) {
+      updates[h] = localISO;
+    } else {
+      updates[h] = '';
+    }
   });
 
   const idVcCol = headers.find(h => /^ID_VC$/i.test(h.trim()));
@@ -274,10 +305,14 @@ export function buildBlankQuickCaptureReset(
     updates[eventCol] = 'VENCIMIENTO';
   }
 
+  if (cols.cantCol && !String(updates[cols.cantCol] || '').trim()) {
+    updates[cols.cantCol] = '1';
+  }
+
   if (cols.cuVcCol) updates[cols.cuVcCol] = '';
-  if (cols.polCol) updates[cols.polCol] = '';
-  if (cols.diasCol) updates[cols.diasCol] = '';
-  if (cols.retiroCol) updates[cols.retiroCol] = '';
+  if (cols.polCol && !String(updates[cols.polCol] || '').trim()) updates[cols.polCol] = '';
+  if (cols.diasCol && !String(updates[cols.diasCol] || '').trim()) updates[cols.diasCol] = '';
+  if (cols.retiroCol && !String(updates[cols.retiroCol] || '').trim()) updates[cols.retiroCol] = '';
   updates['FECHA_RETIRO_CALC'] = '-';
 
   return updates;
