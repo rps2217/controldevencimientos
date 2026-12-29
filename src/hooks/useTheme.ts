@@ -27,7 +27,7 @@ export function useTheme() {
       }
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
-        themeColorMeta.setAttribute('content', themeMode === 'light' ? '#e6dfd3' : '#22252b');
+        themeColorMeta.setAttribute('content', themeMode === 'light' ? '#e2e0dc' : '#22252b');
       }
     } catch (err) {
       console.warn('LocalStorage error setting theme:', err);

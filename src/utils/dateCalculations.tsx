@@ -220,11 +220,11 @@ export function getItemStatus(item: InventoryItem, headers: string[], colContext
   const { code, actionType, daysToRetire, daysToExpiry } = computeItemRawStatus(item, headers, colContext);
 
   let label = 'En Tiempo';
-  let color = 'bg-[#eae3d5] dark:bg-[#191d24] text-[#352e24] dark:text-slate-200 border-[#cfc4b0] dark:border-[#556072]';
+  let color = 'bg-[#e6e4df] dark:bg-[#191d24] text-[#2c2b28] dark:text-slate-200 border-[#c8c5be] dark:border-[#556072]';
   let icon = <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />;
 
   let actionLabel = 'En Regla';
-  let actionColor = 'bg-[#eae3d5] dark:bg-[#191d24] text-[#4b4236] dark:text-slate-300 border-[#cfc4b0] dark:border-[#556072]';
+  let actionColor = 'bg-[#e6e4df] dark:bg-[#191d24] text-[#43413c] dark:text-slate-300 border-[#c8c5be] dark:border-[#556072]';
   let actionIcon = <CheckCircle2 className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />;
 
   if (actionType === 'CANJE_PROVEEDOR') {

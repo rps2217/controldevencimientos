@@ -9,23 +9,23 @@
 
 @layer base {
   :root {
-    --app-canvas: #e6dfd3;
-    --app-chrome: #f2ede3;
-    --app-chrome-hover: #e6ded0;
-    --app-contrast-well: #e8e1d4;
-    --app-surface: #f7f3eb;
-    --app-surface-elevated: #fcfaf6;
-    --app-table-bg: #faf7f1;
-    --app-table-alt: #eee7d9;
-    --app-table-hover: #e3dac8;
-    --app-table-thead: #dfd6c5;
-    --app-table-thead-hover: #d5cab6;
-    --app-table-thead-ink: #2a241c;
-    --app-table-group: #e6dfd0;
-    --app-border: #d4cab7;
-    --app-border-strong: #b7aa94;
-    --app-ink: #1f1b16;
-    --app-ink-muted: #615849;
+    --app-canvas: #e2e0dc;
+    --app-chrome: #eeece8;
+    --app-chrome-hover: #e1ded9;
+    --app-contrast-well: #e4e2dd;
+    --app-surface: #f4f2ef;
+    --app-surface-elevated: #f9f8f6;
+    --app-table-bg: #f6f5f2;
+    --app-table-alt: #eae7e2;
+    --app-table-hover: #dedbd5;
+    --app-table-thead: #dad7d1;
+    --app-table-thead-hover: #cfccc5;
+    --app-table-thead-ink: #242320;
+    --app-table-group: #e2dfd9;
+    --app-border: #ccc9c2;
+    --app-border-strong: #b0aca4;
+    --app-ink: #1e1d1b;
+    --app-ink-muted: #5d5a54;
   }
 
   html {

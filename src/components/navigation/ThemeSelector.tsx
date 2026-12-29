@@ -3,9 +3,9 @@ import { Sun, Contrast, Check } from 'lucide-react';
 import { useUiSettings } from '../../context/UiSettingsContext';
 import type { ThemeMode } from '../../types';
 
-// Solo dos temas: Claro (marfil / piedra cálida) y Gris (grises medios + alto contraste oscuro).
+// Solo dos temas: Claro (piedra neutra suave) y Gris (grises medios + alto contraste oscuro).
 const OPCIONES: { mode: ThemeMode; label: string; desc: string; icon: React.ReactNode }[] = [
-  { mode: 'light', label: 'Modo Claro', desc: 'Marfil y piedra cálida', icon: <Sun className="w-4 h-4 text-amber-600" /> },
+  { mode: 'light', label: 'Modo Claro', desc: 'Piedra neutra suave', icon: <Sun className="w-4 h-4 text-amber-600" /> },
   { mode: 'dark-gray', label: 'Modo Gris', desc: 'Grises medios y alto contraste', icon: <Contrast className="w-4 h-4 text-slate-300" /> },
 ];
 
