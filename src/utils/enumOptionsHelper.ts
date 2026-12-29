@@ -79,14 +79,3 @@ export function getColumnEnumValues(
   
   return [];
 }
-
-export function getColumnEnumOptionItems(
-  header: string,
-  sheetConfig?: SheetConfig | null,
-  activeSheetTitle?: string,
-  customAliases?: Record<string, string[]>,
-  existingItems?: InventoryItem[]
-): { label: string; value: string }[] {
-  const values = getColumnEnumValues(header, sheetConfig, activeSheetTitle, customAliases, existingItems);
-  return values.map(v => ({ label: v, value: v }));
-}

@@ -63,13 +63,13 @@ export interface BluetoothLabelItem {
 }
 
 // Constantes de servicios BLE para Marklife P15 y compatibles
-export const MARKLIFE_PRIMARY_SERVICE = 0xff00;
-export const MARKLIFE_PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
-export const MARKLIFE_WRITE_CHAR_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
-export const MARKLIFE_NOTIFY_CHAR_UUID = '0000ff01-0000-1000-8000-00805f9b34fb';
+const MARKLIFE_PRIMARY_SERVICE = 0xff00;
+const MARKLIFE_PRIMARY_SERVICE_UUID = '0000ff00-0000-1000-8000-00805f9b34fb';
+const MARKLIFE_WRITE_CHAR_UUID = '0000ff02-0000-1000-8000-00805f9b34fb';
+const MARKLIFE_NOTIFY_CHAR_UUID = '0000ff01-0000-1000-8000-00805f9b34fb';
 
 // Fallbacks para otras impresoras térmicas portátiles (ESC/POS, serial BLE)
-export const FALLBACK_SERVICES = [
+const FALLBACK_SERVICES = [
   '0000fee7-0000-1000-8000-00805f9b34fb', // Quin / Xiamen variant
   '0000ffe0-0000-1000-8000-00805f9b34fb', // Standard Serial BLE
   '000018f0-0000-1000-8000-00805f9b34fb', // Generic Thermal
@@ -113,9 +113,7 @@ export type StatusListener = (status: BluetoothPrinterStatus) => void;
 
 class BluetoothPrinterService {
   private device: BluetoothDeviceLike | null = null;
-  private server: BluetoothServerLike | null = null;
   private writeCharacteristic: BluetoothCharacteristicLike | null = null;
-  private notifyCharacteristic: BluetoothCharacteristicLike | null = null;
   private listeners: Set<StatusListener> = new Set();
 
   private status: BluetoothPrinterStatus = {
@@ -218,7 +216,6 @@ class BluetoothPrinterService {
       // Conexión GATT
       if (!device.gatt) throw new Error('El dispositivo no expone el servidor GATT.');
       const server = await device.gatt.connect();
-      this.server = server;
 
       // Buscar servicio primario 0xFF00 o fallbacks
       let service: BluetoothServiceLike | null = null;
@@ -288,7 +285,6 @@ class BluetoothPrinterService {
       try {
         const notifyChar = await service?.getCharacteristic(MARKLIFE_NOTIFY_CHAR_UUID);
         if (notifyChar && notifyChar.properties.notify) {
-          this.notifyCharacteristic = notifyChar;
           await notifyChar.startNotifications();
           notifyChar.addEventListener('characteristicvaluechanged', (event: Event) => {
             const val = (event.target as { value?: DataView } | null)?.value;
@@ -326,9 +322,7 @@ class BluetoothPrinterService {
 
   private handleDisconnected() {
     this.device = null;
-    this.server = null;
     this.writeCharacteristic = null;
-    this.notifyCharacteristic = null;
     this.updateStatus({
       isConnected: false,
       isConnecting: false,

@@ -39,7 +39,7 @@ export const AjustesView: React.FC = () => {
   const navigate = useNavigate();
 
   const inDemo = isDemoMode();
-  const enabledModules = sheetConfig.enabledModules ?? {};
+  const enabledModules = useMemo(() => sheetConfig.enabledModules ?? {}, [sheetConfig.enabledModules]);
 
   const coreMappedCount = useMemo(() => {
     const keys: Array<'main' | 'products' | 'policies' | 'events'> = ['main', 'products', 'policies', 'events'];

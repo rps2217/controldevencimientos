@@ -38,7 +38,7 @@ let lastCommit: CommitInfo | null = null;
 
 function onRender(
   _id: string,
-  phase: 'mount' | 'update' | 'nested-update',
+  _phase: 'mount' | 'update' | 'nested-update',
   actualDuration: number
 ) {
   if (!lastCommit) return;

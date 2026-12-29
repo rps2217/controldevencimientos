@@ -307,7 +307,7 @@ export function useTableSlices({
     saveConfig(updatedConfig);
 
     showToast('Slices predeterminados restaurados a los valores de fábrica', 'success');
-  }, [activeView, headers, sheetConfig, deletedSliceIds, hiddenSliceIds, saveConfig, showToast, setSheetConfig]);
+  }, [activeView, headers, sheetConfig, tableCapabilityOverride, deletedSliceIds, hiddenSliceIds, saveConfig, showToast, setSheetConfig]);
 
   const handleToggleStickyColumns = useCallback(() => {
     const nextVal = !sheetConfig?.enableStickyColumns;

@@ -72,7 +72,7 @@ export function removeMirrorRetry(queue: MirrorRetryEntry[], mutationId: string)
 }
 
 /** Sólo los pendientes que aún tienen margen de reintento automático. */
-export function selectRetryable(queue: MirrorRetryEntry[]): MirrorRetryEntry[] {
+function selectRetryable(queue: MirrorRetryEntry[]): MirrorRetryEntry[] {
   return queue.filter(e => isMirrorRetryable(e.attempts));
 }
 

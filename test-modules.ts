@@ -6,13 +6,10 @@ import type { TableSlice } from './src/types';
 import { 
   parseAnyDate, 
   parseLocaleNumber, 
-  formatLocaleNumber, 
   rowToObject,
   getErrorMessage,
   getItemStatus, 
-  getEventCategory, 
-  getCategoryFromEventValue,
-  getItemResolutionStatus
+  getEventCategory
 } from './src/utils/dateCalculations';
 import { createMetricsAccumulator } from './src/utils/pureCalculations';
 import { backendMirrorService } from './src/services/backendMirrorService';
@@ -83,8 +80,7 @@ import {
 
 import { 
   buildBulkActionContext, 
-  isActionEnabledForTable, 
-  ALL_BULK_ACTIONS 
+  isActionEnabledForTable
 } from './src/utils/bulkActionsRegistry';
 
 import { 
@@ -1388,7 +1384,7 @@ console.log('\n--- 27. Servicio del espejo: fallo persistido y drenado (ruta rea
 // --- 31. Formula Engine Expansion & O(1) Lookups ---
 {
   console.log('\n--- 31. Formula Engine Expansion & O(1) Lookups ---');
-  const { evaluateAppSheetFormula, buildFormulaIndexes, resolveDereference, executeLookup } = await import('./src/utils/appSheetFormulaEngine');
+  const { evaluateAppSheetFormula, buildFormulaIndexes, resolveDereference } = await import('./src/utils/appSheetFormulaEngine');
 
   // Test expanded functions
   assert(evaluateAppSheetFormula('ANY("A, B, C")', { row: {} }).stringValue === 'A', 'engine: ANY extrae el primer elemento');

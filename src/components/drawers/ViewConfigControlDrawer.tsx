@@ -90,8 +90,6 @@ export const ViewConfigControlDrawer: React.FC = () => {
     : undefined;
   const isSummaryView = dashboard.isSummaryView ?? false;
   const onToggleSummaryView = () => dashboard.handleToggleSummaryView?.();
-  const areFiltersVisible = dashboard.areFiltersVisible ?? true;
-  const onToggleFiltersVisible = () => dashboard.setAreFiltersVisible?.((prev: boolean) => !prev);
   const isStickyEnabled = dashboard.sheetConfig?.enableStickyColumns === true;
   const onToggleStickyColumns = () => dashboard.handleToggleStickyColumns?.();
   const detailDrawerPosition = dashboard.detailDrawerPosition || 'right';
@@ -916,4 +914,3 @@ export const ViewConfigControlDrawer: React.FC = () => {
     </div>
   );
 };
-export default ViewConfigControlDrawer;

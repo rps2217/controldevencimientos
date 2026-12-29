@@ -29,8 +29,6 @@ import {
 import { MobileQuickCameraPanel } from './MobileQuickCameraPanel';
 import { MobileSessionCaptureList, SessionCaptureEntry } from './MobileSessionCaptureList';
 
-export type { SessionCaptureEntry };
-
 interface MobileExpirationQuickCaptureProps {
   onClose: () => void;
   onSwitchToFullForm: () => void;

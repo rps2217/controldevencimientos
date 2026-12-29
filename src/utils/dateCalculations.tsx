@@ -12,26 +12,20 @@ import {
   parseLocaleNumber,
   formatLocaleNumber,
   getEventCategory,
-  getEndOfMonthDate,
   getEndOfMonthDateForYm,
-  getExpiryDateFromYm,
   computeItemRawStatus,
   getItemResolutionStatus,
   calculateWithdrawalDate,
-  getEventReason,
-  detectPolicyActionType,
   createColumnsContext,
   rowToObject,
   getErrorMessage,
-  computeGroupAggregates,
   CalculationColumnsContext,
-  GroupAggregates,
   ItemStatusCode,
   ItemActionType,
   extractItemFields
 } from './pureCalculations';
 
-// Re-export pure calculation functions to keep existing consumers intact
+// Re-export pure calculation functions still consumed via dateCalculations
 export {
   getCategoryFromEventValue,
   parseAnyDate,
@@ -41,21 +35,14 @@ export {
   parseLocaleNumber,
   formatLocaleNumber,
   getEventCategory,
-  getEndOfMonthDate,
   getEndOfMonthDateForYm,
-  getExpiryDateFromYm,
-  computeItemRawStatus,
   getItemResolutionStatus,
   calculateWithdrawalDate,
-  getEventReason,
-  detectPolicyActionType,
   createColumnsContext,
   rowToObject,
   getErrorMessage,
-  computeGroupAggregates,
   extractItemFields
 };
-export type { CalculationColumnsContext, GroupAggregates };
 
 export const EVENT_CATEGORIES: Record<EventCategory, EventTypeDefinition> = {
   VENCIMIENTO_CERCANO: {

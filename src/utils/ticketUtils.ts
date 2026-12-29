@@ -53,7 +53,7 @@ export function getDefaultTicketTitle(params: {
 /**
  * Returns default general ticket settings based on the table's capabilities.
  */
-export function getDefaultTicketGeneralSettings(
+function getDefaultTicketGeneralSettings(
   activeView: string = 'main',
   opts: {
     headers?: string[];

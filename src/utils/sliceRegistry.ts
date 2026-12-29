@@ -407,24 +407,6 @@ export function loadCustomSlices(): TableSlice[] {
   return loaded;
 }
 
-export async function loadCustomSlicesAsync(): Promise<TableSlice[]> {
-  try {
-    const idbSlices = await indexedDbService.getSetting<TableSlice[]>(STORAGE_KEYS.CUSTOM_SLICES, []);
-    if (Array.isArray(idbSlices) && idbSlices.length > 0) {
-      inMemorySlicesCache = idbSlices;
-      try {
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_SLICES, JSON.stringify(idbSlices));
-      } catch {
-        // Cuota excedida: se mantiene seguro en IndexedDB
-      }
-      return idbSlices;
-    }
-  } catch (err) {
-    console.warn('Error loading custom slices from IndexedDB:', err);
-  }
-  return loadCustomSlices();
-}
-
 export function saveCustomSlices(slices: TableSlice[]): void {
   inMemorySlicesCache = slices;
   try {

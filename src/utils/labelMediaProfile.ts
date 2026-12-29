@@ -18,7 +18,7 @@ export const DOTS_PER_MM = 8;
  * Módulos de silencio exigidos por ISO/IEC 15417 a cada lado del código.
  * Sin ellos el lector no distingue el arranque y la tasa de lectura cae.
  */
-export const QUIET_ZONE_MODULES = 10;
+const QUIET_ZONE_MODULES = 10;
 
 /** 0 = las barras cruzan el ancho fijo del rollo; 90 = cruzan el largo de avance. */
 export type LabelRotation = 0 | 90;

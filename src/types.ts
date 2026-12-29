@@ -395,5 +395,3 @@ export interface FilterBarConfig {
   quickChipsLimit?: number;
   quickChipColumnByView?: Record<string, string>;
 }
-
-export type { DashboardContextType } from './context/DashboardContext';

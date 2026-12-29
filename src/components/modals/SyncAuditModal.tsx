@@ -21,7 +21,6 @@ interface SyncAuditModalProps {
   isSyncing: boolean;
   latencyMs: number | null;
   connectionStatus: ConnectionHealthStatus;
-  lastHealthCheck: Date | null;
   healthErrorMessage: string | null;
   testConnectionHealth: () => Promise<{ success: boolean; latencyMs: number; status: ConnectionHealthStatus; error?: string }>;
   syncQueue: (targetMutationId?: string) => Promise<{ success: boolean; count: number; errors: string[] }>;
@@ -299,6 +298,11 @@ export const SyncAuditModal: React.FC<SyncAuditModalProps> = ({
                   <WifiOff className="w-4 h-4 text-red-500" />
                   <span className="font-semibold text-red-700 dark:text-red-400">Desconectado</span>
                 </>
+              )}
+              {!isOffline && healthErrorMessage && (connectionStatus === 'error' || connectionStatus === 'unconfigured') && (
+                <span className="text-[11px] text-red-600/90 dark:text-red-400/90 truncate max-w-[260px]" title={healthErrorMessage}>
+                  · {healthErrorMessage}
+                </span>
               )}
             </div>
 

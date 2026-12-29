@@ -25,7 +25,7 @@ let sessionMetaCache: SessionMetaEntry | null = null;
 let cacheBackendId: string | null = null;
 
 export const SESSION_META_TTL_MS = 5 * 60_000;
-export const RELATIONAL_FRESH_MS = 60_000;
+const RELATIONAL_FRESH_MS = 60_000;
 
 /**
  * Las cachés se indexan por título de hoja, que NO identifica un backend: dos
@@ -60,7 +60,7 @@ export function invalidateMemoryCachedSheet(sheetTitle?: string): void {
  * Actualiza la caché en memoria a partir del arreglo de ítems ya mutado en React
  * y devuelve la matriz lista para persistir en IndexedDB (evitando duplicar el mapeo).
  */
-export function buildSheetMatrixFromItems(headers: string[], items: InventoryItem[]): SheetMatrix {
+function buildSheetMatrixFromItems(headers: string[], items: InventoryItem[]): SheetMatrix {
   return [
     headers,
     ...items.map(it => headers.map(h => (it[h] !== undefined && it[h] !== null ? String(it[h]) : '')))
@@ -90,8 +90,4 @@ export function getSessionMeta(): SessionMetaEntry | null {
 
 export function setSessionMeta(entry: SessionMetaEntry): void {
   sessionMetaCache = entry;
-}
-
-export function clearSessionMeta(): void {
-  sessionMetaCache = null;
 }

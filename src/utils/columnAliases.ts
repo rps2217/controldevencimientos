@@ -500,7 +500,7 @@ export function findEmailColumn(headers: string[], customAliases?: Record<string
  * (`FECHA_VENCIMIENTO`, `FRC_EVEN`) son identificadores de columna, no material
  * de lectura para el operario.
  */
-export const FIELD_LABELS: Record<KnownFieldSemantic, string> = {
+const FIELD_LABELS: Record<KnownFieldSemantic, string> = {
   id: 'ID', sku: 'SKU', descripcion: 'Descripción', fecha_vc: 'Fecha Vencimiento',
   fecha_retiro: 'Fecha Retiro', mes: 'Mes', anio: 'Año', cantidad: 'Cantidad',
   lote: 'Lote', politica: 'Política', tipo_evento: 'Tipo de Evento', frc_bod: 'Bodega FRC',

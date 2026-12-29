@@ -1657,10 +1657,16 @@ async function testMobileVencimientosQuickCapture() {
     await view.run(() => cameraBtn?.click());
 
     const viewfinder = view.container.querySelector('[data-testid="mobile-camera-viewfinder"]');
+    const scannerEl = view.container.querySelector('#mobile-vencimiento-quick-scanner');
     const keepOpenBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('Mantener abierta'));
+    const closeCameraBtn = view.container.querySelector('button[aria-label="Cerrar cámara"]');
     assert(
       Boolean(viewfinder) && keepOpenBtn?.getAttribute('aria-pressed') === 'true',
       'abre el visor de cámara con "Mantener abierta" activo para lecturas continuas'
+    );
+    assert(
+      Boolean(closeCameraBtn && scannerEl?.parentElement && !scannerEl.parentElement.contains(keepOpenBtn ?? null)),
+      'ubica "Mantener abierta" fuera del visor para no tapar la cámara'
     );
 
     // Simular captura por gatillo hardware PDA (global keydown wedge + Enter) cuando el foco NO está en el input

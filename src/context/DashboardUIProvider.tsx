@@ -26,7 +26,6 @@ export interface DashboardUIContextType {
   isSyncing: boolean;
   latencyMs?: number | null;
   connectionStatus?: ConnectionHealthStatus;
-  lastHealthCheck?: Date | null;
   healthErrorMessage?: string | null;
   offlineQueue?: OfflineMutation[];
   auditLog?: AuditLogEntry[];

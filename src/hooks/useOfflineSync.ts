@@ -63,7 +63,6 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
   const [connectionStatus, setConnectionStatus] = useState<ConnectionHealthStatus>(
     !navigator.onLine ? 'offline' : 'connected'
   );
-  const [lastHealthCheck, setLastHealthCheck] = useState<Date | null>(null);
   const [healthErrorMessage, setHealthErrorMessage] = useState<string | null>(null);
 
   const isSyncingRef = useRef<boolean>(false);
@@ -141,7 +140,6 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
 
     try {
       const res = await pingGoogleSheets();
-      setLastHealthCheck(new Date());
 
       if (!res.urlConfigured) {
         setConnectionStatus('unconfigured');
@@ -626,7 +624,6 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
     setLastCachedAt,
     latencyMs,
     connectionStatus,
-    lastHealthCheck,
     healthErrorMessage,
     testConnectionHealth,
     enqueueMutation,

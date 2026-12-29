@@ -30,10 +30,6 @@ import { useTableVirtualization } from '../../../hooks/useTableVirtualization';
 import { useInventoryMutations } from '../hooks/useInventoryMutations';
 import { STORAGE_KEYS, readStorage, writeStorage, readStorageWithIndexedDbFallback, sheetConfigShapeSchema, getEffectiveScriptUrl, isDemoMode } from '../../../utils/appStorage';
 
-// Helpers para almacenamiento persistente y configuración modular
-import { mergeCloudConfigs, ModuleViewState } from '../../../utils/dashboardConfigUtils';
-export { mergeCloudConfigs, type ModuleViewState };
-
 // Modals & Drawers & Sub-components
 import { Sidebar } from '../../../components/navigation/Sidebar';
 import { MobileBottomNav } from '../../../components/navigation/MobileBottomNav';
@@ -144,7 +140,6 @@ export const InventoryDashboard: React.FC = () => {
     setLastCachedAt,
     latencyMs,
     connectionStatus,
-    lastHealthCheck,
     healthErrorMessage,
     testConnectionHealth,
     enqueueMutation,
@@ -1012,7 +1007,6 @@ export const InventoryDashboard: React.FC = () => {
     isSyncing: isBackgroundSyncing || isSyncingCloud,
     latencyMs,
     connectionStatus,
-    lastHealthCheck,
     healthErrorMessage,
     offlineQueue,
     auditLog,
@@ -1119,7 +1113,6 @@ export const InventoryDashboard: React.FC = () => {
     isSyncingCloud,
     latencyMs,
     connectionStatus,
-    lastHealthCheck,
     healthErrorMessage,
     offlineQueue,
     auditLog,
@@ -1303,5 +1296,3 @@ export const InventoryDashboard: React.FC = () => {
     </DashboardProvider>
   );
 };
-
-export default InventoryDashboard;

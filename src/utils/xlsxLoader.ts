@@ -59,5 +59,3 @@ export async function loadXLSX(): Promise<XLSXModule> {
 
   return loadingPromise;
 }
-
-export default { loadXLSX };

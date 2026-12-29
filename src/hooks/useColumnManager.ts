@@ -88,7 +88,7 @@ export function useColumnManager({
       });
     }
     return map;
-  }, [activeSheetTitle, activeView, sheetConfig.schema, tableCapabilities]);
+  }, [activeSheetTitle, activeView, sheetConfig, tableCapabilities]);
 
   // Combined list of base candidate column IDs: real headers + virtual status cols + schema virtual cols
   // [MODIFIED FOR STATUS, ROW, AND ACTIONS IN COLUMN MANAGER]
@@ -117,7 +117,7 @@ export function useColumnManager({
       result.push('_actions');
     }
     return result;
-  }, [headers, tableCapabilities, activeSheetTitle, activeView, sheetConfig.schema]);
+  }, [headers, tableCapabilities, activeSheetTitle, activeView, sheetConfig]);
 
   // Ordered list of all candidate columns for activeView
   const orderedColumnIds = useMemo(() => {
@@ -160,7 +160,7 @@ export function useColumnManager({
         isSchemaHidden
       };
     });
-  }, [orderedColumnIds, hiddenColumns, activeView, activeSheetTitle, sheetConfig.schema, virtualMap]);
+  }, [orderedColumnIds, hiddenColumns, activeView, activeSheetTitle, sheetConfig, virtualMap]);
 
   // Visible headers list (ordered) - Only data columns (excludes structural columns like _row, _status, _res_status, _actions)
   const visibleHeaders = useMemo(() => {

@@ -164,7 +164,7 @@ export function renderFormatRuleIcon(iconId?: string, className = 'w-3.5 h-3.5')
 /**
  * Evalúa si una fila cumple con la condición declarativa de una regla.
  */
-export function matchFormatRuleCondition(
+function matchFormatRuleCondition(
   item: InventoryItem,
   headers: string[],
   condition: FormatRuleCondition,

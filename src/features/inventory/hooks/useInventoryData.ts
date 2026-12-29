@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { getSpreadsheetMetadata, getAllSheetsData, getScriptPropertiesConfig, loadCloudConfig } from '../../../lib/sheets';
-import type { SheetMatrix, SheetRow } from '../../../lib/sheets';
+import type { SheetMatrix } from '../../../lib/sheets';
 import { InventoryItem, SpreadsheetMetadata, SheetProperties, SheetConfig, SheetRecord } from '../../../types';
 import { rowToObject, getErrorMessage } from '../../../utils/pureCalculations';
 import { resolveItemIdentity } from '../../../utils/entityIdentityResolver';

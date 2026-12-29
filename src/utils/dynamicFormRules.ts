@@ -17,7 +17,7 @@ const CORE_FIELD_REGEX = /^(sku|c[oó]digo|cod_prod)$|^desc|producto|art[ií]cul
  * Detects fields that belong strictly to the Incidences module (FRC)
  * and should not appear in the Expiration (Vencimiento) module.
  */
-export function isIncidenceOnlyField(header: string): boolean {
+function isIncidenceOnlyField(header: string): boolean {
   return /^(frc(_|\s)?even|tipo(_|\s)?evento|^evento$|n(_|\s)?traspaso|traspaso|folio_traspaso|observaci[oó]n|observaciones|observ|motivo|detalle_incidencia|frc_bod|responsable_frc|lote|batch|partida)$/i.test(header.trim());
 }
 
@@ -70,7 +70,7 @@ const CATEGORY_FIELD_PATTERNS: Record<EventCategory, { relevant: RegExp[]; secon
 /**
  * Evaluates conditional visibility (Show_If) for a given header
  */
-export function evaluateShowIf(
+function evaluateShowIf(
   header: string,
   selectedCategory: EventCategory,
   formData: Record<string, string>,

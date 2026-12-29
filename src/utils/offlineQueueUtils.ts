@@ -1,7 +1,7 @@
 import type { OfflineMutation } from '../db/indexedDbService';
 
 /** Reintentos tras los que una mutación en cola se considera fallida/conflicto. */
-export const FAILED_ATTEMPTS_THRESHOLD = 3;
+const FAILED_ATTEMPTS_THRESHOLD = 3;
 
 /** Una mutación está fallida si quedó marcada como tal o agotó reintentos.
  *  lastError puede sobrevivir a un reintento (resetMutationForRetry solo limpia

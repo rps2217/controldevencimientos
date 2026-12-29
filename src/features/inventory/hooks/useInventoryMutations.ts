@@ -373,6 +373,8 @@ export function useInventoryMutations({
     fetchData,
     setItems,
     setAllMainItems,
+    setProducts,
+    setPolicies,
     enqueueMutation
   ]);
 

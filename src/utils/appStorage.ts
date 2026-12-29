@@ -356,7 +356,7 @@ export const filterBarConfigSchema = z.object({
   quickChipColumnByView: z.record(z.string(), z.string()).optional(),
 });
 
-export const operationalTaskSchema = z.object({
+const operationalTaskSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().optional(),

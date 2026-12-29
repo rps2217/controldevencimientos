@@ -3,7 +3,7 @@ import { rowToObject } from './pureCalculations';
 import { SheetRecord } from '../types';
 import { loadXLSX } from './xlsxLoader';
 
-export const DICCIONARIO_SINONIMOS_FRC: Record<string, string[]> = {
+const DICCIONARIO_SINONIMOS_FRC: Record<string, string[]> = {
   "FRC_N": ["FOLIO", "FRC_N", "N° FRC", "Folio Único", "NUMERO FRC", "FRC"],
   "FRC_SKU": ["FRC_SKU", "EVSKU_EV", "SKU", "CÓDIGO", "CODIGO", "ITEM"],
   "FRC_DESC": ["FRC_DESC", "PRODUCTO_EV", "PRODUCTO", "DESCRIPCIÓN", "DESCRIPCION", "NOMBRE"],
@@ -25,7 +25,7 @@ export const COLUMNAS_OBJETIVO_FRC = [
 /**
  * Limpieza estricta de cadenas de texto (remueve indicadores visuales de Looker Studio, acentos y mayúsculas)
  */
-export function limpiarTexto(texto: unknown): string {
+function limpiarTexto(texto: unknown): string {
   if (texto === undefined || texto === null) return "";
   return String(texto)
     .replace(/[▼▲▶◀•▪🔹]/gu, "")
@@ -38,7 +38,7 @@ export function limpiarTexto(texto: unknown): string {
 /**
  * Busca el índice de columna correspondiente a una llave objetivo según el diccionario de sinónimos FRC
  */
-export function encontrarColumnaPorSinonimo(columnaDestino: string, cabecerasOrigen: string[]): number {
+function encontrarColumnaPorSinonimo(columnaDestino: string, cabecerasOrigen: string[]): number {
   const aliasPermitidos = DICCIONARIO_SINONIMOS_FRC[columnaDestino] || [columnaDestino];
   const aliasLimpios = aliasPermitidos.map(limpiarTexto);
   const cabecerasLimpias = cabecerasOrigen.map(limpiarTexto);
@@ -184,7 +184,7 @@ export function detectDelimiter(text: string): string {
 /**
  * Clean & normalize column headers (strips BOM, special symbols, multiple spaces, duplicates)
  */
-export function sanitizeHeader(header: string, index: number, existingHeaders: Set<string>): string {
+function sanitizeHeader(header: string, index: number, existingHeaders: Set<string>): string {
   let cleaned = String(header || '')
     .replace(/^\uFEFF/, '') // Strip BOM
     .replace(/[▼▲▶◀•▪🔹]/gu, '') // Strip sort icons / bullet marks

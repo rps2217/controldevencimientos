@@ -98,7 +98,6 @@ export const DashboardModalsManager: React.FC = () => {
     isSyncing = false,
     latencyMs = null,
     connectionStatus = 'connected',
-    lastHealthCheck = null,
     healthErrorMessage = null,
     testConnectionHealth,
     syncQueue,
@@ -426,7 +425,6 @@ export const DashboardModalsManager: React.FC = () => {
             isSyncing={!!isSyncing}
             latencyMs={latencyMs ?? null}
             connectionStatus={connectionStatus ?? 'connected'}
-            lastHealthCheck={lastHealthCheck ?? null}
             healthErrorMessage={healthErrorMessage ?? null}
             testConnectionHealth={testConnectionHealth ?? (async () => ({ success: false, latencyMs: 0, status: 'offline' as ConnectionHealthStatus }))}
             syncQueue={syncQueue ?? (async () => ({ success: false, count: 0, errors: [] }))}
