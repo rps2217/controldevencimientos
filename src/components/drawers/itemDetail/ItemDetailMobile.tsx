@@ -9,7 +9,7 @@ import { createColumnsContext } from '../../../utils/pureCalculations';
 import { findColumnBySemantic } from '../../../utils/columnAliases';
 import { getMasterCatalogIndex } from '../../../utils/masterCatalogResolver';
 import { Barcode } from '../../common/Barcode';
-import { STORAGE_KEYS, readStorage, booleanMapSchema } from '../../../utils/appStorage';
+import { STORAGE_KEYS, readStorage, booleanMapSchema, writeJsonStorage, removeStorageItem } from '../../../utils/appStorage';
 import { evaluateItemFormatRules } from '../../../utils/formatRulesEngine';
 
 // Subcomponents existentes (reutilizados para no duplicar lógica)
@@ -168,22 +168,14 @@ export const ItemDetailMobile: React.FC<ItemDetailMobileProps> = ({
   const toggleFieldVisibility = (field: string) => {
     setHiddenFields(prev => {
       const next = { ...prev, [field]: !prev[field] };
-      try {
-        localStorage.setItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
+      writeJsonStorage(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS, next);
       return next;
     });
   };
 
   const handleShowAllFields = () => {
     setShowAllFields(true);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS);
-    } catch {
-      // Ignore storage errors
-    }
+    removeStorageItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS);
   };
 
   const handleNavigatePrev = () => {

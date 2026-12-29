@@ -13,7 +13,7 @@ import {
   CalculationColumnsContext
 } from './pureCalculations';
 
-import { STORAGE_KEYS, readStorage, stringArraySchema, objectArraySchema } from '../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeJsonStorage, stringArraySchema, objectArraySchema } from '../utils/appStorage';
 import { indexedDbService } from '../db/indexedDbService';
 
 /**
@@ -409,11 +409,7 @@ export function loadCustomSlices(): TableSlice[] {
 
 export function saveCustomSlices(slices: TableSlice[]): void {
   inMemorySlicesCache = slices;
-  try {
-    localStorage.setItem(STORAGE_KEYS.CUSTOM_SLICES, JSON.stringify(slices));
-  } catch (err) {
-    console.warn('Error saving custom slices to localStorage:', err);
-  }
+  writeJsonStorage(STORAGE_KEYS.CUSTOM_SLICES, slices);
   indexedDbService.saveSetting(STORAGE_KEYS.CUSTOM_SLICES, slices).catch((err) => {
     console.warn('Error saving custom slices to IndexedDB:', err);
   });
@@ -439,11 +435,7 @@ export function loadHiddenSliceIds(sheetConfigHidden?: string[]): string[] {
 }
 
 export function saveHiddenSliceIds(hiddenIds: string[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.HIDDEN_SLICE_IDS, JSON.stringify(hiddenIds));
-  } catch (err) {
-    console.warn('Error saving hidden slice IDs to localStorage:', err);
-  }
+  writeJsonStorage(STORAGE_KEYS.HIDDEN_SLICE_IDS, hiddenIds);
   indexedDbService.saveSetting(STORAGE_KEYS.HIDDEN_SLICE_IDS, hiddenIds).catch((err) => {
     console.warn('Error saving hidden slice IDs to IndexedDB:', err);
   });
@@ -465,11 +457,7 @@ export function loadDeletedSliceIds(sheetConfigDeleted?: string[]): string[] {
 }
 
 export function saveDeletedSliceIds(deletedIds: string[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.DELETED_SLICE_IDS, JSON.stringify(deletedIds));
-  } catch (err) {
-    console.warn('Error saving deleted slice IDs to localStorage:', err);
-  }
+  writeJsonStorage(STORAGE_KEYS.DELETED_SLICE_IDS, deletedIds);
   indexedDbService.saveSetting(STORAGE_KEYS.DELETED_SLICE_IDS, deletedIds).catch((err) => {
     console.warn('Error saving deleted slice IDs to IndexedDB:', err);
   });

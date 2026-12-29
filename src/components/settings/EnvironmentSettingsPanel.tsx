@@ -5,6 +5,7 @@ import {
   getEffectiveScriptUrl,
   isDemoMode,
   isUsingBuiltInScriptUrl,
+  removeStorageItem,
   setDemoEntry,
   STORAGE_KEYS,
 } from '../../utils/appStorage';
@@ -21,26 +22,18 @@ export const EnvironmentSettingsPanel: React.FC<EnvironmentSettingsPanelProps> =
   const inDemo = isDemoMode();
 
   const handleActivateDemo = () => {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
-      localStorage.removeItem(STORAGE_KEYS.SECURITY_TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.SPREADSHEET_ID);
-    } catch (err) {
-      console.warn('LocalStorage error:', err);
-    }
+    removeStorageItem(STORAGE_KEYS.SCRIPT_URL);
+    removeStorageItem(STORAGE_KEYS.SECURITY_TOKEN);
+    removeStorageItem(STORAGE_KEYS.SPREADSHEET_ID);
     setDemoEntry(true);
     window.location.reload();
   };
 
   const handleResetDemoData = () => {
-    try {
-      localStorage.removeItem(demoItemsKey('main'));
-      localStorage.removeItem(demoItemsKey('events'));
-      localStorage.removeItem(demoItemsKey('products'));
-      localStorage.removeItem(demoItemsKey('policies'));
-    } catch (err) {
-      console.warn('LocalStorage error:', err);
-    }
+    removeStorageItem(demoItemsKey('main'));
+    removeStorageItem(demoItemsKey('events'));
+    removeStorageItem(demoItemsKey('products'));
+    removeStorageItem(demoItemsKey('policies'));
     window.location.reload();
   };
 
@@ -50,11 +43,7 @@ export const EnvironmentSettingsPanel: React.FC<EnvironmentSettingsPanelProps> =
   };
 
   const handleReconnectProduction = () => {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
-    } catch (err) {
-      console.warn('LocalStorage error:', err);
-    }
+    removeStorageItem(STORAGE_KEYS.SCRIPT_URL);
     setDemoEntry(false);
     window.location.reload();
   };

@@ -3,17 +3,25 @@
  * Reemplaza el frágil límite de 5MB de localStorage por una base de datos local
  * asíncrona, robusta y capaz de almacenar cientos de miles de registros y colas de mutación.
  */
-import { 
-  STORAGE_KEYS, 
-  sheetCacheKey, 
-  readStorage, 
-  writeStorage, 
-  objectArraySchema, 
-  cachedSheetSchema, 
-  type CachedSheetFallback,
+import {
+  sheetCacheKey,
+  writeStorage,
   registerIndexedDbWriter,
-  registerIndexedDbReader
+  registerIndexedDbReader,
 } from '../utils/appStorage';
+import {
+  getCachedSheetFallback,
+  clearCachedSheetFallback,
+  getFallbackQueue,
+  persistFallbackQueue,
+  clearFallbackQueue,
+  getFallbackAuditLog,
+  persistFallbackAuditLog,
+  clearFallbackAuditLog,
+  readFallbackSetting,
+  readFallbackSettingLoose,
+  writeFallbackSetting,
+} from './localStorageFallback';
 import { isFailedMutation } from '../utils/offlineQueueUtils';
 import type { SheetRow, CellValue } from '../lib/sheets';
 
@@ -71,8 +79,6 @@ class IndexedDbService {
   private dbPromise: Promise<IDBDatabase> | null = null;
   private isSupported: boolean;
   private mutationToAuditId = new Map<string, string>();
-  private cachedLsQueue: OfflineMutation[] | null = null;
-  private cachedLsAudit: AuditLogEntry[] | null = null;
 
   constructor() {
     this.isSupported = typeof window !== 'undefined' && 'indexedDB' in window;
@@ -179,13 +185,12 @@ class IndexedDbService {
               });
             } else {
               // Intentar leer de localStorage si viene de versiones previas
-              const lsFallback = this.getLocalStorageFallback(sheetCacheKey(sheetTitle));
-              resolve(lsFallback);
+              resolve(getCachedSheetFallback(sheetTitle));
             }
           };
 
           req.onerror = () => {
-            resolve(this.getLocalStorageFallback(sheetCacheKey(sheetTitle)));
+            resolve(getCachedSheetFallback(sheetTitle));
           };
         });
       }
@@ -193,7 +198,7 @@ class IndexedDbService {
       console.warn('IndexedDB read error, fallback a localStorage:', err);
     }
 
-    return this.getLocalStorageFallback(sheetCacheKey(sheetTitle));
+    return getCachedSheetFallback(sheetTitle);
   }
 
   /**
@@ -254,11 +259,7 @@ class IndexedDbService {
       console.warn('Error clearing sheet from IndexedDB:', e);
     }
 
-    try {
-      localStorage.removeItem(sheetCacheKey(sheetTitle));
-    } catch {
-      // Ignore
-    }
+    clearCachedSheetFallback(sheetTitle);
   }
 
   // ==========================================
@@ -281,7 +282,7 @@ class IndexedDbService {
             const list = req.result || [];
             // Si la cola en IndexedDB está vacía, migrar desde localStorage si existía
             if (list.length === 0) {
-              const lsQueue = this.getLocalStorageQueue();
+              const lsQueue = getFallbackQueue();
               if (lsQueue.length > 0) {
                 // Migrar a IndexedDB
                 lsQueue.forEach(m => this.enqueueMutation(m).catch(() => {}));
@@ -292,14 +293,14 @@ class IndexedDbService {
             resolve(list);
           };
 
-          req.onerror = () => resolve(this.getLocalStorageQueue());
+          req.onerror = () => resolve(getFallbackQueue());
         });
       }
     } catch (err) {
       console.warn('Error getting offline queue from IndexedDB:', err);
     }
 
-    return this.getLocalStorageQueue();
+    return getFallbackQueue();
   }
 
   /**
@@ -344,14 +345,14 @@ class IndexedDbService {
 
     // Mantener backup en localStorage sin re-parsear ni re-validar todo el array con Zod
     try {
-      const current = this.getLocalStorageQueue();
+      const current = getFallbackQueue();
       const existingIdx = current.findIndex(m => m.id === fullMutation.id);
       if (existingIdx >= 0) {
         current[existingIdx] = fullMutation;
       } else {
         current.push(fullMutation);
       }
-      this.persistLocalStorageQueue(current);
+      persistFallbackQueue(current);
     } catch (e) {
       console.warn('localStorage mutation backup error:', e);
     }
@@ -395,13 +396,13 @@ class IndexedDbService {
     }
 
     try {
-      const current = this.getLocalStorageQueue();
+      const current = getFallbackQueue();
       const item = current.find(m => m.id === id);
       if (item) {
         item.status = status;
         if (status === 'failed') item.attempts = (item.attempts || 0) + 1;
         if (errorMsg) item.lastError = errorMsg;
-        this.persistLocalStorageQueue(current);
+        persistFallbackQueue(current);
       }
     } catch {
       // Ignore
@@ -428,8 +429,8 @@ class IndexedDbService {
     }
 
     try {
-      const current = this.getLocalStorageQueue().filter(m => m.id !== id);
-      this.persistLocalStorageQueue(current);
+      const current = getFallbackQueue().filter(m => m.id !== id);
+      persistFallbackQueue(current);
     } catch {
       // Ignore
     }
@@ -454,12 +455,7 @@ class IndexedDbService {
       console.warn('Error clearing mutation queue from IndexedDB:', err);
     }
 
-    this.cachedLsQueue = [];
-    try {
-      localStorage.removeItem(STORAGE_KEYS.OFFLINE_QUEUE);
-    } catch {
-      // Ignore
-    }
+    clearFallbackQueue();
   }
 
   /**
@@ -539,12 +535,12 @@ class IndexedDbService {
     }
 
     try {
-      const current = this.getLocalStorageQueue();
+      const current = getFallbackQueue();
       const item = current.find(m => m.id === id);
       if (item) {
         item.status = 'pending';
         item.attempts = 0;
-        this.persistLocalStorageQueue(current);
+        persistFallbackQueue(current);
       }
     } catch {
       // Ignore
@@ -588,11 +584,11 @@ class IndexedDbService {
     }
 
     try {
-      const current = this.getLocalStorageQueue();
+      const current = getFallbackQueue();
       const idx = current.findIndex(m => m.id === id);
       if (idx >= 0) {
         current[idx] = forked;
-        this.persistLocalStorageQueue(current);
+        persistFallbackQueue(current);
       }
     } catch {
       // Ignore
@@ -667,10 +663,10 @@ class IndexedDbService {
             }
           }
         : fullEntry;
-      const current = this.getLocalStorageAuditLog();
+      const current = getFallbackAuditLog();
       current.unshift(liteEntry);
       const capped = current.length > 100 ? current.slice(0, 100) : current;
-      this.persistLocalStorageAuditLog(capped);
+      persistFallbackAuditLog(capped);
     } catch {
       // Ignore
     }
@@ -706,7 +702,7 @@ class IndexedDbService {
                 resolve(results);
               }
             };
-            cursorReq.onerror = () => resolve(this.getLocalStorageAuditLog().slice(0, limit));
+            cursorReq.onerror = () => resolve(getFallbackAuditLog().slice(0, limit));
             return;
           }
 
@@ -716,14 +712,14 @@ class IndexedDbService {
             list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
             resolve(list.slice(0, limit));
           };
-          req.onerror = () => resolve(this.getLocalStorageAuditLog().slice(0, limit));
+          req.onerror = () => resolve(getFallbackAuditLog().slice(0, limit));
         });
       }
     } catch (err) {
       console.warn('Error reading audit log from IndexedDB:', err);
     }
 
-    return this.getLocalStorageAuditLog().slice(0, limit);
+    return getFallbackAuditLog().slice(0, limit);
   }
 
   /**
@@ -776,12 +772,12 @@ class IndexedDbService {
     }
 
     try {
-      const current = this.getLocalStorageAuditLog();
+      const current = getFallbackAuditLog();
       const match = current.find(it => it.mutationId === mutationId || it.id === mutationId);
       if (match) {
         match.status = status;
         if (errorMessage) match.errorMessage = errorMessage;
-        this.persistLocalStorageAuditLog(current);
+        persistFallbackAuditLog(current);
       }
     } catch {
       // Ignore
@@ -793,7 +789,7 @@ class IndexedDbService {
    */
   async clearAuditLog(): Promise<void> {
     this.mutationToAuditId.clear();
-    this.cachedLsAudit = [];
+    clearFallbackAuditLog();
     try {
       if (this.isSupported) {
         const db = await this.getDB();
@@ -808,24 +804,6 @@ class IndexedDbService {
     } catch (err) {
       console.warn('Error clearing audit log from IndexedDB:', err);
     }
-
-    try {
-      localStorage.removeItem(STORAGE_KEYS.AUDIT_LOG);
-    } catch {
-      // Ignore
-    }
-  }
-
-  private getLocalStorageAuditLog(): AuditLogEntry[] {
-    if (!this.cachedLsAudit) {
-      this.cachedLsAudit = readStorage<AuditLogEntry[]>(STORAGE_KEYS.AUDIT_LOG, objectArraySchema, []);
-    }
-    return this.cachedLsAudit;
-  }
-
-  private persistLocalStorageAuditLog(entries: AuditLogEntry[]): void {
-    this.cachedLsAudit = entries;
-    localStorage.setItem(STORAGE_KEYS.AUDIT_LOG, JSON.stringify(entries));
   }
 
   // ==========================================
@@ -845,16 +823,7 @@ class IndexedDbService {
             if (req.result && req.result.value !== undefined) {
               resolve(req.result.value as T);
             } else {
-              const ls = localStorage.getItem(key);
-              if (ls !== null) {
-                try {
-                  resolve(JSON.parse(ls) as T);
-                } catch {
-                  resolve(ls as unknown as T);
-                }
-              } else {
-                resolve(defaultValue);
-              }
+              resolve(readFallbackSettingLoose(key, defaultValue));
             }
           };
 
@@ -865,12 +834,7 @@ class IndexedDbService {
       // Fallback
     }
 
-    try {
-      const ls = localStorage.getItem(key);
-      return ls !== null ? JSON.parse(ls) : defaultValue;
-    } catch {
-      return defaultValue;
-    }
+    return readFallbackSetting(key, defaultValue);
   }
 
   async saveSetting<T>(key: string, value: T): Promise<void> {
@@ -889,15 +853,11 @@ class IndexedDbService {
       console.warn('Error saving setting to IndexedDB:', e);
     }
 
-    try {
-      localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
-    } catch {
-      // Ignore
-    }
+    writeFallbackSetting(key, value);
   }
 
   // ==========================================
-  // 4. DIAGNÓSTICO Y ESTIMACIÓN DE ALMACENAMIENTO
+  // 5. DIAGNÓSTICO Y ESTIMACIÓN DE ALMACENAMIENTO
   // ==========================================
 
   async getStorageStats(): Promise<{
@@ -930,25 +890,6 @@ class IndexedDbService {
       percentUsed: 0,
       isSupported: false
     };
-  }
-
-  // Helpers internos
-  private getLocalStorageFallback(key: string): { rows: SheetRow[]; timestamp: string } | null {
-    const cached = readStorage<CachedSheetFallback | null>(key, cachedSheetSchema.nullable(), null);
-    if (!cached) return null;
-    return { rows: cached.rows as SheetRow[], timestamp: cached.timestamp || new Date().toISOString() };
-  }
-
-  private getLocalStorageQueue(): OfflineMutation[] {
-    if (!this.cachedLsQueue) {
-      this.cachedLsQueue = readStorage<OfflineMutation[]>(STORAGE_KEYS.OFFLINE_QUEUE, objectArraySchema, []);
-    }
-    return this.cachedLsQueue;
-  }
-
-  private persistLocalStorageQueue(entries: OfflineMutation[]): void {
-    this.cachedLsQueue = entries;
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(entries));
   }
 }
 

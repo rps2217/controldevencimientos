@@ -10,7 +10,7 @@ import {
 import { findColumnBySemantic } from './columnAliases';
 
 import { z } from 'zod';
-import { STORAGE_KEYS, readStorage } from '../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeJsonStorage } from '../utils/appStorage';
 import { resolveTableCapabilities } from './sliceRegistry';
 
 /**
@@ -225,11 +225,7 @@ export function loadTicketConfigFromStorage(): GlobalTicketConfig {
  * Saves ticket configs to localStorage
  */
 export function saveTicketConfigToStorage(config: GlobalTicketConfig): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.TICKET_CONFIG, JSON.stringify(config));
-  } catch (e) {
-    console.error('Failed to save global ticket config to storage', e);
-  }
+  writeJsonStorage(STORAGE_KEYS.TICKET_CONFIG, config);
 }
 
 export interface ThermalPrintOptions {

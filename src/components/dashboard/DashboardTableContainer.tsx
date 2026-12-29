@@ -2,30 +2,34 @@ import React from 'react';
 import { InventoryTable } from '../InventoryTable';
 import { InventoryMobileList } from '../InventoryMobileList';
 import { TablePagination } from './TablePagination';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { RelationalOperationsStrip } from '../relational/RelationalOperationsStrip';
 import { useIsMobile } from '../../hooks/useIsMobile';
 
 export const DashboardTableContainer: React.FC = () => {
-  const dashboard = useDashboard();
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
   const isMobile = useIsMobile();
 
-  const totalItemsCount = dashboard.domainItemsCount ?? dashboard.items?.length ?? 0;
-  const groupedItems = dashboard.groupedItems ?? null;
-  const groupByDirection = dashboard.groupByDirection ?? 'asc';
-  const toggleGroupByDirection = dashboard.toggleGroupByDirection;
+  const totalItemsCount = data.domainItemsCount ?? data.items?.length ?? 0;
+  const groupedItems = ui.groupedItems ?? null;
+  const groupByDirection = filter.groupByDirection ?? 'asc';
+  const toggleGroupByDirection = filter.toggleGroupByDirection;
 
-  const filteredItems = dashboard.filteredItems ?? [];
-  const groupByColumn = dashboard.groupByColumn;
-  const expandAllGroups = dashboard.expandAllGroups;
-  const collapseAllGroups = dashboard.collapseAllGroups;
+  const filteredItems = data.filteredItems ?? [];
+  const groupByColumn = filter.groupByColumn;
+  const expandAllGroups = ui.expandAllGroups;
+  const collapseAllGroups = ui.collapseAllGroups;
 
-  const isWorkerProcessing = dashboard.isWorkerProcessing ?? false;
+  const isWorkerProcessing = ui.isWorkerProcessing ?? false;
   // Hojas que no corresponden a un módulo canónico (metadata − VIEW_KEYS). Sin este
   // selector, una hoja no canónica no tenía forma de abrirse desde la interfaz.
-  const otherSheets = dashboard.otherSheets ?? [];
-  const activeView = dashboard.activeView;
-  const setActiveView = dashboard.setActiveView;
+  const otherSheets = ui.otherSheets ?? [];
+  const activeView = ui.activeView;
+  const setActiveView = ui.setActiveView;
 
   return (
     <div className="h-full flex flex-col bg-[var(--app-table-bg)] overflow-hidden min-h-0 relative">
@@ -119,7 +123,7 @@ export const DashboardTableContainer: React.FC = () => {
         
         <div className="flex items-center gap-3 shrink-0">
           <TablePagination />
-          {(dashboard.selectedRowIds?.length ?? 0) === 0 && (
+          {(ui.selectedRowIds?.length ?? 0) === 0 && (
             <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-[11px] text-[var(--app-ink-muted)] xl:flex">
               <span>Clic en una fila para ver el detalle</span>
             </div>

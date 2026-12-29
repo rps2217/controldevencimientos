@@ -5,7 +5,9 @@ import { InventoryTableRow } from './views/InventoryTableRow';
 import { GripVertical, ChevronDown, FilterX } from 'lucide-react';
 import { findColumnBySemantic } from '../utils/columnAliases';
 import { EVENT_CATEGORIES } from '../utils/dateCalculations';
-import { useDashboard } from '../context/DashboardContext';
+import { useDashboardData } from '../context/DashboardDataProvider';
+import { useDashboardFilter } from '../context/DashboardFilterProvider';
+import { useDashboardUI } from '../context/DashboardUIProvider';
 import { useModalsActions } from '../context/ModalsContext';
 import { isActionEnabledForTable, buildBulkActionContext } from '../utils/bulkActionsRegistry';
 import { getStoredFormatRules } from '../utils/formatRulesEngine';
@@ -22,23 +24,25 @@ const NOOP_FILTER_TOGGLE = (prev: string[], _val: string, _isMulti?: boolean) =>
 const NUMERIC_HEADER_RE = /^(cant|cantidad|stock|saldo|dif|diferencia|precio|costo|valor|total|unidades|f[ií]sico|te[oó]rico|monto)/i;
 
 export const InventoryTable: React.FC = () => {
-  const dashboard = useDashboard();
-  const filteredItems = dashboard.filteredItems ?? EMPTY_ITEMS;
-  const selectedRowIds = dashboard.selectedRowIds ?? EMPTY_IDS;
-  const setSelectedRowIds = dashboard.setSelectedRowIds ?? NOOP;
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
+  const filteredItems = data.filteredItems ?? EMPTY_ITEMS;
+  const selectedRowIds = ui.selectedRowIds ?? EMPTY_IDS;
+  const setSelectedRowIds = ui.setSelectedRowIds ?? NOOP;
   const selectedRowIdSet = useMemo(() => new Set(selectedRowIds.map(Number)), [selectedRowIds]);
-  const headers = dashboard.headers ?? EMPTY_STRINGS;
-  const visibleHeaders = dashboard.effectiveVisibleHeaders ?? dashboard.visibleHeaders ?? EMPTY_STRINGS;
-  const visibleColumnMeta = dashboard.visibleColumnMeta ?? EMPTY_ANY;
-  const columnsContext = dashboard.columnsContext;
-  const phoneCol = dashboard.phoneCol;
-  const emailCol = dashboard.emailCol;
+  const headers = data.headers ?? EMPTY_STRINGS;
+  const visibleHeaders = data.effectiveVisibleHeaders ?? data.visibleHeaders ?? EMPTY_STRINGS;
+  const visibleColumnMeta = data.visibleColumnMeta ?? EMPTY_ANY;
+  const columnsContext = data.columnsContext;
+  const phoneCol = data.phoneCol;
+  const emailCol = data.emailCol;
   // Las columnas virtuales de estado se rigen por la CAPACIDAD de la hoja, no por su
   // nombre de vista: asi una hoja no canonica con columnas de vencimiento/incidencia
   // recibe el mismo modulo que las canonicas (`main`/`events`).
-  const caps = dashboard.tableCapabilities;
-  const activeView = dashboard.activeView ?? 'main';
-  const hiddenColumns = dashboard.hiddenColumns?.[activeView] || [];
+  const caps = data.tableCapabilities;
+  const activeView = ui.activeView ?? 'main';
+  const hiddenColumns = ui.hiddenColumns?.[activeView] || [];
   const showRowCol = !hiddenColumns.includes('_row');
   const showExpiryCol = (caps ? caps.has('vencimiento') : activeView === 'main') && !hiddenColumns.includes('_status');
   const hasIncidenciaDomain = caps ? caps.has('incidencia') : activeView === 'events';
@@ -46,78 +50,79 @@ export const InventoryTable: React.FC = () => {
   const showActionsCol = !hiddenColumns.includes('_actions');
   // Columnas extra del colSpan: checkbox (1) + fila + acciones + las virtuales de estado presentes.
   const extraCols = 1 + (showRowCol ? 1 : 0) + (showExpiryCol ? 1 : 0) + (showResolutionCol ? 1 : 0) + (showActionsCol ? 1 : 0);
-  const tableContainerRef = dashboard.tableContainerRef;
+  const tableContainerRef = ui.tableContainerRef;
   const getColWidth = useMemo(
-    () => dashboard.getColWidth ?? (() => 150),
-    [dashboard.getColWidth]
+    () => ui.getColWidth ?? (() => 150),
+    [ui.getColWidth]
   );
-  const handleStartResize = dashboard.handleStartResize ?? NOOP;
-  const handleAutoFitColumn = dashboard.handleAutoFitColumn ?? NOOP;
-  const resizingCol = dashboard.resizingCol ?? null;
-  const pmRadarFilter = dashboard.pmRadarFilter ?? EMPTY_STRINGS;
-  const setPmRadarFilter = dashboard.setPmRadarFilter ?? NOOP;
-  const handleFilterToggle = dashboard.handleFilterToggle ?? NOOP_FILTER_TOGGLE;
-  const onSelectRow = dashboard.onSelectRow ?? NOOP;
+  const handleStartResize = ui.handleStartResize ?? NOOP;
+  const handleAutoFitColumn = ui.handleAutoFitColumn ?? NOOP;
+  const resizingCol = ui.resizingCol ?? null;
+  const pmRadarFilter = filter.pmRadarFilter ?? EMPTY_STRINGS;
+  const setPmRadarFilter = filter.setPmRadarFilter ?? NOOP;
+  const handleFilterToggle = filter.handleFilterToggle ?? NOOP_FILTER_TOGGLE;
+  const onSelectRow = ui.onSelectRow ?? NOOP;
+  const { onClickItem: uiOnClickItem, setSelectedProduct: uiSetSelectedProduct } = ui;
   const onClickItem = useMemo(
-    () => dashboard.onClickItem ?? ((item: InventoryItem) => dashboard.setSelectedProduct?.(item)),
-    [dashboard]
+    () => uiOnClickItem ?? ((item: InventoryItem) => uiSetSelectedProduct?.(item)),
+    [uiOnClickItem, uiSetSelectedProduct]
   );
-  const activeDetailRowIndex = dashboard.selectedProduct?._rowIndex ?? null;
-  const onDeleteRow = dashboard.onDeleteRow ?? dashboard.handleDelete;
-  const handleOpenCopyModal = dashboard.handleOpenCopyModal;
-  const onPmRadarFilterClick = dashboard.onPmRadarFilterClick ?? (() => {});
-  const onEventResolutionFilterClick = dashboard.onEventResolutionFilterClick ?? (() => {});
-  const onEventFilterClick = dashboard.onEventFilterClick ?? (() => {});
-  const onFrcBodFilterClick = dashboard.onFrcBodFilterClick ?? (() => {});
-  const onOpenQuickTraspaso = dashboard.onOpenQuickTraspaso ?? (() => {});
-  const onOpenWhatsApp = dashboard.onOpenWhatsApp;
-  const onOpenEmail = dashboard.onOpenEmail;
-  const handleInlineSave = dashboard.handleInlineSave;
-  const sheetConfig = dashboard.sheetConfig;
+  const activeDetailRowIndex = ui.selectedProduct?._rowIndex ?? null;
+  const onDeleteRow = ui.onDeleteRow ?? data.handleDelete;
+  const handleOpenCopyModal = data.handleOpenCopyModal;
+  const onPmRadarFilterClick = filter.onPmRadarFilterClick ?? (() => {});
+  const onEventResolutionFilterClick = filter.onEventResolutionFilterClick ?? (() => {});
+  const onEventFilterClick = filter.onEventFilterClick ?? (() => {});
+  const onFrcBodFilterClick = filter.onFrcBodFilterClick ?? (() => {});
+  const onOpenQuickTraspaso = ui.onOpenQuickTraspaso ?? (() => {});
+  const onOpenWhatsApp = ui.onOpenWhatsApp;
+  const onOpenEmail = ui.onOpenEmail;
+  const handleInlineSave = data.handleInlineSave;
+  const sheetConfig = data.sheetConfig;
   const modalsActions = useModalsActions();
-  const detailDrawerPosition: DetailDrawerPosition = dashboard.detailDrawerPosition ?? 'right';
+  const detailDrawerPosition: DetailDrawerPosition = ui.detailDrawerPosition ?? 'right';
   const isInlineDetail = detailDrawerPosition === 'inline';
-  const bulkActionCtx = dashboard.bulkActionCtx ?? buildBulkActionContext(headers, activeView, dashboard.activeSheet?.title, sheetConfig?.tableCapabilities?.[activeView], sheetConfig?.customAliases, caps);
-  const isCopyEnabled = dashboard.isCopyEnabled ?? isActionEnabledForTable(
+  const bulkActionCtx = data.bulkActionCtx ?? buildBulkActionContext(headers, activeView, data.activeSheet?.title, sheetConfig?.tableCapabilities?.[activeView], sheetConfig?.customAliases, caps);
+  const isCopyEnabled = ui.isCopyEnabled ?? isActionEnabledForTable(
     'copy_edit',
     bulkActionCtx,
     sheetConfig
   );
   const isBarcodeEnabled = isActionEnabledForTable('barcode_ticket', bulkActionCtx, sheetConfig);
 
-  const isWhatsAppEnabled = dashboard.isWhatsAppEnabled ?? false;
-  const isEmailEnabled = dashboard.isEmailEnabled ?? false;
-  const frcBodFilter = dashboard.frcBodFilter ?? EMPTY_STRINGS;
-  const setFrcBodFilter = dashboard.setFrcBodFilter ?? NOOP;
-  const activeSheet = dashboard.activeSheet;
-  const draggedCol = dashboard.draggedCol ?? null;
-  const setDraggedCol = dashboard.setDraggedCol ?? NOOP;
-  const dragOverCol = dashboard.dragOverCol ?? null;
-  const setDragOverCol = dashboard.setDragOverCol ?? NOOP;
-  const handleColumnDrop = dashboard.handleColumnDrop ?? NOOP;
-  const eventFilter = dashboard.eventFilter ?? EMPTY_STRINGS;
-  const setEventFilter = dashboard.setEventFilter ?? NOOP;
-  const eventResolutionFilter = dashboard.eventResolutionFilter ?? EMPTY_STRINGS;
-  const setEventResolutionFilter = dashboard.setEventResolutionFilter ?? NOOP;
-  const columnFilters = dashboard.columnFilters ?? EMPTY_RECORD;
-  const setColumnFilters = dashboard.setColumnFilters ?? NOOP;
-  const columnOptionsMap = dashboard.columnOptionsMap ?? EMPTY_RECORD;
-  const frcBodValues = dashboard.frcBodValues ?? EMPTY_STRINGS;
-  const frcBodCounts = dashboard.frcBodCounts ?? EMPTY_RECORD;
-  const frcBodCol = dashboard.frcBodCol ?? '';
-  const virtualRows = dashboard.virtualRows ?? EMPTY_ANY;
-  const paginatedDisplayRows = dashboard.paginatedDisplayRows ?? EMPTY_ANY;
-  const paddingTop = dashboard.paddingTop ?? 0;
-  const paddingBottom = dashboard.paddingBottom ?? 0;
-  const groupByColumn = dashboard.groupByColumn;
-  const onSelectGroupRows = dashboard.onSelectGroupRows;
-  const toggleGroupCollapse = dashboard.toggleGroupCollapse;
-  const measureElementRef = dashboard.measureElementRef;
-  const sortConfig = dashboard.sortConfig ?? { key: null, direction: null };
-  const handleToggleSort = dashboard.handleToggleSort ?? (() => {});
-  const tableDensity = dashboard.tableDensity ?? 'compact';
-  const expandAllGroups = dashboard.expandAllGroups;
-  const collapseAllGroups = dashboard.collapseAllGroups;
+  const isWhatsAppEnabled = ui.isWhatsAppEnabled ?? false;
+  const isEmailEnabled = ui.isEmailEnabled ?? false;
+  const frcBodFilter = filter.frcBodFilter ?? EMPTY_STRINGS;
+  const setFrcBodFilter = filter.setFrcBodFilter ?? NOOP;
+  const activeSheet = data.activeSheet;
+  const draggedCol = ui.draggedCol ?? null;
+  const setDraggedCol = ui.setDraggedCol ?? NOOP;
+  const dragOverCol = ui.dragOverCol ?? null;
+  const setDragOverCol = ui.setDragOverCol ?? NOOP;
+  const handleColumnDrop = ui.handleColumnDrop ?? NOOP;
+  const eventFilter = filter.eventFilter ?? EMPTY_STRINGS;
+  const setEventFilter = filter.setEventFilter ?? NOOP;
+  const eventResolutionFilter = filter.eventResolutionFilter ?? EMPTY_STRINGS;
+  const setEventResolutionFilter = filter.setEventResolutionFilter ?? NOOP;
+  const columnFilters = filter.columnFilters ?? EMPTY_RECORD;
+  const setColumnFilters = filter.setColumnFilters ?? NOOP;
+  const columnOptionsMap = filter.columnOptionsMap ?? EMPTY_RECORD;
+  const frcBodValues = filter.frcBodValues ?? EMPTY_STRINGS;
+  const frcBodCounts = filter.frcBodCounts ?? EMPTY_RECORD;
+  const frcBodCol = data.frcBodCol ?? '';
+  const virtualRows = ui.virtualRows ?? EMPTY_ANY;
+  const paginatedDisplayRows = ui.paginatedDisplayRows ?? EMPTY_ANY;
+  const paddingTop = ui.paddingTop ?? 0;
+  const paddingBottom = ui.paddingBottom ?? 0;
+  const groupByColumn = filter.groupByColumn;
+  const onSelectGroupRows = ui.onSelectGroupRows;
+  const toggleGroupCollapse = ui.toggleGroupCollapse;
+  const measureElementRef = ui.measureElementRef;
+  const sortConfig = filter.sortConfig ?? { key: null, direction: null };
+  const handleToggleSort = filter.handleToggleSort ?? (() => {});
+  const tableDensity = ui.tableDensity ?? 'compact';
+  const expandAllGroups = ui.expandAllGroups;
+  const collapseAllGroups = ui.collapseAllGroups;
   const isSticky = sheetConfig?.enableStickyColumns === true;
   const formatRules = useMemo(
     () => getStoredFormatRules(sheetConfig?.formatRules),
@@ -475,14 +480,14 @@ export const InventoryTable: React.FC = () => {
                 <td colSpan={visibleHeaders.length + extraCols} className="p-12 text-center bg-[var(--app-table-bg)]">
                   <div className="inline-flex flex-col items-center gap-3 max-w-sm">
                     <p className="text-sm font-medium text-[var(--app-ink-muted)]">
-                      {dashboard.hasActiveFilters
+                      {filter.hasActiveFilters
                         ? 'No hay registros que coincidan con los filtros activos.'
                         : 'No hay datos cargados en esta hoja.'}
                     </p>
-                    {dashboard.hasActiveFilters && dashboard.clearAllFilters && (
+                    {filter.hasActiveFilters && filter.clearAllFilters && (
                       <button
                         type="button"
-                        onClick={dashboard.clearAllFilters}
+                        onClick={filter.clearAllFilters}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--app-ink)] hover:bg-[var(--app-table-hover)] transition-colors cursor-pointer"
                       >
                         <FilterX className="w-3.5 h-3.5" />
@@ -636,49 +641,49 @@ export const InventoryTable: React.FC = () => {
                       isStickyEnabled={isSticky}
                       tableDensity={tableDensity}
                       formatRules={formatRules}
-                      currentTableKey={dashboard.activeView}
-                      customAliases={dashboard.sheetConfig?.customAliases}
+                      currentTableKey={ui.activeView}
+                      customAliases={data.sheetConfig?.customAliases}
                       onInlineSave={handleInlineSave}
-                      isInlineEditMode={dashboard.isInlineEditMode ?? false}
+                      isInlineEditMode={ui.isInlineEditMode ?? false}
                     />
                     {isInlineActive && (() => {
                       const currentNavIdx = filteredItems.findIndex(
                         (fi: InventoryItem) => (fi._entityKey && item._entityKey && fi._entityKey === item._entityKey) || fi._rowIndex === item._rowIndex
                       );
-                      const handleNavPrev = currentNavIdx > 0 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx - 1]) : undefined;
-                      const handleNavNext = currentNavIdx >= 0 && currentNavIdx < filteredItems.length - 1 ? () => dashboard.setSelectedProduct?.(filteredItems[currentNavIdx + 1]) : undefined;
+                      const handleNavPrev = currentNavIdx > 0 ? () => ui.setSelectedProduct?.(filteredItems[currentNavIdx - 1]) : undefined;
+                      const handleNavNext = currentNavIdx >= 0 && currentNavIdx < filteredItems.length - 1 ? () => ui.setSelectedProduct?.(filteredItems[currentNavIdx + 1]) : undefined;
 
                       return (
                         <InlineItemDetailRow
                           product={item}
                           colSpan={visibleHeaders.length + extraCols}
-                          onClose={() => dashboard.setSelectedProduct?.(null)}
+                          onClose={() => ui.setSelectedProduct?.(null)}
                           onNavigatePrev={handleNavPrev}
                           onNavigateNext={handleNavNext}
                           currentIndex={currentNavIdx >= 0 ? currentNavIdx + 1 : undefined}
                           totalCount={filteredItems.length}
                           onEdit={(prod) => {
-                            dashboard.setSelectedProduct?.(null);
-                            dashboard.handleOpenModal?.(prod);
+                            ui.setSelectedProduct?.(null);
+                            data.handleOpenModal?.(prod);
                           }}
                           onCopy={isCopyEnabled ? (prod) => {
-                            dashboard.setSelectedProduct?.(null);
+                            ui.setSelectedProduct?.(null);
                             handleOpenCopyModal?.(prod);
                           } : undefined}
                           onDeleteRow={onDeleteRow}
-                          onPrintBarcode={isBarcodeEnabled ? (prod) => dashboard.handlePrintTicket([prod], 'barcode') : undefined}
+                          onPrintBarcode={isBarcodeEnabled ? (prod) => data.handlePrintTicket([prod], 'barcode') : undefined}
                           onPrintBluetooth={(prod) => modalsActions.openBluetoothPrinter([prod])}
-                          allMainItems={dashboard.allMainItems ?? []}
-                          policies={dashboard.policies ?? []}
-                          products={dashboard.products ?? []}
-                          customAliases={dashboard.sheetConfig?.customAliases}
+                          allMainItems={data.allMainItems ?? []}
+                          policies={data.policies ?? []}
+                          products={data.products ?? []}
+                          customAliases={data.sheetConfig?.customAliases}
                           formatRules={formatRules}
                           position={detailDrawerPosition}
-                          onChangePosition={dashboard.setDetailDrawerPosition}
+                          onChangePosition={ui.setDetailDrawerPosition}
                           onOpenParentChildInspector={(entityType, entityValue) => {
                             modalsActions.openRelationalMenu?.(entityType, entityValue);
                           }}
-                          onSelectRelatedItem={(relatedItem) => dashboard.setSelectedProduct?.(relatedItem)}
+                          onSelectRelatedItem={(relatedItem) => ui.setSelectedProduct?.(relatedItem)}
                         />
                       );
                     })()}

@@ -264,11 +264,35 @@ export function readRawStorage<T>(key: string, schema: z.ZodType, fallback: T): 
   }
 }
 
+export function getRawStorageItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function writeRawStorage(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {
     // Storage no disponible o lleno: la app sigue con estado en memoria.
+  }
+}
+
+export function writeJsonStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage no disponible o lleno: la app sigue con estado en memoria.
+  }
+}
+
+export function removeStorageItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage no disponible o bloqueado.
   }
 }
 

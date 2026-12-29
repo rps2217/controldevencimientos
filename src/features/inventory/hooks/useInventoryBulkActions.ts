@@ -7,6 +7,7 @@ import { findColumnBySemantic } from '../../../utils/columnAliases';
 import { EVENT_CATEGORIES } from '../../../utils/dateCalculations';
 import { getErrorMessage } from '../../../utils/pureCalculations';
 import { isDemoMode } from '../../../utils/appStorage';
+import { playFeedbackTone } from '../../../utils/audioFeedback';
 import { saveStoredDemoItems } from '../../../utils/dashboardConfigUtils';
 import { useToast } from '../../../components/common/ToastContainer';
 import { useConfirm } from '../../../components/common/ConfirmDialog';
@@ -421,22 +422,8 @@ export const useInventoryBulkActions = ({
         }
       }
 
-      // Audio feedback sutil de éxito
-      try {
-        const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(1320, audioCtx.currentTime + 0.15);
-        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.15);
-        if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
-      } catch {}
+      // Audio feedback sutil de éxito (reutiliza AudioContext compartido)
+      playFeedbackTone('chime');
 
       setSelectedRowIds([]);
       await fetchData(sheetConfig, activeView, true);

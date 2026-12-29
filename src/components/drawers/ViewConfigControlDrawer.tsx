@@ -31,7 +31,9 @@ import { ManageableColumn } from '../../hooks/useColumnManager';
 import { getSlicesForTable, getTableCapabilitySetting } from '../../utils/sliceRegistry';
 import { exportToExcel } from '../../utils/exportUtils';
 import { buildBulkActionContext, isActionEnabledForTable } from '../../utils/bulkActionsRegistry';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { useRightDrawer } from '../../context/RightDrawerContext';
 
@@ -42,67 +44,69 @@ const DENSITY_OPTIONS = [
 ] as const;
 
 export const ViewConfigControlDrawer: React.FC = () => {
-  const dashboard = useDashboard();
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
   const modalsActions = useModalsActions();
   const rightDrawer = useRightDrawer();
 
   const isOpen = rightDrawer.isRightDrawerOpen ?? false;
   const onClose = () => rightDrawer.setIsRightDrawerOpen(false);
   const allHeaders = useMemo(
-    () => dashboard.allTableHeaders ?? dashboard.headers ?? [],
-    [dashboard.allTableHeaders, dashboard.headers]
+    () => data.allTableHeaders ?? data.headers ?? [],
+    [data.allTableHeaders, data.headers]
   );
   const manageableColumns = useMemo(
-    () => dashboard.allManageableColumns ?? [],
-    [dashboard.allManageableColumns]
+    () => ui.allManageableColumns ?? [],
+    [ui.allManageableColumns]
   );
   const hiddenColumns = useMemo(
-    () => dashboard.hiddenColumns?.[dashboard.activeView] || [],
-    [dashboard.hiddenColumns, dashboard.activeView]
+    () => ui.hiddenColumns?.[ui.activeView] || [],
+    [ui.hiddenColumns, ui.activeView]
   );
-  const onToggleColumnVisibility = (h: string) => dashboard.toggleVisibility?.(h);
-  const onResetColumns = () => dashboard.resetColumnOrder?.();
-  const onShowAllColumns = () => dashboard.showAllColumns?.();
-  const activeTableKey = dashboard.activeView;
-  const activeSliceId = dashboard.activeSliceId;
+  const onToggleColumnVisibility = (h: string) => ui.toggleVisibility?.(h);
+  const onResetColumns = () => ui.resetColumnOrder?.();
+  const onShowAllColumns = () => ui.showAllColumns?.();
+  const activeTableKey = ui.activeView;
+  const activeSliceId = filter.activeSliceId;
   const onSelectSlice = (sliceId: string | null) => {
     if (!sliceId) {
-      dashboard.handleSelectSlice?.(null);
+      filter.handleSelectSlice?.(null);
     } else {
-      const found = dashboard.currentTableSlices?.find((s: TableSlice) => s.id === sliceId);
-      dashboard.handleSelectSlice?.(found || null);
+      const found = filter.currentTableSlices?.find((s: TableSlice) => s.id === sliceId);
+      filter.handleSelectSlice?.(found || null);
     }
   };
-  const customSlices = dashboard.customSlices ?? [];
+  const customSlices = filter.customSlices ?? [];
   const onOpenSliceEditor = (slice?: TableSlice) => {
     modalsActions.openSliceEditor(slice || null);
   };
-  const tableDensity = dashboard.tableDensity ?? 'comfortable';
-  const onChangeTableDensity = (d: 'comfortable' | 'compact' | 'ultra') => dashboard.setTableDensity?.(d);
-  const sheetConfig = dashboard.sheetConfig;
-  const totalItemsCount = dashboard.domainItemsCount ?? dashboard.items?.length ?? 0;
-  const filteredItemsCount = dashboard.filteredItems?.length ?? 0;
-  const groupByColumn = dashboard.groupByColumn ?? 'none';
-  const setGroupByColumn = dashboard.handleSetGroupByColumn;
-  const groupByDirection = dashboard.groupByDirection ?? 'asc';
-  const onToggleGroupByDirection = dashboard.handleSetGroupByDirection
-    ? () => dashboard.handleSetGroupByDirection?.(dashboard.groupByDirection === 'desc' ? 'asc' : 'desc')
+  const tableDensity = ui.tableDensity ?? 'comfortable';
+  const onChangeTableDensity = (d: 'comfortable' | 'compact' | 'ultra') => ui.setTableDensity?.(d);
+  const sheetConfig = data.sheetConfig;
+  const totalItemsCount = data.domainItemsCount ?? data.items?.length ?? 0;
+  const filteredItemsCount = data.filteredItems?.length ?? 0;
+  const groupByColumn = filter.groupByColumn ?? 'none';
+  const setGroupByColumn = filter.handleSetGroupByColumn;
+  const groupByDirection = filter.groupByDirection ?? 'asc';
+  const onToggleGroupByDirection = filter.handleSetGroupByDirection
+    ? () => filter.handleSetGroupByDirection?.(filter.groupByDirection === 'desc' ? 'asc' : 'desc')
     : undefined;
-  const isSummaryView = dashboard.isSummaryView ?? false;
-  const onToggleSummaryView = () => dashboard.handleToggleSummaryView?.();
-  const isStickyEnabled = dashboard.sheetConfig?.enableStickyColumns === true;
-  const onToggleStickyColumns = () => dashboard.handleToggleStickyColumns?.();
-  const detailDrawerPosition = dashboard.detailDrawerPosition || 'right';
-  const setDetailDrawerPosition = dashboard.setDetailDrawerPosition;
-  const hasCustomColWidths = dashboard.hasCustomColWidths ?? false;
-  const handleResetColWidths = () => dashboard.handleResetColWidths?.();
-  const activeSheetTitle = dashboard.activeSheet?.title;
-  const filteredItems = dashboard.filteredItems ?? [];
-  const products = dashboard.products ?? [];
-  const policies = dashboard.policies ?? [];
-  const drainageReportItems = dashboard.drainageReportItems ?? [];
-  const visibleHeaders = dashboard.visibleHeaders ?? [];
-  const handlePrintTicket = dashboard.handlePrintTicket;
+  const isSummaryView = ui.isSummaryView ?? false;
+  const onToggleSummaryView = () => ui.handleToggleSummaryView?.();
+  const isStickyEnabled = data.sheetConfig?.enableStickyColumns === true;
+  const onToggleStickyColumns = () => ui.handleToggleStickyColumns?.();
+  const detailDrawerPosition = ui.detailDrawerPosition || 'right';
+  const setDetailDrawerPosition = ui.setDetailDrawerPosition;
+  const hasCustomColWidths = ui.hasCustomColWidths ?? false;
+  const handleResetColWidths = () => ui.handleResetColWidths?.();
+  const activeSheetTitle = data.activeSheet?.title;
+  const filteredItems = data.filteredItems ?? [];
+  const products = data.products ?? [];
+  const policies = data.policies ?? [];
+  const drainageReportItems = data.drainageReportItems ?? [];
+  const visibleHeaders = data.visibleHeaders ?? [];
+  const handlePrintTicket = data.handlePrintTicket;
   const setIsGmailModalOpen = modalsActions.setIsGmailModalOpen;
   const setIsWhatsAppModalOpen = modalsActions.setIsWhatsAppModalOpen;
   const setIsPmReportOpen = modalsActions.setIsPmReportOpen;
@@ -110,8 +114,8 @@ export const ViewConfigControlDrawer: React.FC = () => {
   const [columnSearch, setColumnSearch] = useState('');
 
   const capabilityOverride = useMemo(
-    () => getTableCapabilitySetting(dashboard.sheetConfig, activeTableKey, activeSheetTitle),
-    [dashboard.sheetConfig, activeTableKey, activeSheetTitle]
+    () => getTableCapabilitySetting(data.sheetConfig, activeTableKey, activeSheetTitle),
+    [data.sheetConfig, activeTableKey, activeSheetTitle]
   );
 
   const bulkActionCtx = useMemo(() => {
@@ -120,10 +124,10 @@ export const ViewConfigControlDrawer: React.FC = () => {
       activeTableKey,
       activeSheetTitle,
       capabilityOverride,
-      dashboard.sheetConfig?.customAliases,
-      dashboard.tableCapabilities
+      data.sheetConfig?.customAliases,
+      data.tableCapabilities
     );
-  }, [allHeaders, activeTableKey, activeSheetTitle, capabilityOverride, dashboard.sheetConfig?.customAliases, dashboard.tableCapabilities]);
+  }, [allHeaders, activeTableKey, activeSheetTitle, capabilityOverride, data.sheetConfig?.customAliases, data.tableCapabilities]);
 
   const isWhatsAppActive = isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig);
   const isGmailActive = isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig);
@@ -157,7 +161,7 @@ export const ViewConfigControlDrawer: React.FC = () => {
 
   // Misma fuente que la barra de slices: evita que el drawer muestre nativos que la
   // barra no ofrece (o al revés) cuando la detección por capacidad los descarta.
-  const tableSlices = getSlicesForTable(activeTableKey, customSlices, dashboard.sheetConfig?.slices, allHeaders, dashboard.sheetConfig?.customAliases, capabilityOverride);
+  const tableSlices = getSlicesForTable(activeTableKey, customSlices, data.sheetConfig?.slices, allHeaders, data.sheetConfig?.customAliases, capabilityOverride);
   const tableBuiltInSlices = tableSlices.filter(s => s.isBuiltIn);
   const tableCustomSlices = tableSlices.filter(s => !s.isBuiltIn);
 

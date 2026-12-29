@@ -15,7 +15,11 @@ import {
   isDemoMode,
   getDefaultScriptUrl,
   getEffectiveScriptUrl,
+  getRawStorageItem,
+  writeRawStorage,
+  removeStorageItem,
 } from './utils/appStorage';
+import { playFeedbackTone } from './utils/audioFeedback';
 
 export default function App() {
   const { themeMode, setThemeMode } = useTheme();
@@ -33,34 +37,9 @@ export default function App() {
   const [isQrGeneratorOpen, setIsQrGeneratorOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
-  // Sintetizador de audio nativo para feedback en la configuración
+  // Sintetizador de audio compartido para feedback en la configuración
   const triggerAudioFeedback = (type: 'success' | 'error') => {
-    try {
-      const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const oscillator = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-      oscillator.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      if (type === 'success') {
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(1200, audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-        oscillator.start();
-        oscillator.stop(audioCtx.currentTime + 0.1);
-        if (navigator.vibrate) navigator.vibrate(120);
-      } else {
-        oscillator.type = 'sawtooth';
-        oscillator.frequency.setValueAtTime(220, audioCtx.currentTime);
-        gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
-        oscillator.start();
-        oscillator.stop(audioCtx.currentTime + 0.25);
-        if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-      }
-    } catch {
-      // AudioContext no permitido o no soportado
-    }
+    playFeedbackTone(type);
   };
 
   // Callback al detectar el código QR de configuración
@@ -117,9 +96,9 @@ export default function App() {
     let isMounted = true;
     try {
       const defaultUrl = getDefaultScriptUrl();
-      const storedUrl = localStorage.getItem(STORAGE_KEYS.SCRIPT_URL)?.trim() || '';
-      const storedToken = localStorage.getItem(STORAGE_KEYS.SECURITY_TOKEN) || '';
-      const storedSheetId = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
+      const storedUrl = getRawStorageItem(STORAGE_KEYS.SCRIPT_URL)?.trim() || '';
+      const storedToken = getRawStorageItem(STORAGE_KEYS.SECURITY_TOKEN) || '';
+      const storedSheetId = getRawStorageItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
 
       if (isMounted) {
         setSetupUrl(storedUrl || defaultUrl);
@@ -191,26 +170,22 @@ export default function App() {
       return;
     }
 
-    try {
-      if (trimmedUrl === getDefaultScriptUrl()) {
-        localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
-      } else {
-        localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, trimmedUrl);
-      }
+    if (trimmedUrl === getDefaultScriptUrl()) {
+      removeStorageItem(STORAGE_KEYS.SCRIPT_URL);
+    } else {
+      writeRawStorage(STORAGE_KEYS.SCRIPT_URL, trimmedUrl);
+    }
 
-      if (securityToken.trim()) {
-        localStorage.setItem(STORAGE_KEYS.SECURITY_TOKEN, securityToken.trim());
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SECURITY_TOKEN);
-      }
+    if (securityToken.trim()) {
+      writeRawStorage(STORAGE_KEYS.SECURITY_TOKEN, securityToken.trim());
+    } else {
+      removeStorageItem(STORAGE_KEYS.SECURITY_TOKEN);
+    }
 
-      if (spreadsheetId.trim()) {
-        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, spreadsheetId.trim());
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SPREADSHEET_ID);
-      }
-    } catch (err) {
-      console.warn('LocalStorage error setting config:', err);
+    if (spreadsheetId.trim()) {
+      writeRawStorage(STORAGE_KEYS.SPREADSHEET_ID, spreadsheetId.trim());
+    } else {
+      removeStorageItem(STORAGE_KEYS.SPREADSHEET_ID);
     }
     setDemoEntry(false);
     setNeedsSetup(false);
@@ -226,13 +201,9 @@ export default function App() {
   };
 
   const handleActivateDemo = () => {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
-      localStorage.removeItem(STORAGE_KEYS.SECURITY_TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.SPREADSHEET_ID);
-    } catch (err) {
-      console.warn('LocalStorage error clearing config:', err);
-    }
+    removeStorageItem(STORAGE_KEYS.SCRIPT_URL);
+    removeStorageItem(STORAGE_KEYS.SECURITY_TOKEN);
+    removeStorageItem(STORAGE_KEYS.SPREADSHEET_ID);
     setSetupUrl(getDefaultScriptUrl());
     setSecurityToken('');
     setSpreadsheetId('');

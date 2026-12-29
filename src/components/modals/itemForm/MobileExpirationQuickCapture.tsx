@@ -29,6 +29,7 @@ import {
 } from './mobileQuickCaptureUtils';
 import { MobileQuickCameraPanel } from './MobileQuickCameraPanel';
 import { MobileExpiryBottomSheet, ExpirySheetStep } from './MobileExpiryBottomSheet';
+import { usePdaWedgeListener } from './usePdaWedgeListener';
 import {
   MobileSessionCaptureList,
   SessionCaptureEntry,
@@ -114,8 +115,6 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
 
   const skuInputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const wedgeBufferRef = useRef('');
-  const wedgeLastKeyAtRef = useRef(0);
   const isSubmittingRef = useRef(false);
 
   // Mantener refs actualizadas para callbacks estables (evita re-renders de cámara/sheet/lista al escribir SKU)
@@ -321,43 +320,12 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     applyScannedCodeRef.current(decodedText, 'camera');
   }, []);
 
+  const handlePdaDecoded = useCallback((buffered: string) => {
+    applyScannedCodeRef.current(buffered, 'pda');
+  }, []);
+
   // Receptor global keyboard-wedge para lectores hardware PDA (listener único estable)
-  useEffect(() => {
-    if (!isPdaMode) return;
-
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-        return;
-      }
-
-      const now = Date.now();
-      if (now - wedgeLastKeyAtRef.current > 120) {
-        wedgeBufferRef.current = '';
-      }
-
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        const buffered = wedgeBufferRef.current.trim();
-        if (buffered.length >= 4) {
-          e.preventDefault();
-          wedgeBufferRef.current = '';
-          applyScannedCodeRef.current(buffered, 'pda');
-        } else {
-          wedgeBufferRef.current = '';
-        }
-        return;
-      }
-
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        wedgeBufferRef.current += e.key;
-        wedgeLastKeyAtRef.current = now;
-      }
-    };
-
-    document.addEventListener('keydown', handleGlobalKeyDown);
-    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isPdaMode]);
+  usePdaWedgeListener({ enabled: isPdaMode, onScan: handlePdaDecoded });
 
   const handleSkuInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;

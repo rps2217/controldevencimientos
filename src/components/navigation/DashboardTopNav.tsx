@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Search, X, FilterX, Scan, RefreshCw, Sliders, Database, CalendarClock, FileText, Plus, PieChart, Calendar, Wrench, ChevronDown, Upload, Download, Flame, TableProperties, Code2, Settings, Command, ExternalLink } from 'lucide-react';
 import { ThemeSelector } from './ThemeSelector';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useModalsActions } from '../../context/ModalsContext';
 import { useRightDrawer } from '../../context/RightDrawerContext';
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch';
@@ -12,7 +14,9 @@ export const INCIDENCIAS_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbyl4GhcNwT_gjVlplf54qgysIdcchRovGkCO4oeCG-BivOrCSzZFASud_qqmpdInmjy/exec';
 
 export const DashboardTopNav: React.FC = () => {
-  const dashboard = useDashboard();
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
   const modalsActions = useModalsActions();
   const rightDrawer = useRightDrawer();
 
@@ -20,11 +24,11 @@ export const DashboardTopNav: React.FC = () => {
   const toolsRef = useRef<HTMLDivElement>(null);
 
   const setIsMobileMenuOpen = modalsActions.setIsMobileMenuOpen;
-  const activeView = dashboard.activeView;
-  const activeSheetTitle = dashboard.activeSheet?.title;
-  const searchableHeaders = dashboard.searchableHeaders ?? [];
-  const setSearchTerm = dashboard.setSearchTerm;
-  const searchValue = dashboard.searchTerm ?? '';
+  const activeView = ui.activeView;
+  const activeSheetTitle = data.activeSheet?.title;
+  const searchableHeaders = filter.searchableHeaders ?? [];
+  const setSearchTerm = filter.setSearchTerm;
+  const searchValue = filter.searchTerm ?? '';
   const {
     inputRef: searchInputRef,
     typed: typedSearch,
@@ -37,32 +41,32 @@ export const DashboardTopNav: React.FC = () => {
     const parsed = parseGs1Barcode(trimmed);
     return parsed.isGs1 ? parsed : null;
   }, [typedSearch]);
-  const hasActiveFilters = dashboard.hasActiveFilters ?? false;
-  const clearAllFilters = dashboard.clearAllFilters ?? (() => {});
+  const hasActiveFilters = filter.hasActiveFilters ?? false;
+  const clearAllFilters = filter.clearAllFilters ?? (() => {});
   const setIsScannerOpen = modalsActions.setIsScannerOpen;
-  const sheetConfig = dashboard.sheetConfig;
-  const isOffline = dashboard.isOffline ?? false;
-  const isSyncing = dashboard.isSyncing;
-  const offlineQueue = dashboard.offlineQueue ?? [];
-  const failedCount = dashboard.failedCount ?? 0;
-  const syncQueue = dashboard.syncQueue;
-  const retryAllFailedMutations = dashboard.retryAllFailedMutations;
-  const fetchData = dashboard.fetchData;
-  const loading = dashboard.loading ?? false;
-  const latencyMs = dashboard.latencyMs;
+  const sheetConfig = data.sheetConfig;
+  const isOffline = ui.isOffline ?? false;
+  const isSyncing = ui.isSyncing;
+  const offlineQueue = ui.offlineQueue ?? [];
+  const failedCount = ui.failedCount ?? 0;
+  const syncQueue = ui.syncQueue;
+  const retryAllFailedMutations = ui.retryAllFailedMutations;
+  const fetchData = data.fetchData;
+  const loading = ui.loading ?? false;
+  const latencyMs = ui.latencyMs;
   const onOpenSyncAudit = () => modalsActions.setIsSyncAuditOpen?.(true);
-  const activeSheet = dashboard.activeSheet;
-  const isModalOpen = dashboard.isModalOpen ?? false;
-  const handleOpenModal = dashboard.handleOpenModal;
+  const activeSheet = data.activeSheet;
+  const isModalOpen = ui.isModalOpen ?? false;
+  const handleOpenModal = data.handleOpenModal;
   const onOpenViewConfig = () => rightDrawer.setIsRightDrawerOpen(true);
-  const canExpire = dashboard.tableCapabilities?.has('vencimiento') ?? false;
-  const drainageReportItems = dashboard.drainageReportItems ?? [];
-  const filteredItems = dashboard.filteredItems ?? [];
-  const headers = dashboard.headers ?? [];
-  const visibleHeaders = dashboard.visibleHeaders ?? [];
-  const products = dashboard.products ?? [];
-  const policies = dashboard.policies ?? [];
-  const columnLabelsMap = dashboard.columnLabelsMap ?? {};
+  const canExpire = data.tableCapabilities?.has('vencimiento') ?? false;
+  const drainageReportItems = data.drainageReportItems ?? [];
+  const filteredItems = data.filteredItems ?? [];
+  const headers = data.headers ?? [];
+  const visibleHeaders = data.visibleHeaders ?? [];
+  const products = data.products ?? [];
+  const policies = data.policies ?? [];
+  const columnLabelsMap = data.columnLabelsMap ?? {};
 
   // Cerrar menú Herramientas al hacer clic fuera o presionar Escape
   useEffect(() => {
@@ -394,7 +398,7 @@ export const DashboardTopNav: React.FC = () => {
                     role="menuitem"
                     onClick={() => {
                       setIsToolsOpen(false);
-                      dashboard.setActiveView?.('schema');
+                      ui.setActiveView?.('schema');
                     }}
                     className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
                   >

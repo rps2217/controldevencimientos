@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { X, Building2, Package, ShieldCheck, Clock, Layers, Search, ArrowRight, FileSpreadsheet } from 'lucide-react';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 
 import { RelatedRecordsInspector } from './RelatedRecordsInspector';
 
@@ -17,17 +19,21 @@ export const CrossTableRelationalMenu: React.FC<CrossTableRelationalMenuProps> =
   entityType,
   entityValue
 }) => {
-  const dashboard = useDashboard();
-  const { 
+  const {
     items,
-    allMainItems, 
-    products, 
-    policies, 
-    setActiveView, 
-    setSearchTerm,
+    allMainItems,
+    products,
+    policies,
+    sheetConfig,
+    handleOpenModal
+  } = useDashboardData();
+  const { setSearchTerm } = useDashboardFilter();
+  const {
+    setActiveView,
     showToast,
-    sheetConfig
-  } = dashboard;
+    setSelectedProduct,
+    handleBatchFormUpdate
+  } = useDashboardUI();
 
   const cleanValue = (entityValue || '').trim();
   const [showParentChildModal, setShowParentChildModal] = useState(false);
@@ -90,26 +96,26 @@ export const CrossTableRelationalMenu: React.FC<CrossTableRelationalMenuProps> =
         products={products}
         policies={policies}
         onSelectRow={(item) => {
-          dashboard.setSelectedProduct?.(item);
+          setSelectedProduct?.(item);
           setShowParentChildModal(false);
           onClose();
         }}
         onOpenCreateBatch={(prefill) => {
-          dashboard.handleOpenModal?.(undefined);
-          if (dashboard.handleBatchFormUpdate) {
-            dashboard.handleBatchFormUpdate(prefill);
+          handleOpenModal?.(undefined);
+          if (handleBatchFormUpdate) {
+            handleBatchFormUpdate(prefill);
           }
         }}
         onOpenCreateIncident={(sku, prefill) => {
-          dashboard.handleOpenModal?.(undefined, sku);
-          if (prefill && dashboard.handleBatchFormUpdate) {
-            dashboard.handleBatchFormUpdate(prefill);
+          handleOpenModal?.(undefined, sku);
+          if (prefill && handleBatchFormUpdate) {
+            handleBatchFormUpdate(prefill);
           }
         }}
         onApplyFilterToTable={(val) => {
-          dashboard.setSearchTerm(val);
+          setSearchTerm(val);
         }}
-        showToast={(msg, type) => dashboard.showToast?.(msg, type)}
+        showToast={(msg, type) => showToast?.(msg, type)}
         customAliases={sheetConfig?.customAliases}
       />
     );

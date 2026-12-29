@@ -1,21 +1,25 @@
 import React, { useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 
 /**
  * Paginador reutilizable de la tabla: la página vive en el contexto del
  * dashboard y alimenta tanto la tabla virtualizada como la lista móvil.
  */
 export const TablePagination: React.FC = () => {
-  const dashboard = useDashboard();
-  const currentPage = dashboard.currentPage ?? 1;
-  const pageSize = dashboard.pageSize ?? 100;
-  const setCurrentPage = dashboard.setCurrentPage;
-  const total = dashboard.filteredItems?.length ?? 0;
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
+  const currentPage = ui.currentPage ?? 1;
+  const pageSize = ui.pageSize ?? 100;
+  const setCurrentPage = ui.setCurrentPage;
+  const total = data.filteredItems?.length ?? 0;
   const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(total / pageSize));
   // Con agrupación activa la tabla muestra todas las filas (no se pagina para no
   // partir un grupo entre páginas): el paginador no tendría efecto.
-  const isGrouped = (dashboard.groupByColumn ?? 'none') !== 'none';
+  const isGrouped = (filter.groupByColumn ?? 'none') !== 'none';
 
   // Si los filtros reducen el total, una página fuera de rango dejaría la vista vacía.
   useEffect(() => {

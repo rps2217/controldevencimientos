@@ -1,5 +1,5 @@
 import type { SheetConfig, SheetMetadata } from '../types';
-import { STORAGE_KEYS, getEffectiveScriptUrl } from '../utils/appStorage';
+import { STORAGE_KEYS, getEffectiveScriptUrl, getRawStorageItem } from '../utils/appStorage';
 
 export const SPREADSHEET_ID = '1a4jGo-7pduH4fue73F_67sQYJS0LJqI7hiXYpyWVA8o';
 
@@ -35,12 +35,8 @@ export function getScriptUrl(): string | null {
 }
 
 export function getEffectiveSpreadsheetId(): string {
-  try {
-    const customId = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
-    return customId.trim() ? customId.trim() : SPREADSHEET_ID;
-  } catch {
-    return SPREADSHEET_ID;
-  }
+  const customId = getRawStorageItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
+  return customId.trim() ? customId.trim() : SPREADSHEET_ID;
 }
 
 export function getSpreadsheetUrl(spreadsheetId: string = getEffectiveSpreadsheetId()): string {
@@ -48,11 +44,7 @@ export function getSpreadsheetUrl(spreadsheetId: string = getEffectiveSpreadshee
 }
 
 export function getSecurityToken(): string {
-  try {
-    return localStorage.getItem(STORAGE_KEYS.SECURITY_TOKEN) || '';
-  } catch {
-    return '';
-  }
+  return getRawStorageItem(STORAGE_KEYS.SECURITY_TOKEN) || '';
 }
 
 /** Normaliza un índice de fila de Google Sheets (1-based). Devuelve 0 si no es un entero >= 1. */

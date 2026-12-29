@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { SortConfig, DynamicMonthRange } from '../types';
 import { ModuleViewState, DEFAULT_MODULE_STATE } from '../utils/dashboardConfigUtils';
 
-import { STORAGE_KEYS, readStorage, moduleStatesSchema } from '../utils/appStorage';
+import { STORAGE_KEYS, readStorage, writeJsonStorage, moduleStatesSchema } from '../utils/appStorage';
 
 /** Mapa de estados de vista por módulo. El esquema valida la forma en runtime. */
 type ModuleStateMap = Record<string, Partial<ModuleViewState>>;
@@ -103,11 +103,7 @@ export function useModuleViewState({
         ...prev,
         [prevView]: prevViewState
       };
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
+      writeJsonStorage(storageKey, updated);
       return updated;
     });
 
@@ -181,11 +177,7 @@ export function useModuleViewState({
           ...prev,
           [activeView]: stateToSave
         };
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(updated));
-        } catch {
-          // ignore
-        }
+        writeJsonStorage(storageKey, updated);
         return updated;
       });
     }, 400);

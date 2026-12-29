@@ -1,6 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
-import { STORAGE_KEYS } from '../../utils/appStorage';
+import { STORAGE_KEYS, getRawStorageItem, writeRawStorage } from '../../utils/appStorage';
 
 interface Props {
   children: ReactNode;
@@ -38,12 +38,12 @@ export class ErrorBoundary extends Component<Props, State> {
       // `localStorage.clear()` borraría el respaldo de la cola offline. En modo
       // privado (sin IndexedDB) ese respaldo *es* la cola, así que se preserva
       // para no perder mutaciones aún sin sincronizar.
-      const pending = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE);
-      const audit = localStorage.getItem(STORAGE_KEYS.AUDIT_LOG);
+      const pending = getRawStorageItem(STORAGE_KEYS.OFFLINE_QUEUE);
+      const audit = getRawStorageItem(STORAGE_KEYS.AUDIT_LOG);
       localStorage.clear();
       sessionStorage.clear();
-      if (pending) localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, pending);
-      if (audit) localStorage.setItem(STORAGE_KEYS.AUDIT_LOG, audit);
+      if (pending) writeRawStorage(STORAGE_KEYS.OFFLINE_QUEUE, pending);
+      if (audit) writeRawStorage(STORAGE_KEYS.AUDIT_LOG, audit);
     } catch {
       // ignore
     }

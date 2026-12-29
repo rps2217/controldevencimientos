@@ -7,7 +7,16 @@ import { getItemStatus } from '../../utils/dateCalculations';
 import { findColumnBySemantic, orderFieldsForDisplay } from '../../utils/columnAliases';
 import { findMasterProduct, getMasterProductSummary } from '../../utils/referenceResolver';
 import { Barcode } from '../common/Barcode';
-import { STORAGE_KEYS, readStorage, booleanMapSchema, DetailDrawerPosition } from '../../utils/appStorage';
+import {
+  STORAGE_KEYS,
+  readStorage,
+  booleanMapSchema,
+  DetailDrawerPosition,
+  getRawStorageItem,
+  writeRawStorage,
+  writeJsonStorage,
+  removeStorageItem
+} from '../../utils/appStorage';
 import { evaluateItemFormatRules, renderFormatRuleIcon } from '../../utils/formatRulesEngine';
 
 // Subcomponents (Ponytail Protocol Modularization)
@@ -92,21 +101,13 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
 
   // Resizable split-screen dimensions
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DETAIL_DRAWER_WIDTH);
-      return saved ? Math.max(380, Math.min(900, parseInt(saved, 10))) : 480;
-    } catch {
-      return 480;
-    }
+    const saved = getRawStorageItem(STORAGE_KEYS.DETAIL_DRAWER_WIDTH);
+    return saved ? Math.max(380, Math.min(900, parseInt(saved, 10))) : 480;
   });
 
   const [drawerHeight, setDrawerHeight] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DETAIL_DRAWER_HEIGHT);
-      return saved ? Math.max(260, Math.min(650, parseInt(saved, 10))) : 420;
-    } catch {
-      return 420;
-    }
+    const saved = getRawStorageItem(STORAGE_KEYS.DETAIL_DRAWER_HEIGHT);
+    return saved ? Math.max(260, Math.min(650, parseInt(saved, 10))) : 420;
   });
 
   const handleStartResizeWidth = (e: React.MouseEvent) => {
@@ -123,9 +124,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
     const onMouseUp = () => {
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onMouseUp);
-      try {
-        localStorage.setItem(STORAGE_KEYS.DETAIL_DRAWER_WIDTH, String(drawerWidth));
-      } catch {}
+      writeRawStorage(STORAGE_KEYS.DETAIL_DRAWER_WIDTH, String(drawerWidth));
     };
 
     document.addEventListener('mousemove', onMouseMove);
@@ -146,9 +145,7 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
     const onMouseUp = () => {
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onMouseUp);
-      try {
-        localStorage.setItem(STORAGE_KEYS.DETAIL_DRAWER_HEIGHT, String(drawerHeight));
-      } catch {}
+      writeRawStorage(STORAGE_KEYS.DETAIL_DRAWER_HEIGHT, String(drawerHeight));
     };
 
     document.addEventListener('mousemove', onMouseMove);
@@ -280,18 +277,14 @@ const ItemDetailDrawerComponent: React.FC<ItemDetailDrawerProps> = ({
   const toggleFieldVisibility = (field: string) => {
     setHiddenFields(prev => {
       const next = { ...prev, [field]: !prev[field] };
-      try {
-        localStorage.setItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS, JSON.stringify(next));
-      } catch {}
+      writeJsonStorage(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS, next);
       return next;
     });
   };
 
   const handleShowAllFields = () => {
     setHiddenFields({});
-    try {
-      localStorage.removeItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS);
-    } catch {}
+    removeStorageItem(STORAGE_KEYS.DETAIL_HIDDEN_FIELDS);
   };
 
   // Minimized Floating Pill Mode

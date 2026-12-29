@@ -10,7 +10,7 @@ import { getErrorMessage } from '../utils/pureCalculations';
 import { isFailedMutation, sortQueueFifo } from '../utils/offlineQueueUtils';
 import type { SheetConfig } from '../types';
 
-import { STORAGE_KEYS, readStorage, sheetConfigShapeSchema } from '../utils/appStorage';
+import { STORAGE_KEYS, getRawStorageItem, readStorage, sheetConfigShapeSchema } from '../utils/appStorage';
 export type ConnectionHealthStatus = 'connected' | 'syncing' | 'offline' | 'unconfigured' | 'error';
 
 function getMutationDescription(mutation: {
@@ -176,7 +176,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
   /** Config y plan de despacho vigentes, o `null` si el espejo está apagado. */
   const readMirrorPlan = useCallback(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.SHEET_CONFIG);
+      const raw = getRawStorageItem(STORAGE_KEYS.SHEET_CONFIG);
       if (raw === mirrorPlanCacheRef.current.raw) {
         return mirrorPlanCacheRef.current.plan;
       }

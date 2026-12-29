@@ -154,6 +154,16 @@ export function evaluateItemVirtualColumns(
   return computedValues;
 }
 
+const preEnrichedArrays = new WeakSet<InventoryItem[]>();
+
+/**
+ * Marca un arreglo como ya enriquecido con columnas virtuales (O(1)) para que
+ * consumidores posteriores (ej. exportación Excel) no re-evalúen fórmulas.
+ */
+export function markItemsVirtualColumnsReady(items: InventoryItem[]): void {
+  if (items.length > 0) preEnrichedArrays.add(items);
+}
+
 /**
  * Augments an array of items with all calculated virtual column values in a single high-performance pass.
  */
@@ -163,6 +173,10 @@ export function augmentItemsWithVirtualColumns(
   const { items, headers, sheetTitle, sheetConfig, products = [], policies = [], allSheetsData } = options;
   if (!items || items.length === 0) return [];
 
+  if (preEnrichedArrays.has(items)) {
+    return items;
+  }
+
   const schemaVirtualCols = getSchemaVirtualColumns(sheetTitle, sheetConfig);
 
   // If no virtual columns are defined in schema, return original items immediately
@@ -170,9 +184,12 @@ export function augmentItemsWithVirtualColumns(
     return items;
   }
 
-  // O(1) check: if items are already pre-enriched with all virtual columns (e.g. via applyTableSchemaFormulas in Dashboard), skip re-evaluation
+  // O(1) check: if items already contain own keys for every virtual column (even if value is ''), skip re-evaluation
   const firstItem = items[0];
-  if (firstItem && schemaVirtualCols.every(({ colKey }) => firstItem[colKey] !== undefined)) {
+  if (
+    firstItem &&
+    schemaVirtualCols.every(({ colKey }) => Object.prototype.hasOwnProperty.call(firstItem, colKey))
+  ) {
     return items;
   }
 

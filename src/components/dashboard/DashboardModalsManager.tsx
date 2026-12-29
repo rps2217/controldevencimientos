@@ -3,7 +3,9 @@ import { EventCategory } from '../../types';
 import { LazyFallback } from '../common/LazyFallback';
 import { ScopedErrorBoundary } from '../common/ScopedErrorBoundary';
 import { ConnectionHealthStatus } from '../../hooks/useOfflineSync';
-import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardData } from '../../context/DashboardDataProvider';
+import { useDashboardFilter } from '../../context/DashboardFilterProvider';
+import { useDashboardUI } from '../../context/DashboardUIProvider';
 import { useDashboardForm } from '../../context/DashboardFormContext';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
 import { getStoredFormatRules } from '../../utils/formatRulesEngine';
@@ -31,7 +33,9 @@ const CommandPaletteModal = lazy(() => import('../modals/CommandPaletteModal').t
 const AutomationStudioModal = lazy(() => import('../modals/AutomationStudioModal').then(m => ({ default: m.AutomationStudioModal })));
 
 export const DashboardModalsManager: React.FC = () => {
-  const context = useDashboard();
+  const data = useDashboardData();
+  const filter = useDashboardFilter();
+  const ui = useDashboardUI();
   const {
     handleOpenModal,
     items = [],
@@ -42,30 +46,22 @@ export const DashboardModalsManager: React.FC = () => {
     setSheetConfig,
     saveConfig = () => {},
     drainageReportItems = [],
-    isModalOpen = false,
-    handleCloseModal = () => {},
     activeSheet = null,
-    activeView = 'main',
     headers = [],
     tableCapabilities,
-    isSaving = false,
     metadata = null,
     fetchData = async () => {},
-    setSearchTerm = () => {},
-    selectedRowIds = [],
     handleApplyBulkEdit = async () => {},
     filteredItems = [],
     visibleHeaders = [],
-    allManageableColumns = [],
-    toggleVisibility = () => {},
-    moveColumn = () => {},
-    showAllColumns = () => {},
-    resetColumnOrder = () => {},
-    handleColumnDrop = () => {},
     handleSaveQuickTraspaso = async () => {},
     globalTicketConfig = {},
     handleSaveTicketConfig = () => {},
     handleUniversalImportConfirmed = async () => {},
+  } = data;
+
+  const {
+    setSearchTerm = () => {},
     currentTableSlices = [],
     deletedTableSlices = [],
     sliceCounts = {},
@@ -83,6 +79,20 @@ export const DashboardModalsManager: React.FC = () => {
     groupByColumn,
     groupByDirection = 'asc',
     handleSaveSlice = () => {},
+  } = filter;
+
+  const {
+    isModalOpen = false,
+    handleCloseModal = () => {},
+    activeView = 'main',
+    isSaving = false,
+    selectedRowIds = [],
+    allManageableColumns = [],
+    toggleVisibility = () => {},
+    moveColumn = () => {},
+    showAllColumns = () => {},
+    resetColumnOrder = () => {},
+    handleColumnDrop = () => {},
     showToast = () => {},
     offlineQueue = [],
     auditLog = [],
@@ -101,7 +111,7 @@ export const DashboardModalsManager: React.FC = () => {
     forkMutationAsAppend,
     clearQueue,
     clearAuditLog,
-  } = context;
+  } = ui;
 
   const {
     editingItem = null,
@@ -174,8 +184,8 @@ export const DashboardModalsManager: React.FC = () => {
               onSetEditingItem={setEditingItem}
               existingItems={items}
               activeSheet={activeSheet}
-              canExpire={context.tableCapabilities?.has('vencimiento') ?? false}
-              canLogEvents={context.tableCapabilities?.has('incidencia') ?? false}
+              canExpire={tableCapabilities?.has('vencimiento') ?? false}
+              canLogEvents={tableCapabilities?.has('incidencia') ?? false}
               headers={headers}
               formData={formData}
               formErrors={formErrors}
@@ -183,7 +193,7 @@ export const DashboardModalsManager: React.FC = () => {
               onSelectEventCategory={handleSelectEventCategory}
               onChange={handleFormChange}
               onSave={handleSave}
-              onDeleteItem={context.handleDelete}
+              onDeleteItem={data.handleDelete}
               isSaving={isSaving}
               sheetConfig={sheetConfig}
               onSaveConfig={saveConfig}
@@ -390,9 +400,9 @@ export const DashboardModalsManager: React.FC = () => {
             onResetDefaultSlices={handleResetDefaultSlices}
             onToggleSliceVisibility={handleToggleSliceVisibility}
             onSetBulkVisibility={handleSetBulkVisibility}
-            filterBarConfig={context.filterBarConfig ?? {}}
-            headers={context.allTableHeaders ?? headers}
-            onSaveFilterBarConfig={(partial) => context.setFilterBarConfig?.(partial)}
+            filterBarConfig={ui.filterBarConfig ?? {}}
+            headers={data.allTableHeaders ?? headers}
+            onSaveFilterBarConfig={(partial) => ui.setFilterBarConfig?.(partial)}
           />
         </Suspense>
       )}
@@ -407,7 +417,7 @@ export const DashboardModalsManager: React.FC = () => {
               setEditingSliceModalItem(null);
             }}
             tableKey={activeView ?? 'main'}
-            headers={context.allTableHeaders ?? headers ?? []}
+            headers={data.allTableHeaders ?? headers ?? []}
             currentFilters={currentFilters ?? {}}
             currentSort={sortConfig ?? { column: null, direction: 'asc' }}
             currentGroupBy={groupByColumn ?? undefined}
@@ -510,7 +520,7 @@ export const DashboardModalsManager: React.FC = () => {
             onSelectAction={(actionId) => {
               if (actionId.startsWith('view_')) {
                 const view = actionId.replace('view_', '');
-                context.setActiveView?.(view);
+                ui.setActiveView?.(view);
               } else if (actionId === 'new_item') {
                 if (handleOpenModal) handleOpenModal();
               } else if (actionId === 'open_scanner') {
