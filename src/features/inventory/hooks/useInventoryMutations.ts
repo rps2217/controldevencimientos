@@ -23,13 +23,18 @@ export interface SaveItemOptions {
   onEnqueued?: (mutationId: string) => void;
 }
 
+export interface DeleteItemOptions {
+  /** Eliminación instantánea local-first: actualiza en memoria, cancela appends pendientes o encola delete en segundo plano. */
+  nonBlocking?: boolean;
+}
+
 const deferredSheetSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function scheduleDeferredSheetCacheSave(
   sheetTitle: string,
   physicalHeaders: string[],
   nextItems: InventoryItem[],
-  delayMs = 400
+  delayMs = 600
 ): void {
   const existingTimer = deferredSheetSaveTimers.get(sheetTitle);
   if (existingTimer) clearTimeout(existingTimer);
@@ -63,6 +68,7 @@ export interface UseInventoryMutationsParams {
   setProducts: React.Dispatch<React.SetStateAction<SheetRecord[]>>;
   setPolicies: React.Dispatch<React.SetStateAction<SheetRecord[]>>;
   enqueueMutation: (mutation: any) => Promise<any>;
+  removeMutation?: (id: string) => Promise<void>;
   syncQueue?: (targetMutationId?: string) => Promise<any>;
   fetchData: (config?: SheetConfig, targetView?: string, forceRefresh?: boolean) => Promise<any>;
   showToast: (message: string, type?: ToastType, title?: string) => void;
@@ -97,6 +103,7 @@ export function useInventoryMutations({
   setProducts,
   setPolicies,
   enqueueMutation,
+  removeMutation,
   syncQueue,
   fetchData,
   showToast,
@@ -142,7 +149,7 @@ export function useInventoryMutations({
     const isNonBlocking = Boolean(options?.nonBlocking);
 
     try {
-      setIsSaving(true);
+      if (!isNonBlocking) setIsSaving(true);
       const now = new Date();
       const currentFormattedDateTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
         .toISOString()
@@ -216,13 +223,16 @@ export function useInventoryMutations({
         return val;
       });
 
-      // Calculate row index safely
-      const validRowIndexes = items
-        .map(i => (typeof i._rowIndex === 'number' ? i._rowIndex : parseInt(String(i._rowIndex || '0'), 10)))
-        .filter(n => !isNaN(n) && n > 0);
+      // Calculate row index safely in a single pass (avoids intermediate arrays and Math.max call-stack limit)
+      let maxRowIndex = 1;
+      for (let i = 0; i < items.length; i++) {
+        const rawIdx = items[i]?._rowIndex;
+        const n = typeof rawIdx === 'number' ? rawIdx : parseInt(String(rawIdx || '0'), 10);
+        if (n > maxRowIndex) maxRowIndex = n;
+      }
       const nextRowIndex = targetExistingItem
         ? (targetExistingItem._rowIndex || 2)
-        : (validRowIndexes.length ? Math.max(...validRowIndexes) + 1 : 2);
+        : (maxRowIndex + 1);
 
       // Optimistic update
       const newItem: InventoryItem = { ...rowToObject(physicalHeaders, rowValues), ...mergedFormData, _rowIndex: nextRowIndex };
@@ -250,9 +260,8 @@ export function useInventoryMutations({
         saveStoredDemoItems(activeView, nextItems);
       }
 
-      // Actualizar caché en memoria de forma inmediata; en captura rápida diferir el volcado completo a IndexedDB
+      // Actualizar caché diferido en una sola pasada para no clonar toda la matriz en cada escaneo
       if (isNonBlocking) {
-        syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
         scheduleDeferredSheetCacheSave(activeSheet.title, physicalHeaders, nextItems);
       } else {
         try {
@@ -367,7 +376,7 @@ export function useInventoryMutations({
       showToast(`Error guardando datos (rollback aplicado): ${getErrorMessage(err)}`, 'error', 'Error');
       return null;
     } finally {
-      setIsSaving(false);
+      if (!isNonBlocking) setIsSaving(false);
     }
   }, [
     activeSheet,
@@ -393,7 +402,7 @@ export function useInventoryMutations({
     scheduleBackgroundSync
   ]);
 
-  const handleDelete = useCallback(async (item: InventoryItem): Promise<boolean> => {
+  const handleDelete = useCallback(async (item: InventoryItem, options?: DeleteItemOptions): Promise<boolean> => {
     if (!activeSheet) return false;
     const confirmed = await confirm({
       title: 'Eliminar fila',
@@ -405,63 +414,125 @@ export function useInventoryMutations({
     const originalItems = [...items];
     const originalMainItems = [...allMainItems];
     const isDemo = isDemoMode();
+    const isNonBlocking = Boolean(options?.nonBlocking);
 
     try {
-      setIsSaving(true);
+      if (!isNonBlocking) setIsSaving(true);
 
-      const nextItems: InventoryItem[] = items
-        .filter(i => i._rowIndex !== item._rowIndex)
-        .map((it, idx) => ({ ...it, _rowIndex: idx + 2 }));
+      const deletedRowIdx = typeof item._rowIndex === 'number' ? item._rowIndex : Number(item._rowIndex);
+      const shiftRowsAfterDelete = (list: InventoryItem[]): InventoryItem[] => {
+        const out: InventoryItem[] = [];
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
+          if (it._rowIndex === item._rowIndex) continue;
+          if (Number.isFinite(deletedRowIdx) && typeof it._rowIndex === 'number' && it._rowIndex > deletedRowIdx) {
+            out.push({ ...it, _rowIndex: it._rowIndex - 1 });
+          } else {
+            out.push(it);
+          }
+        }
+        return out;
+      };
+
+      const nextItems = shiftRowsAfterDelete(items);
 
       setItems(nextItems);
-      saveStoredDemoItems(activeView, nextItems);
+      if (isDemo) saveStoredDemoItems(activeView, nextItems);
       if (activeView === 'products') setProducts(nextItems);
       if (activeView === 'policies') setPolicies(nextItems);
 
       if (activeView === 'main') {
-        const nextMain = allMainItems
-          .filter(i => i._rowIndex !== item._rowIndex)
-          .map((it, idx) => ({ ...it, _rowIndex: idx + 2 }));
+        const nextMain = allMainItems === items ? nextItems : shiftRowsAfterDelete(allMainItems);
         setAllMainItems(nextMain);
-        saveStoredDemoItems('main', nextMain);
+        if (isDemo && nextMain !== nextItems) saveStoredDemoItems('main', nextMain);
       }
 
-      try {
-        const cachedRows = syncMemoryCacheFromItems(activeSheet.title, headers, nextItems);
-        await indexedDbService.saveCachedSheet(activeSheet.title, cachedRows);
-      } catch (cacheErr) {
-        console.warn('Error updating cache after delete:', cacheErr);
+      const tableSchema = sheetConfig.schema?.[activeSheet.title] || {};
+      const physicalHeaders = headers.filter(h => {
+        const colDef = tableSchema[h];
+        return !colDef?.isVirtual && colDef?.type !== 'calculated';
+      });
+
+      if (isNonBlocking) {
+        scheduleDeferredSheetCacheSave(activeSheet.title, physicalHeaders, nextItems);
+      } else {
+        try {
+          const cachedRows = syncMemoryCacheFromItems(activeSheet.title, physicalHeaders, nextItems);
+          void indexedDbService.saveCachedSheet(activeSheet.title, cachedRows).catch(cacheErr => {
+            console.warn('Error updating cache after delete:', cacheErr);
+          });
+        } catch (cacheErr) {
+          console.warn('Error updating cache after delete:', cacheErr);
+        }
       }
 
       if (isDemo) {
         showToast('Registro eliminado en modo demostración', 'success', 'Eliminación Completada');
-      } else {
-        const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
-        const ident = resolveItemIdentity(item, headers, activeSheet.title, schemaKeys);
-        try {
-          await deleteRow(activeSheet.sheetId, item._rowIndex as number, activeSheet.title, {
-            entityKey: ident.keyValue,
-            keyValue: ident.keyValue,
-            entityKeyCol: ident.keyColumn || undefined,
-          });
-          showToast('Registro eliminado de Google Sheets', 'success', 'Eliminación Completada');
-        } catch (delErr) {
-          console.warn('Error al eliminar en la nube, agregando a cola offline:', delErr);
-          await enqueueMutation({
-            type: 'delete',
-            sheetId: activeSheet.sheetId,
-            sheetTitle: activeSheet.title,
-            rowIndex: item._rowIndex as number,
-            entityKey: ident.keyValue,
-            entityKeyCol: ident.keyColumn || undefined,
-            keyValue: ident.keyValue,
-            keyColumn: ident.keyColumn || undefined,
-            headers
-          });
-          showToast('Sin conexión. La eliminación se guardó localmente en cola offline.', 'info', 'Modo Offline');
-        }
-        await fetchData(sheetConfig, activeView, true);
+        return true;
       }
+
+      const schemaKeys = getSchemaKeys(sheetConfig.schema, activeSheet.title);
+      const ident = resolveItemIdentity(item, physicalHeaders, activeSheet.title, schemaKeys);
+
+      // En captura rápida móvil: si el append aún no salió hacia Sheets, cancelarlo en cola ahorra 2 viajes de red
+      if (isNonBlocking) {
+        if (removeMutation && ident.keyValue) {
+          try {
+            const queue = await indexedDbService.getOfflineQueue();
+            const pendingAppend = queue.find(
+              m =>
+                m.type === 'append' &&
+                m.status === 'pending' &&
+                m.sheetTitle === activeSheet.title &&
+                (m.entityKey === ident.keyValue || m.keyValue === ident.keyValue)
+            );
+            if (pendingAppend) {
+              await removeMutation(pendingAppend.id);
+              return true;
+            }
+          } catch {
+            // Si no se pudo consultar la cola, continuar con encolado normal de delete
+          }
+        }
+
+        await enqueueMutation({
+          type: 'delete',
+          sheetId: activeSheet.sheetId,
+          sheetTitle: activeSheet.title,
+          rowIndex: item._rowIndex as number,
+          entityKey: ident.keyValue,
+          entityKeyCol: ident.keyColumn || undefined,
+          keyValue: ident.keyValue,
+          keyColumn: ident.keyColumn || undefined,
+          headers: physicalHeaders
+        });
+        scheduleBackgroundSync();
+        return true;
+      }
+
+      try {
+        await deleteRow(activeSheet.sheetId, item._rowIndex as number, activeSheet.title, {
+          entityKey: ident.keyValue,
+          keyValue: ident.keyValue,
+          entityKeyCol: ident.keyColumn || undefined,
+        });
+        showToast('Registro eliminado de Google Sheets', 'success', 'Eliminación Completada');
+      } catch (delErr) {
+        console.warn('Error al eliminar en la nube, agregando a cola offline:', delErr);
+        await enqueueMutation({
+          type: 'delete',
+          sheetId: activeSheet.sheetId,
+          sheetTitle: activeSheet.title,
+          rowIndex: item._rowIndex as number,
+          entityKey: ident.keyValue,
+          entityKeyCol: ident.keyColumn || undefined,
+          keyValue: ident.keyValue,
+          keyColumn: ident.keyColumn || undefined,
+          headers: physicalHeaders
+        });
+        showToast('Sin conexión. La eliminación se guardó localmente en cola offline.', 'info', 'Modo Offline');
+      }
+      await fetchData(sheetConfig, activeView, true);
       return true;
     } catch (err: unknown) {
       setItems(originalItems);
@@ -469,7 +540,7 @@ export function useInventoryMutations({
       showToast(`Error al eliminar fila: ${getErrorMessage(err)}`, 'error', 'Error de Eliminación');
       return false;
     } finally {
-      setIsSaving(false);
+      if (!isNonBlocking) setIsSaving(false);
     }
   }, [
     activeSheet,
@@ -485,7 +556,9 @@ export function useInventoryMutations({
     setAllMainItems,
     setProducts,
     setPolicies,
-    enqueueMutation
+    enqueueMutation,
+    removeMutation,
+    scheduleBackgroundSync
   ]);
 
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useOfflineSync } from './useOfflineSync';
 import type { FetchDataFn } from '../features/inventory/hooks/useInventoryData';
@@ -11,6 +11,8 @@ interface UseOfflineSyncFeedbackParams {
   fetchDataRef: RefObject<FetchDataFn | null>;
   sheetConfig: SheetConfig;
   activeView: string;
+  /** Cuando es true (ej. modal de captura rápida abierto), evita recargar toda la hoja tras cada sync en segundo plano. */
+  deferAutoRefetchRef?: RefObject<boolean>;
 }
 
 /**
@@ -30,6 +32,7 @@ export function useOfflineSyncFeedback({
   fetchDataRef,
   sheetConfig,
   activeView,
+  deferAutoRefetchRef,
 }: UseOfflineSyncFeedbackParams) {
   const { showToast, updateToast, removeToast } = useToast();
   const prevIsOfflineRef = useRef<boolean>(
@@ -37,9 +40,15 @@ export function useOfflineSyncFeedback({
   );
   const activeSyncToastIdRef = useRef<string | null>(null);
   const queuedCountRef = useRef(0);
+  const hasDeferredRefetchRef = useRef(false);
 
   const offline = useOfflineSync(async (syncedCount?: number) => {
-    await fetchDataRef.current?.(sheetConfig, activeView, true);
+    if (deferAutoRefetchRef?.current) {
+      hasDeferredRefetchRef.current = true;
+    } else {
+      hasDeferredRefetchRef.current = false;
+      await fetchDataRef.current?.(sheetConfig, activeView, true);
+    }
 
     if (activeSyncToastIdRef.current) {
       const count = syncedCount || queuedCountRef.current || 1;
@@ -51,7 +60,7 @@ export function useOfflineSyncFeedback({
         4000
       );
       activeSyncToastIdRef.current = null;
-    } else if (syncedCount && syncedCount > 0) {
+    } else if (syncedCount && syncedCount > 0 && !deferAutoRefetchRef?.current) {
       showToast(
         `Se subieron automáticamente ${syncedCount} cambios pendientes en segundo plano.`,
         'success',
@@ -119,5 +128,11 @@ export function useOfflineSyncFeedback({
     }
   };
 
-  return { ...offline, handleSyncOfflineQueue };
+  const flushDeferredRefetch = useCallback(() => {
+    if (!hasDeferredRefetchRef.current) return;
+    hasDeferredRefetchRef.current = false;
+    void fetchDataRef.current?.(sheetConfig, activeView, true);
+  }, [fetchDataRef, sheetConfig, activeView]);
+
+  return { ...offline, handleSyncOfflineQueue, flushDeferredRefetch };
 }

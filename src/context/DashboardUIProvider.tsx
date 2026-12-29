@@ -121,7 +121,7 @@ export interface DashboardUIContextType {
       onEnqueued?: (mutationId: string) => void;
     }
   ) => Promise<InventoryItem | null | void>;
-  onDeleteRow?: (item: InventoryItem) => Promise<boolean | void>;
+  onDeleteRow?: (item: InventoryItem, options?: { nonBlocking?: boolean }) => Promise<boolean | void>;
   isWhatsAppEnabled?: boolean;
   isEmailEnabled?: boolean;
   isCopyEnabled?: boolean;

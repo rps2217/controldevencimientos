@@ -1551,21 +1551,27 @@ async function testMobileVencimientosQuickCapture() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
 
-      const handleSaveStub = async (e: React.FormEvent, _opts?: { keepOpen?: boolean }) => {
+      const handleSaveStub = async (
+        e: React.FormEvent,
+        opts?: { keepOpen?: boolean; formDataOverride?: Record<string, string> }
+      ) => {
         e.preventDefault();
+        const effectiveData = opts?.formDataOverride
+          ? { ...manager.formData, ...opts.formDataOverride }
+          : manager.formData;
         if (manager.editingItem) {
           const updated: InventoryItem = {
             ...manager.editingItem,
-            ...manager.formData,
-            _entityKey: `${manager.formData.SKU_VC}${manager.formData.YYYY}${manager.formData.MM}`,
+            ...effectiveData,
+            _entityKey: `${effectiveData.SKU_VC}${effectiveData.YYYY}${effectiveData.MM}`,
           };
           savedRecords = savedRecords.map(r => (r._rowIndex === updated._rowIndex ? updated : r));
           return updated;
         }
         const created: InventoryItem = {
-          ...manager.formData,
+          ...effectiveData,
           _rowIndex: nextRowIdx++,
-          _entityKey: `${manager.formData.SKU_VC}${manager.formData.YYYY}${manager.formData.MM}`,
+          _entityKey: `${effectiveData.SKU_VC}${effectiveData.YYYY}${effectiveData.MM}`,
         };
         savedRecords = [...savedRecords, created];
         return created;
@@ -1608,23 +1614,19 @@ async function testMobileVencimientosQuickCapture() {
     const rootQuick = view.container.querySelector('[data-testid="mobile-vencimiento-quick-capture"]');
     assert(Boolean(rootQuick), 'abre automáticamente la vista de captura rápida en pantalla móvil de Vencimientos');
 
-    // 12 botones de mes (01 al 12) + 2 botones de año (2027 y 2028) + solo 1 input SKU
-    const monthButtons = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'));
+    // No debe forzar focus en el SKU al abrir (evita levantar el teclado virtual)
+    const skuInput = view.container.querySelector('#mobile-quick-sku') as HTMLInputElement;
     assert(
-      monthButtons.length === 12 &&
-      monthButtons[0]?.textContent?.trim() === '01' &&
-      monthButtons[11]?.textContent?.trim() === '12',
-      'muestra los 12 botones numerados del 01 al 12 para el mes',
-      monthButtons.map(b => b.textContent?.trim())
+      document.activeElement !== skuInput,
+      'no fuerza foco en el input SKU al abrir para evitar el teclado móvil'
     );
 
-    const yearButtons = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'));
+    // Selector compacto de vencimiento visible; bottom sheet cerrado inicialmente
+    const expiryTrigger = view.container.querySelector('[data-testid="mobile-expiry-trigger"]') as HTMLButtonElement | null;
+    assert(Boolean(expiryTrigger), 'muestra el botón compacto de vencimiento en vez de grillas fijas');
     assert(
-      yearButtons.length === 2 &&
-      yearButtons[0]?.textContent?.trim() === '2027' &&
-      yearButtons[1]?.textContent?.trim() === '2028',
-      'muestra exactamente los 2 botones rápidos de año 2027 y 2028',
-      yearButtons.map(b => b.textContent?.trim())
+      view.container.querySelector('[data-testid="mobile-expiry-bottom-sheet"]') === null,
+      'el bottom sheet de mes/año inicia cerrado hasta escanear o tocar fecha'
     );
 
     const visibleInputs = view.container.querySelectorAll('input');
@@ -1644,7 +1646,6 @@ async function testMobileVencimientosQuickCapture() {
     assert(Boolean(toggleKbBtn), 'ofrece control para ocultar teclado virtual en PDA');
     await view.run(() => (toggleKbBtn as HTMLButtonElement).click());
 
-    const skuInput = view.container.querySelector('#mobile-quick-sku') as HTMLInputElement;
     assert(
       skuInput.getAttribute('inputmode') === 'none',
       'activa inputMode="none" al ocultar teclado en modo PDA láser',
@@ -1670,7 +1671,7 @@ async function testMobileVencimientosQuickCapture() {
     );
 
     // Simular captura por gatillo hardware PDA (global keydown wedge + Enter) cuando el foco NO está en el input
-    const buttonTarget = yearButtons[0] as HTMLButtonElement;
+    const buttonTarget = expiryTrigger as HTMLButtonElement;
     await view.run(() => buttonTarget.focus());
     await view.run(() => {
       for (const ch of '7801234567890') {
@@ -1691,27 +1692,49 @@ async function testMobileVencimientosQuickCapture() {
       catalogDescriptorBox?.textContent
     );
 
-    // Seleccionar mes 05 y año 2027 -> verifica que no se renderice ningún campo CU_VC visible
+    // Bottom sheet se abre automáticamente en Paso 1 (Mes: 01..12)
+    const sheetAfterScan = view.container.querySelector('[data-testid="mobile-expiry-bottom-sheet"]');
+    assert(Boolean(sheetAfterScan), 'desliza el bottom sheet automáticamente al capturar el código');
+
+    const monthButtons = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'));
+    assert(
+      monthButtons.length === 12 &&
+      Boolean(monthButtons[0]?.textContent?.includes('01')) &&
+      Boolean(monthButtons[11]?.textContent?.includes('12')),
+      'Paso 1 muestra los 12 botones numerados del 01 al 12 para el mes',
+      monthButtons.map(b => b.textContent?.trim())
+    );
+
+    // Tocar mes 05 -> transiciona al Paso 2 (Año: 2027 y 2028) dentro del mismo sheet
     const m05Btn = monthButtons[4] as HTMLButtonElement;
-    const y2027Btn = yearButtons[0] as HTMLButtonElement;
     await view.run(() => m05Btn.click());
-    await view.run(() => y2027Btn.click());
+
+    const yearButtons = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'));
+    assert(
+      yearButtons.length === 2 &&
+      Boolean(yearButtons[0]?.textContent?.includes('2027')) &&
+      Boolean(yearButtons[1]?.textContent?.includes('2028')),
+      'Paso 2 muestra los 2 botones rápidos de año 2027 y 2028 dentro del mismo sheet',
+      yearButtons.map(b => b.textContent?.trim())
+    );
 
     assert(
       view.container.querySelector('[data-testid="mobile-quick-cuvc"]') === null,
       'no muestra ningún campo visual para CU_VC en la captura rápida'
     );
 
-    // Guardar primer producto y verificar que visor sigue abierto + aparece en lista de sesión
-    const formEl = view.container.querySelector('form') as HTMLFormElement;
-    await view.run(() => {
-      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    });
+    // Tocar año 2027 -> guarda automáticamente, cierra el sheet, mantiene visor abierto y limpia SKU
+    const y2027Btn = yearButtons[0] as HTMLButtonElement;
+    await view.run(() => y2027Btn.click());
 
     assert(
       savedRecords.length === 1 && savedRecords[0].CU_VC === '7801234567890202705',
-      'guarda el producto capturado con CU_VC y fecha derivados',
+      'tocar el año guarda automáticamente el producto con CU_VC y fecha derivados',
       savedRecords[0]
+    );
+    assert(
+      view.container.querySelector('[data-testid="mobile-expiry-bottom-sheet"]') === null,
+      'cierra el bottom sheet automáticamente tras elegir el año'
     );
     assert(
       view.container.querySelector('[data-testid="mobile-camera-viewfinder"]') !== null,
@@ -1723,7 +1746,7 @@ async function testMobileVencimientosQuickCapture() {
       skuInput.value
     );
 
-    // Guardar segundo producto manualmente para probar edición/eliminación en lista de sesión
+    // Guardar segundo producto manualmente: escribir SKU -> abrir selector compacto -> mes 11 -> año 2028 (auto-guarda)
     await view.run(() => {
       const nativeSet = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       nativeSet?.call(skuInput, '2000999111');
@@ -1733,13 +1756,11 @@ async function testMobileVencimientosQuickCapture() {
       view.container.querySelector('[data-testid="mobile-catalog-descriptor"]') === null,
       'no muestra bloque de descriptor de catálogo cuando el código no existe en la base'
     );
+    await view.run(() => expiryTrigger?.click());
     const m11Btn = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'))[10] as HTMLButtonElement;
-    const y2028Btn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[1] as HTMLButtonElement;
     await view.run(() => m11Btn.click());
+    const y2028Btn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[1] as HTMLButtonElement;
     await view.run(() => y2028Btn.click());
-    await view.run(() => {
-      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    });
 
     const sessionListItems = view.container.querySelectorAll('[data-testid="mobile-session-capture-list"] li');
     assert(
@@ -1748,17 +1769,17 @@ async function testMobileVencimientosQuickCapture() {
       sessionListItems.length
     );
 
-    // Editar el primer producto capturado (7801234567890) desde la lista de sesión: cambiar mes 05 -> 09
+    // Editar el primer producto capturado (7801234567890) desde la lista de sesión: cambiar mes 05 -> 09 vía bottom sheet
     const editFirstBtn = view.container.querySelector('button[aria-label="Editar 7801234567890"]') as HTMLButtonElement | null;
     assert(Boolean(editFirstBtn), 'incluye botón Editar en cada fila de la lista de sesión');
     await view.run(() => editFirstBtn?.click());
 
     assert(skuInput.value === '7801234567890', 'cargar registro desde lista rellena el SKU en el editor');
+    await view.run(() => expiryTrigger?.click());
     const m09Btn = Array.from(view.container.querySelectorAll('[aria-label="Mes de vencimiento"] button'))[8] as HTMLButtonElement;
     await view.run(() => m09Btn.click());
-    await view.run(() => {
-      formEl.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    });
+    const y2027EditBtn = Array.from(view.container.querySelectorAll('[aria-label="Año de vencimiento"] button'))[0] as HTMLButtonElement;
+    await view.run(() => y2027EditBtn.click());
 
     const updatedRec = savedRecords.find(r => r.SKU_VC === '7801234567890');
     assert(

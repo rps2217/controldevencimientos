@@ -56,7 +56,7 @@ export const MobileQuickCameraPanel: React.FC<MobileQuickCameraPanelProps> = Rea
       width: Math.max(180, Math.min(300, Math.floor(viewfinderWidth * 0.84))),
       height: Math.max(96, Math.min(148, Math.floor(viewfinderHeight * 0.64))),
     }),
-    fps: 15,
+    fps: 10,
   });
 
   return (

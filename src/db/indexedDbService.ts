@@ -70,6 +70,9 @@ const STORES = {
 class IndexedDbService {
   private dbPromise: Promise<IDBDatabase> | null = null;
   private isSupported: boolean;
+  private mutationToAuditId = new Map<string, string>();
+  private cachedLsQueue: OfflineMutation[] | null = null;
+  private cachedLsAudit: AuditLogEntry[] | null = null;
 
   constructor() {
     this.isSupported = typeof window !== 'undefined' && 'indexedDB' in window;
@@ -339,7 +342,7 @@ class IndexedDbService {
       console.warn('Error saving mutation to IndexedDB:', err);
     }
 
-    // Mantener backup en localStorage
+    // Mantener backup en localStorage sin re-parsear ni re-validar todo el array con Zod
     try {
       const current = this.getLocalStorageQueue();
       const existingIdx = current.findIndex(m => m.id === fullMutation.id);
@@ -348,7 +351,7 @@ class IndexedDbService {
       } else {
         current.push(fullMutation);
       }
-      localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(current));
+      this.persistLocalStorageQueue(current);
     } catch (e) {
       console.warn('localStorage mutation backup error:', e);
     }
@@ -398,7 +401,7 @@ class IndexedDbService {
         item.status = status;
         if (status === 'failed') item.attempts = (item.attempts || 0) + 1;
         if (errorMsg) item.lastError = errorMsg;
-        localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(current));
+        this.persistLocalStorageQueue(current);
       }
     } catch {
       // Ignore
@@ -426,7 +429,7 @@ class IndexedDbService {
 
     try {
       const current = this.getLocalStorageQueue().filter(m => m.id !== id);
-      localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(current));
+      this.persistLocalStorageQueue(current);
     } catch {
       // Ignore
     }
@@ -451,6 +454,7 @@ class IndexedDbService {
       console.warn('Error clearing mutation queue from IndexedDB:', err);
     }
 
+    this.cachedLsQueue = [];
     try {
       localStorage.removeItem(STORAGE_KEYS.OFFLINE_QUEUE);
     } catch {
@@ -540,7 +544,7 @@ class IndexedDbService {
       if (item) {
         item.status = 'pending';
         item.attempts = 0;
-        localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(current));
+        this.persistLocalStorageQueue(current);
       }
     } catch {
       // Ignore
@@ -588,7 +592,7 @@ class IndexedDbService {
       const idx = current.findIndex(m => m.id === id);
       if (idx >= 0) {
         current[idx] = forked;
-        localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(current));
+        this.persistLocalStorageQueue(current);
       }
     } catch {
       // Ignore
@@ -632,6 +636,10 @@ class IndexedDbService {
       errorMessage: entry.errorMessage
     };
 
+    if (fullEntry.mutationId) {
+      this.mutationToAuditId.set(fullEntry.mutationId, fullEntry.id);
+    }
+
     try {
       if (this.isSupported) {
         const db = await this.getDB();
@@ -647,12 +655,22 @@ class IndexedDbService {
       console.warn('Error saving audit log entry to IndexedDB:', err);
     }
 
-    // Mantener backup en localStorage (máximo 100 registros para evitar sobrecarga)
+    // Mantener backup liviano en localStorage (sin arrays completos de celdas)
     try {
+      const liteEntry: AuditLogEntry = fullEntry.details
+        ? {
+            ...fullEntry,
+            details: {
+              type: fullEntry.details.type,
+              rowIndex: fullEntry.details.rowIndex,
+              keyValue: fullEntry.details.keyValue,
+            }
+          }
+        : fullEntry;
       const current = this.getLocalStorageAuditLog();
-      current.unshift(fullEntry);
-      const capped = current.slice(0, 100);
-      localStorage.setItem(STORAGE_KEYS.AUDIT_LOG, JSON.stringify(capped));
+      current.unshift(liteEntry);
+      const capped = current.length > 100 ? current.slice(0, 100) : current;
+      this.persistLocalStorageAuditLog(capped);
     } catch {
       // Ignore
     }
@@ -661,7 +679,7 @@ class IndexedDbService {
   }
 
   /**
-   * Obtiene las entradas más recientes del historial de auditoría
+   * Obtiene las entradas más recientes del historial de auditoría usando cursor inverso O(limit)
    */
   async getAuditLog(limit = 100): Promise<AuditLogEntry[]> {
     try {
@@ -670,14 +688,34 @@ class IndexedDbService {
         return new Promise((resolve) => {
           const tx = db.transaction(STORES.AUDIT_LOG, 'readonly');
           const store = tx.objectStore(STORES.AUDIT_LOG);
-          const req = store.getAll();
+          const results: AuditLogEntry[] = [];
 
+          if (store.indexNames.contains('timestamp')) {
+            const idx = store.index('timestamp');
+            const cursorReq = idx.openCursor(null, 'prev');
+            cursorReq.onsuccess = () => {
+              const cursor = cursorReq.result;
+              if (cursor && results.length < limit) {
+                const entry = cursor.value as AuditLogEntry;
+                if (entry.mutationId) {
+                  this.mutationToAuditId.set(entry.mutationId, entry.id);
+                }
+                results.push(entry);
+                cursor.continue();
+              } else {
+                resolve(results);
+              }
+            };
+            cursorReq.onerror = () => resolve(this.getLocalStorageAuditLog().slice(0, limit));
+            return;
+          }
+
+          const req = store.getAll();
           req.onsuccess = () => {
             const list: AuditLogEntry[] = req.result || [];
             list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
             resolve(list.slice(0, limit));
           };
-
           req.onerror = () => resolve(this.getLocalStorageAuditLog().slice(0, limit));
         });
       }
@@ -697,15 +735,33 @@ class IndexedDbService {
     try {
       if (this.isSupported) {
         const db = await this.getDB();
+        const knownAuditId = this.mutationToAuditId.get(mutationId);
         await new Promise<void>((resolve) => {
           const tx = db.transaction(STORES.AUDIT_LOG, 'readwrite');
           const store = tx.objectStore(STORES.AUDIT_LOG);
-          const req = store.getAll();
 
+          if (knownAuditId) {
+            const getReq = store.get(knownAuditId);
+            getReq.onsuccess = () => {
+              const matching: AuditLogEntry | undefined = getReq.result;
+              if (matching) {
+                matching.status = status;
+                if (errorMessage) matching.errorMessage = errorMessage;
+                store.put(matching);
+              }
+              resolve();
+            };
+            getReq.onerror = () => resolve();
+            return;
+          }
+
+          // Fallback de escaneo solo si el mapa en memoria aún no conoce el ID (ej. tras recargar página)
+          const req = store.getAll();
           req.onsuccess = () => {
             const items: AuditLogEntry[] = req.result || [];
             const matching = items.find(it => it.mutationId === mutationId || it.id === mutationId);
             if (matching) {
+              this.mutationToAuditId.set(mutationId, matching.id);
               matching.status = status;
               if (errorMessage) matching.errorMessage = errorMessage;
               store.put(matching);
@@ -725,7 +781,7 @@ class IndexedDbService {
       if (match) {
         match.status = status;
         if (errorMessage) match.errorMessage = errorMessage;
-        localStorage.setItem(STORAGE_KEYS.AUDIT_LOG, JSON.stringify(current));
+        this.persistLocalStorageAuditLog(current);
       }
     } catch {
       // Ignore
@@ -736,6 +792,8 @@ class IndexedDbService {
    * Limpia todo el historial de auditoría
    */
   async clearAuditLog(): Promise<void> {
+    this.mutationToAuditId.clear();
+    this.cachedLsAudit = [];
     try {
       if (this.isSupported) {
         const db = await this.getDB();
@@ -759,7 +817,15 @@ class IndexedDbService {
   }
 
   private getLocalStorageAuditLog(): AuditLogEntry[] {
-    return readStorage<AuditLogEntry[]>(STORAGE_KEYS.AUDIT_LOG, objectArraySchema, []);
+    if (!this.cachedLsAudit) {
+      this.cachedLsAudit = readStorage<AuditLogEntry[]>(STORAGE_KEYS.AUDIT_LOG, objectArraySchema, []);
+    }
+    return this.cachedLsAudit;
+  }
+
+  private persistLocalStorageAuditLog(entries: AuditLogEntry[]): void {
+    this.cachedLsAudit = entries;
+    localStorage.setItem(STORAGE_KEYS.AUDIT_LOG, JSON.stringify(entries));
   }
 
   // ==========================================
@@ -874,7 +940,15 @@ class IndexedDbService {
   }
 
   private getLocalStorageQueue(): OfflineMutation[] {
-    return readStorage<OfflineMutation[]>(STORAGE_KEYS.OFFLINE_QUEUE, objectArraySchema, []);
+    if (!this.cachedLsQueue) {
+      this.cachedLsQueue = readStorage<OfflineMutation[]>(STORAGE_KEYS.OFFLINE_QUEUE, objectArraySchema, []);
+    }
+    return this.cachedLsQueue;
+  }
+
+  private persistLocalStorageQueue(entries: OfflineMutation[]): void {
+    this.cachedLsQueue = entries;
+    localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(entries));
   }
 }
 

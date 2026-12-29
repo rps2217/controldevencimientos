@@ -453,8 +453,20 @@ export function resolveItemPolicyAndRetiro(
 }
 
 let cachedPolicies: SheetRecord[] | null = null;
+let cachedAliasesRef: Record<string, string[]> | undefined = undefined;
 let cachedAliasesSig = '';
 let cachedPoliciesIndex: MasterPoliciesIndex | null = null;
+const aliasesSigCache = new WeakMap<Record<string, string[]>, string>();
+
+function getAliasesSignature(customAliases?: Record<string, string[]>): string {
+  if (!customAliases) return '';
+  let sig = aliasesSigCache.get(customAliases);
+  if (sig === undefined) {
+    sig = JSON.stringify(customAliases);
+    aliasesSigCache.set(customAliases, sig);
+  }
+  return sig;
+}
 
 function readAliasedPolicyField(
   p: SheetRecord,
@@ -508,8 +520,13 @@ export function getMasterPoliciesIndex(
     };
   }
 
-  const aliasesSig = customAliases ? JSON.stringify(customAliases) : '';
+  if (cachedPoliciesIndex && cachedPolicies === policies && cachedAliasesRef === customAliases) {
+    return cachedPoliciesIndex;
+  }
+
+  const aliasesSig = getAliasesSignature(customAliases);
   if (cachedPoliciesIndex && cachedPolicies === policies && cachedAliasesSig === aliasesSig) {
+    cachedAliasesRef = customAliases;
     return cachedPoliciesIndex;
   }
 
@@ -672,6 +689,7 @@ export function getMasterPoliciesIndex(
   };
 
   cachedPolicies = policies;
+  cachedAliasesRef = customAliases;
   cachedAliasesSig = aliasesSig;
   cachedPoliciesIndex = {
     skuMap,

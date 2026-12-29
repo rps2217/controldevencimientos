@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  CalendarDays,
   CheckCircle2,
+  ChevronRight,
   Keyboard,
   Loader2,
   Maximize2,
@@ -16,7 +18,6 @@ import { extractCuVcFromRow } from '../../../utils/cuVcConsolidator';
 import { getMasterCatalogIndex, getMasterProductSummary } from '../../../utils/referenceResolver';
 import {
   QUICK_MONTH_OPTIONS,
-  QUICK_YEAR_OPTIONS,
   buildBlankQuickCaptureReset,
   buildExistingCuVcIndex,
   buildExpiryMonthYearUpdates,
@@ -27,6 +28,7 @@ import {
   resolveScannedOrTypedSku,
 } from './mobileQuickCaptureUtils';
 import { MobileQuickCameraPanel } from './MobileQuickCameraPanel';
+import { MobileExpiryBottomSheet, ExpirySheetStep } from './MobileExpiryBottomSheet';
 import {
   MobileSessionCaptureList,
   SessionCaptureEntry,
@@ -49,7 +51,7 @@ interface MobileExpirationQuickCaptureProps {
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
   onBatchUpdateFormData?: (updates: Record<string, string>) => void;
   onSave: (e: React.FormEvent, options?: SaveItemOptions) => Promise<InventoryItem | null | void>;
-  onDeleteItem?: (item: InventoryItem) => Promise<boolean | void>;
+  onDeleteItem?: (item: InventoryItem, options?: { nonBlocking?: boolean }) => Promise<boolean | void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
   products: SheetRecord[];
@@ -58,109 +60,6 @@ interface MobileExpirationQuickCaptureProps {
   isOffline?: boolean;
   onRetryMutation?: (id: string) => Promise<unknown>;
 }
-
-interface QuickMonthGridProps {
-  selectedMm: string;
-  onSelectMonth: (mmCode: string) => void;
-}
-
-const QuickMonthGrid: React.FC<QuickMonthGridProps> = React.memo(({ selectedMm, onSelectMonth }) => {
-  const selectedMonthMeta = useMemo(
-    () => QUICK_MONTH_OPTIONS.find(m => m.code === selectedMm),
-    [selectedMm]
-  );
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold text-[var(--app-ink)]">
-          MM<span className="text-sky-600 dark:text-sky-400 ml-0.5">*</span>
-        </span>
-        {selectedMonthMeta ? (
-          <span className="text-xs font-medium text-sky-700 dark:text-sky-300 tabular-nums">
-            {selectedMonthMeta.code} · {selectedMonthMeta.name}
-          </span>
-        ) : (
-          <span className="text-xs text-[var(--app-ink-muted)]">Selecciona mes</span>
-        )}
-      </div>
-
-      <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Mes de vencimiento">
-        {QUICK_MONTH_OPTIONS.map(month => {
-          const isSelected = selectedMm === month.code;
-          return (
-            <button
-              key={month.code}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onSelectMonth(month.code)}
-              className={`min-h-[46px] rounded-lg border text-sm font-mono font-semibold tabular-nums flex items-center justify-center transition-all active:scale-95 cursor-pointer select-none ${
-                isSelected
-                  ? 'bg-sky-600 dark:bg-sky-500 border-sky-700 dark:border-sky-300 text-white shadow-sm ring-1 ring-sky-500/30'
-                  : 'bg-[var(--app-surface-elevated)] border-[var(--app-border-strong)] text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)]'
-              }`}
-            >
-              {month.code}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-});
-
-QuickMonthGrid.displayName = 'QuickMonthGrid';
-
-interface QuickYearGridProps {
-  selectedYyyy: string;
-  onSelectYear: (yearCode: string) => void;
-}
-
-const QuickYearGrid: React.FC<QuickYearGridProps> = React.memo(({ selectedYyyy, onSelectYear }) => {
-  const isCustomYear = Boolean(
-    selectedYyyy && !QUICK_YEAR_OPTIONS.includes(selectedYyyy as '2027' | '2028')
-  );
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold text-[var(--app-ink)]">
-          YYYY<span className="text-sky-600 dark:text-sky-400 ml-0.5">*</span>
-        </span>
-        {isCustomYear ? (
-          <span className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
-            Seleccionado: {selectedYyyy}
-          </span>
-        ) : !selectedYyyy ? (
-          <span className="text-xs text-[var(--app-ink-muted)]">Selecciona año</span>
-        ) : null}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Año de vencimiento">
-        {QUICK_YEAR_OPTIONS.map(year => {
-          const isSelected = selectedYyyy === year;
-          return (
-            <button
-              key={year}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onSelectYear(year)}
-              className={`min-h-[48px] rounded-lg border text-base font-mono font-bold tabular-nums flex items-center justify-center transition-all active:scale-95 cursor-pointer select-none ${
-                isSelected
-                  ? 'bg-sky-600 dark:bg-sky-500 border-sky-700 dark:border-sky-300 text-white shadow-sm ring-1 ring-sky-500/30'
-                  : 'bg-[var(--app-surface-elevated)] border-[var(--app-border-strong)] text-[var(--app-ink)] hover:bg-[var(--app-chrome-hover)]'
-              }`}
-            >
-              {year}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-});
-
-QuickYearGrid.displayName = 'QuickYearGrid';
 
 export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCaptureProps> = ({
   onClose,
@@ -199,6 +98,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   const [isPdaMode, setIsPdaMode] = useState(true);
   const [hideSoftKeyboard, setHideSoftKeyboard] = useState(false);
 
+  // Selector de vencimiento en bottom sheet de 2 pasos (Mes -> Año con auto-guardado)
+  const [expirySheetOpen, setExpirySheetOpen] = useState(false);
+  const [expirySheetStep, setExpirySheetStep] = useState<ExpirySheetStep>('month');
+
   // Lista de capturas de la sesión activa (para editar / eliminar rápido)
   const [sessionEntries, setSessionEntries] = useState<SessionCaptureEntry[]>([]);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -212,13 +115,15 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   const wedgeLastKeyAtRef = useRef(0);
   const isSubmittingRef = useRef(false);
 
-  // Mantener refs actualizadas para callbacks estables (evita re-renders de grids/cámara/lista al escribir SKU)
+  // Mantener refs actualizadas para callbacks estables (evita re-renders de cámara/sheet/lista al escribir SKU)
   const formDataRef = useRef(formData);
   formDataRef.current = formData;
   const existingItemsRef = useRef(existingItems);
   existingItemsRef.current = existingItems;
   const editingSessionIdRef = useRef(editingSessionId);
   editingSessionIdRef.current = editingSessionId;
+  const editingItemRef = useRef(editingItem);
+  editingItemRef.current = editingItem;
 
   const applyUpdates = useCallback(
     (updates: Record<string, string>) => {
@@ -257,9 +162,10 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     [products, customAliases]
   );
 
+  const deferredExistingItems = useDeferredValue(existingItems);
   const cuVcIndex = useMemo(
-    () => buildExistingCuVcIndex(existingItems, headers, customAliases),
-    [existingItems, headers, customAliases]
+    () => buildExistingCuVcIndex(deferredExistingItems, headers, customAliases),
+    [deferredExistingItems, headers, customAliases]
   );
 
   const masterSummary = useMemo(() => {
@@ -283,8 +189,45 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     return hasCuVcInIndex(cuVcIndex, cuVcInfo.cuVc, cuVcInfo.lot);
   }, [editingItem, cuVcInfo, cuVcIndex]);
 
+  const selectedMonthMeta = useMemo(
+    () => QUICK_MONTH_OPTIONS.find(m => m.code === selectedMm),
+    [selectedMm]
+  );
+
+  // Duplicado anticipado en Paso 2 (año) aunque aún no haya sido seleccionado previamente
+  const getDuplicateForYm = useCallback(
+    (mm: string, yyyy: string) => {
+      if (editingItemRef.current || !mm || !yyyy) return false;
+      const cleanSku = String(formDataRef.current[cols.skuCol] || '').trim();
+      if (!cleanSku) return false;
+      const candidateCu = `${cleanSku}${yyyy}${mm}`;
+      return hasCuVcInIndex(cuVcIndex, candidateCu, cuVcInfo.lot);
+    },
+    [cols.skuCol, cuVcIndex, cuVcInfo.lot]
+  );
+
+  const skuValueRef = useRef(skuValue);
+  skuValueRef.current = skuValue;
+  const masterSummaryRef = useRef(masterSummary);
+  masterSummaryRef.current = masterSummary;
+  const cuVcInfoRef = useRef(cuVcInfo);
+  cuVcInfoRef.current = cuVcInfo;
+  const existingDuplicateMatchRef = useRef(existingDuplicateMatch);
+  existingDuplicateMatchRef.current = existingDuplicateMatch;
+
+  const openExpirySheet = useCallback((initialStep: ExpirySheetStep = 'month') => {
+    // Ocultar el teclado virtual antes de deslizar el selector de vencimiento
+    skuInputRef.current?.blur();
+    setExpirySheetStep(initialStep);
+    setExpirySheetOpen(true);
+  }, []);
+
+  const closeExpirySheet = useCallback(() => {
+    setExpirySheetOpen(false);
+  }, []);
+
   const applyScannedCode = useCallback(
-    (rawCode: string) => {
+    (rawCode: string, source: 'camera' | 'pda' | 'manual' = 'manual') => {
       const resolution = resolveScannedOrTypedSku({
         rawCode,
         products,
@@ -294,12 +237,23 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
 
       const currentForm = formDataRef.current;
       const nextUpdates = { ...resolution.updates };
-      if (!editingItem && cols.cantCol && !String(currentForm[cols.cantCol] || '').trim()) {
+      if (!editingItemRef.current && cols.cantCol && !String(currentForm[cols.cantCol] || '').trim()) {
         nextUpdates[cols.cantCol] = '1';
       }
 
       applyUpdates(nextUpdates);
       setValidationError(null);
+
+      // Si es cámara o PDA, asegurar que el teclado virtual nunca tape el visor ni el selector
+      if (source === 'camera' || source === 'pda') {
+        skuInputRef.current?.blur();
+      }
+
+      const mergedForDate = resolution.gs1Summary ? { ...currentForm, ...nextUpdates } : null;
+      const gs1Ym = mergedForDate
+        ? extractMonthYearFromFormData(mergedForDate, headers, customAliases)
+        : null;
+      const hasCompleteGs1Date = Boolean(gs1Ym?.mm && gs1Ym?.yyyy);
 
       if (resolution.gs1Summary) {
         setLastScanFeedback(`GS1: ${resolution.gs1Summary}`);
@@ -318,13 +272,12 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         }
       }
 
-      if (isPdaMode) {
-        window.setTimeout(() => {
-          skuInputRef.current?.focus();
-        }, 30);
+      // Abrir de inmediato el bottom sheet (Mes -> Año) salvo que GS1 ya trajera fecha completa
+      if (resolution.sku && !hasCompleteGs1Date) {
+        openExpirySheet('month');
       }
     },
-    [products, headers, customAliases, editingItem, cols.cantCol, applyUpdates, isPdaMode]
+    [products, headers, customAliases, cols.cantCol, applyUpdates, openExpirySheet]
   );
 
   const applyScannedCodeRef = useRef(applyScannedCode);
@@ -339,18 +292,8 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   }, []);
 
   const handleScanDecoded = useCallback((decodedText: string) => {
-    applyScannedCodeRef.current(decodedText);
+    applyScannedCodeRef.current(decodedText, 'camera');
   }, []);
-
-  // Mantener cursor listo para pistola / láser PDA
-  useEffect(() => {
-    if (isPdaMode) {
-      const timer = window.setTimeout(() => {
-        skuInputRef.current?.focus();
-      }, 60);
-      return () => window.clearTimeout(timer);
-    }
-  }, [isPdaMode]);
 
   // Receptor global keyboard-wedge para lectores hardware PDA (listener único estable)
   useEffect(() => {
@@ -373,7 +316,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         if (buffered.length >= 4) {
           e.preventDefault();
           wedgeBufferRef.current = '';
-          applyScannedCodeRef.current(buffered);
+          applyScannedCodeRef.current(buffered, 'pda');
         } else {
           wedgeBufferRef.current = '';
         }
@@ -401,7 +344,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         customAliases,
       });
       if (maybeGs1.gs1Summary) {
-        applyScannedCode(val);
+        applyScannedCode(val, 'pda');
         return;
       }
     }
@@ -417,44 +360,11 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       e.preventDefault();
       const raw = skuValue.trim();
       if (raw) {
-        applyScannedCode(raw);
+        skuInputRef.current?.blur();
+        applyScannedCode(raw, 'manual');
       }
     }
   };
-
-  const handleSelectMonth = useCallback(
-    (mmCode: string) => {
-      setValidationError(null);
-      const updates = buildExpiryMonthYearUpdates({
-        mm: mmCode,
-        yyyy: selectedYyyyRef.current,
-        headers,
-        customAliases,
-      });
-      if (!editingItem && cols.cantCol && !String(formDataRef.current[cols.cantCol] || '').trim()) {
-        updates[cols.cantCol] = '1';
-      }
-      applyUpdates(updates);
-    },
-    [headers, customAliases, editingItem, cols.cantCol, applyUpdates]
-  );
-
-  const handleSelectYear = useCallback(
-    (yearCode: string) => {
-      setValidationError(null);
-      const updates = buildExpiryMonthYearUpdates({
-        mm: selectedMmRef.current,
-        yyyy: yearCode,
-        headers,
-        customAliases,
-      });
-      if (!editingItem && cols.cantCol && !String(formDataRef.current[cols.cantCol] || '').trim()) {
-        updates[cols.cantCol] = '1';
-      }
-      applyUpdates(updates);
-    },
-    [headers, customAliases, editingItem, cols.cantCol, applyUpdates]
-  );
 
   const resetFormForNextCapture = useCallback(() => {
     const blank = buildBlankQuickCaptureReset(headers, customAliases, {
@@ -468,171 +378,245 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     setEditingSessionId(null);
     setValidationError(null);
     setDismissedFormErrorsSig(null);
-    if (isPdaMode) {
-      window.setTimeout(() => {
-        skuInputRef.current?.focus();
-      }, 40);
-    }
-  }, [headers, customAliases, sheetConfig, activeSheet.title, products, policies, applyUpdates, onSetEditingItem, isPdaMode]);
+    setExpirySheetOpen(false);
+    setExpirySheetStep('month');
+    // Mantener el teclado oculto tras guardar para no tapar la cámara ni la lista
+    skuInputRef.current?.blur();
+  }, [headers, customAliases, sheetConfig, activeSheet.title, products, policies, applyUpdates, onSetEditingItem]);
 
-  const handleSubmitQuickSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmittingRef.current || isSaving) return;
+  const executeQuickSave = useCallback(
+    async (overrides?: { sku?: string; mm?: string; yyyy?: string; event?: React.FormEvent }) => {
+      if (isSubmittingRef.current || isSaving) return;
 
-    const cleanSku = skuValue.trim();
-    if (!cleanSku) {
-      setValidationError('Ingresa o escanea un SKU antes de guardar.');
-      skuInputRef.current?.focus();
-      return;
-    }
-    if (!selectedMm) {
-      setValidationError('Selecciona el mes de vencimiento (01 a 12).');
-      return;
-    }
-    if (!selectedYyyy) {
-      setValidationError('Selecciona el año de vencimiento (2027 o 2028).');
-      return;
-    }
+      const cleanSku = String(overrides?.sku ?? skuValueRef.current).trim();
+      const mmToSave = overrides?.mm ?? selectedMmRef.current;
+      const yyyyToSave = overrides?.yyyy ?? selectedYyyyRef.current;
 
-    const currentForm = formDataRef.current;
-    const formDataOverride: Record<string, string> = {
-      [cols.skuCol]: cleanSku,
-      ...buildExpiryMonthYearUpdates({
-        mm: selectedMm,
-        yyyy: selectedYyyy,
-        headers,
-        customAliases,
-      }),
-    };
-    if (!editingItem && cols.cantCol && !String(currentForm[cols.cantCol] || '').trim()) {
-      formDataOverride[cols.cantCol] = '1';
-    }
-
-    setValidationError(null);
-    setDismissedFormErrorsSig(null);
-    isSubmittingRef.current = true;
-    let enqueuedMutationId: string | undefined;
-
-    try {
-      const result = await onSave(e, {
-        keepOpen: true,
-        nonBlocking: true,
-        formDataOverride,
-        onEnqueued: (mutationId) => {
-          enqueuedMutationId = mutationId;
-        },
-      });
-      if (result === null) {
+      if (!cleanSku) {
+        setValidationError('Ingresa o escanea un SKU antes de guardar.');
+        setExpirySheetOpen(false);
+        return;
+      }
+      if (!mmToSave) {
+        setValidationError('Selecciona el mes de vencimiento (01 a 12).');
+        openExpirySheet('month');
+        return;
+      }
+      if (!yyyyToSave) {
+        setValidationError('Selecciona el año de vencimiento (2027 o 2028).');
+        openExpirySheet('year');
         return;
       }
 
-      const savedItem: InventoryItem = result || ({
-        ...currentForm,
-        ...formDataOverride,
-        ...(cols.cuVcCol ? { [cols.cuVcCol]: cuVcInfo.cuVc } : {}),
-        _rowIndex: editingItem?._rowIndex ?? (existingItems.length + 2),
-        _entityKey: editingItem?._entityKey || cuVcInfo.cuVc || cleanSku,
-      } as InventoryItem);
-
-      const savedDesc =
-        (cols.descCol ? String(savedItem[cols.descCol] || '').trim() : '') ||
-        masterSummary?.name ||
-        '';
-      const savedCu =
-        extractCuVcFromRow(savedItem, headers, customAliases).cuVc ||
-        cuVcInfo.cuVc ||
-        `${cleanSku}${selectedYyyy}${selectedMm}`;
-
-      const timeLabel = new Date().toLocaleTimeString('es-CL', {
-        hour: '2-digit',
-        minute: '2-digit',
+      const currentForm = formDataRef.current;
+      const currentEditingItem = editingItemRef.current;
+      const currentEditingSessionId = editingSessionIdRef.current;
+      const currentCuVc = cuVcInfoRef.current;
+      const currentMasterSummary = masterSummaryRef.current;
+      const ymUpdates = buildExpiryMonthYearUpdates({
+        mm: mmToSave,
+        yyyy: yyyyToSave,
+        headers,
+        customAliases,
       });
 
-      const isExistingConsolidation = Boolean(!editingSessionId && !editingItem && existingDuplicateMatch);
-      const isLocalDemo = isDemoMode();
-      const initialSyncStatus: SessionEntrySyncStatus = isLocalDemo
-        ? 'local'
-        : enqueuedMutationId
-          ? (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'pending' : 'syncing')
-          : 'synced';
+      const expectedCu = `${cleanSku}${yyyyToSave}${mmToSave}`;
+      const formDataOverride: Record<string, string> = {
+        [cols.skuCol]: cleanSku,
+        ...ymUpdates,
+        ...(cols.cuVcCol ? { [cols.cuVcCol]: expectedCu } : {}),
+      };
+      if (!currentEditingItem && cols.cantCol && !String(currentForm[cols.cantCol] || '').trim()) {
+        formDataOverride[cols.cantCol] = '1';
+      }
 
-      setSessionEntries(prev => {
-        if (editingSessionId) {
-          return prev.map(entry =>
-            entry.sessionId === editingSessionId
-              ? {
-                  ...entry,
-                  mutationId: enqueuedMutationId,
-                  item: savedItem,
-                  sku: cleanSku,
-                  mm: selectedMm,
-                  yyyy: selectedYyyy,
-                  cuVc: savedCu,
-                  descripcion: savedDesc,
-                  savedAtLabel: timeLabel,
-                  consolidated: false,
-                  syncStatus: initialSyncStatus,
-                }
-              : entry
-          );
+      setValidationError(null);
+      setDismissedFormErrorsSig(null);
+      setExpirySheetOpen(false);
+      isSubmittingRef.current = true;
+      let enqueuedMutationId: string | undefined;
+
+      const syntheticEvent =
+        overrides?.event ?? ({ preventDefault: () => {} } as React.FormEvent);
+
+      try {
+        const result = await onSave(syntheticEvent, {
+          keepOpen: true,
+          nonBlocking: true,
+          formDataOverride,
+          onEnqueued: (mutationId) => {
+            enqueuedMutationId = mutationId;
+          },
+        });
+        if (result === null) {
+          return;
         }
 
-        const existingEntryIdx = prev.findIndex(entry => {
-          if (savedItem._entityKey && entry.item._entityKey) {
-            return savedItem._entityKey === entry.item._entityKey;
-          }
-          return entry.cuVc === savedCu;
+        const savedItem: InventoryItem = result || ({
+          ...currentForm,
+          ...formDataOverride,
+          ...(cols.cuVcCol ? { [cols.cuVcCol]: expectedCu } : {}),
+          _rowIndex: currentEditingItem?._rowIndex ?? (existingItemsRef.current.length + 2),
+          _entityKey: currentEditingItem?._entityKey || expectedCu || cleanSku,
+        } as InventoryItem);
+
+        const savedDesc =
+          (cols.descCol ? String(savedItem[cols.descCol] || '').trim() : '') ||
+          currentMasterSummary?.name ||
+          '';
+        const savedCu =
+          extractCuVcFromRow(savedItem, headers, customAliases).cuVc ||
+          currentCuVc.cuVc ||
+          expectedCu;
+
+        const timeLabel = new Date().toLocaleTimeString('es-CL', {
+          hour: '2-digit',
+          minute: '2-digit',
         });
 
-        if (existingEntryIdx !== -1) {
-          const updatedEntry: SessionCaptureEntry = {
-            ...prev[existingEntryIdx],
+        const isExistingConsolidation = Boolean(
+          !currentEditingSessionId &&
+            !currentEditingItem &&
+            (existingDuplicateMatchRef.current || hasCuVcInIndex(cuVcIndex, savedCu, currentCuVc.lot))
+        );
+        const isLocalDemo = isDemoMode();
+        const initialSyncStatus: SessionEntrySyncStatus = isLocalDemo
+          ? 'local'
+          : enqueuedMutationId
+            ? (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine) ? 'pending' : 'syncing')
+            : 'synced';
+
+        setSessionEntries(prev => {
+          if (currentEditingSessionId) {
+            return prev.map(entry =>
+              entry.sessionId === currentEditingSessionId
+                ? {
+                    ...entry,
+                    mutationId: enqueuedMutationId,
+                    item: savedItem,
+                    sku: cleanSku,
+                    mm: mmToSave,
+                    yyyy: yyyyToSave,
+                    cuVc: savedCu,
+                    descripcion: savedDesc,
+                    savedAtLabel: timeLabel,
+                    consolidated: false,
+                    syncStatus: initialSyncStatus,
+                  }
+                : entry
+            );
+          }
+
+          const existingEntryIdx = prev.findIndex(entry => {
+            if (savedItem._entityKey && entry.item._entityKey) {
+              return savedItem._entityKey === entry.item._entityKey;
+            }
+            return entry.cuVc === savedCu;
+          });
+
+          if (existingEntryIdx !== -1) {
+            const updatedEntry: SessionCaptureEntry = {
+              ...prev[existingEntryIdx],
+              mutationId: enqueuedMutationId,
+              item: savedItem,
+              sku: cleanSku,
+              mm: mmToSave,
+              yyyy: yyyyToSave,
+              cuVc: savedCu,
+              descripcion: savedDesc || prev[existingEntryIdx].descripcion,
+              savedAtLabel: timeLabel,
+              consolidated: true,
+              syncStatus: initialSyncStatus,
+            };
+            return [
+              updatedEntry,
+              ...prev.filter((_, idx) => idx !== existingEntryIdx),
+            ];
+          }
+
+          const newEntry: SessionCaptureEntry = {
+            sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             mutationId: enqueuedMutationId,
             item: savedItem,
             sku: cleanSku,
-            mm: selectedMm,
-            yyyy: selectedYyyy,
+            mm: mmToSave,
+            yyyy: yyyyToSave,
             cuVc: savedCu,
-            descripcion: savedDesc || prev[existingEntryIdx].descripcion,
+            descripcion: savedDesc,
             savedAtLabel: timeLabel,
-            consolidated: true,
+            consolidated: isExistingConsolidation,
             syncStatus: initialSyncStatus,
           };
-          return [
-            updatedEntry,
-            ...prev.filter((_, idx) => idx !== existingEntryIdx),
-          ];
-        }
+          return [newEntry, ...prev];
+        });
 
-        const newEntry: SessionCaptureEntry = {
-          sessionId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          mutationId: enqueuedMutationId,
-          item: savedItem,
-          sku: cleanSku,
-          mm: selectedMm,
-          yyyy: selectedYyyy,
-          cuVc: savedCu,
-          descripcion: savedDesc,
-          savedAtLabel: timeLabel,
-          consolidated: isExistingConsolidation,
-          syncStatus: initialSyncStatus,
-        };
-        return [newEntry, ...prev];
-      });
+        setLastScanFeedback(
+          currentEditingSessionId
+            ? `Actualizado: ${cleanSku} · ${mmToSave}/${yyyyToSave}`
+            : isLocalDemo
+              ? `Guardado local: ${cleanSku} · ${mmToSave}/${yyyyToSave}`
+              : `Registrado: ${cleanSku} · ${mmToSave}/${yyyyToSave}`
+        );
 
-      setLastScanFeedback(
-        editingSessionId
-          ? `Actualizado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
-          : isLocalDemo
-            ? `Guardado local: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
-            : `Registrado: ${cleanSku} · ${selectedMm}/${selectedYyyy}`
-      );
+        resetFormForNextCapture();
+      } finally {
+        isSubmittingRef.current = false;
+      }
+    },
+    [isSaving, headers, customAliases, cols.skuCol, cols.cantCol, cols.cuVcCol, cols.descCol, cuVcIndex, isOffline, onSave, openExpirySheet, resetFormForNextCapture]
+  );
 
-      resetFormForNextCapture();
-    } finally {
-      isSubmittingRef.current = false;
-    }
+  const handleSubmitQuickSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    void executeQuickSave({ event: e });
   };
+
+  const handleSelectMonth = useCallback(
+    (mmCode: string) => {
+      setValidationError(null);
+      const updates = buildExpiryMonthYearUpdates({
+        mm: mmCode,
+        yyyy: selectedYyyyRef.current,
+        headers,
+        customAliases,
+      });
+      if (!editingItemRef.current && cols.cantCol && !String(formDataRef.current[cols.cantCol] || '').trim()) {
+        updates[cols.cantCol] = '1';
+      }
+      selectedMmRef.current = mmCode;
+      applyUpdates(updates);
+      // Transición inmediata al Paso 2 (Año) dentro del mismo bottom sheet
+      setExpirySheetStep('year');
+    },
+    [headers, customAliases, cols.cantCol, applyUpdates]
+  );
+
+  const handleSelectYear = useCallback(
+    (yearCode: string) => {
+      setValidationError(null);
+      const mmCode = selectedMmRef.current;
+      const updates = buildExpiryMonthYearUpdates({
+        mm: mmCode,
+        yyyy: yearCode,
+        headers,
+        customAliases,
+      });
+      if (!editingItemRef.current && cols.cantCol && !String(formDataRef.current[cols.cantCol] || '').trim()) {
+        updates[cols.cantCol] = '1';
+      }
+      selectedYyyyRef.current = yearCode;
+      applyUpdates(updates);
+
+      const cleanSku = skuValueRef.current.trim();
+      if (cleanSku && mmCode) {
+        // Auto-guardado inmediato tras elegir el año
+        void executeQuickSave({ sku: cleanSku, mm: mmCode, yyyy: yearCode });
+      } else {
+        setExpirySheetOpen(false);
+      }
+    },
+    [headers, customAliases, cols.cantCol, applyUpdates, executeQuickSave]
+  );
 
   const handleStartEditSessionEntry = useCallback(
     (entry: SessionCaptureEntry) => {
@@ -657,7 +641,8 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       setValidationError(null);
       setLastScanFeedback(`Editando ${entry.sku} (${entry.mm}/${entry.yyyy})`);
       scrollContainerRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
-      skuInputRef.current?.focus();
+      // No forzar focus en móvil para evitar que el teclado tape la vista de edición
+      skuInputRef.current?.blur();
     },
     [headers, customAliases, onSetEditingItem, applyUpdates]
   );
@@ -668,7 +653,7 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       const liveItem = resolveLiveSessionItem(entry.item, existingItemsRef.current);
       setDeletingSessionId(entry.sessionId);
       try {
-        const result = await onDeleteItem(liveItem);
+        const result = await onDeleteItem(liveItem, { nonBlocking: true });
         if (result === false) return;
 
         setSessionEntries(prev => prev.filter(e => e.sessionId !== entry.sessionId));
@@ -1023,17 +1008,59 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
             ) : null}
           </div>
 
-          {/* 2. 12 Month Buttons (01 - 12) */}
-          <QuickMonthGrid
-            selectedMm={selectedMm}
-            onSelectMonth={handleSelectMonth}
-          />
-
-          {/* 3. Quick Year Buttons (2027 & 2028) */}
-          <QuickYearGrid
-            selectedYyyy={selectedYyyy}
-            onSelectYear={handleSelectYear}
-          />
+          {/* 2. Compact Expiry Trigger (opens 2-step bottom sheet: Month -> Year -> Auto-save) */}
+          <div className="space-y-1">
+            <span className="block text-sm font-semibold text-[var(--app-ink)]">
+              Vencimiento<span className="text-sky-600 dark:text-sky-400 ml-0.5">*</span>
+            </span>
+            <button
+              type="button"
+              data-testid="mobile-expiry-trigger"
+              onClick={() => openExpirySheet('month')}
+              className={`w-full min-h-[52px] rounded-xl border px-3.5 py-2 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99] cursor-pointer ${
+                selectedMm && selectedYyyy
+                  ? 'bg-sky-500/8 dark:bg-sky-500/12 border-sky-500/45 dark:border-sky-400/45'
+                  : 'bg-[var(--app-surface-elevated)] border-[var(--app-border-strong)] hover:bg-[var(--app-chrome-hover)]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CalendarDays
+                  className={`w-5 h-5 shrink-0 ${
+                    selectedMm && selectedYyyy
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-[var(--app-ink-muted)]'
+                  }`}
+                />
+                <div className="min-w-0">
+                  {selectedMm && selectedYyyy ? (
+                    <p className="text-base font-mono font-bold tabular-nums text-[var(--app-ink)] leading-tight">
+                      {selectedMm} / {selectedYyyy}
+                      {selectedMonthMeta && (
+                        <span className="ml-2 text-xs font-sans font-semibold text-sky-700 dark:text-sky-300">
+                          {selectedMonthMeta.name}
+                        </span>
+                      )}
+                    </p>
+                  ) : selectedMm ? (
+                    <p className="text-sm font-semibold text-[var(--app-ink)] leading-tight">
+                      Mes <span className="font-mono">{selectedMm}</span>
+                      {selectedMonthMeta ? ` (${selectedMonthMeta.name})` : ''} · falta año
+                    </p>
+                  ) : (
+                    <p className="text-sm font-medium text-[var(--app-ink-muted)] leading-tight">
+                      Toca para elegir mes y año
+                    </p>
+                  )}
+                  <p className="text-[11px] text-[var(--app-ink-muted)] leading-tight mt-0.5 truncate">
+                    {skuValue.trim()
+                      ? 'Se guarda automático al elegir el año'
+                      : 'También se abre solo al escanear'}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--app-ink-muted)] shrink-0" />
+            </button>
+          </div>
 
           {existingDuplicateMatch && (
             <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
@@ -1086,6 +1113,27 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
           </button>
         </footer>
       </form>
+
+      {/* 2-Step Slide-Up Expiry Bottom Sheet (Month -> Year -> Auto-save) */}
+      <MobileExpiryBottomSheet
+        isOpen={expirySheetOpen}
+        step={expirySheetStep}
+        onStepChange={setExpirySheetStep}
+        onClose={closeExpirySheet}
+        sku={skuValue.trim()}
+        descriptor={resolvedDescriptor}
+        selectedMm={selectedMm}
+        selectedYyyy={selectedYyyy}
+        onSelectMonth={handleSelectMonth}
+        onSelectYear={handleSelectYear}
+        autoSaveOnYear={Boolean(skuValue.trim())}
+        isEditing={Boolean(editingSessionId || editingItem)}
+        isSaving={isSaving}
+        isDuplicateCandidate={
+          expirySheetStep === 'year' && Boolean(selectedMm) &&
+          (getDuplicateForYm(selectedMm, '2027') || getDuplicateForYm(selectedMm, '2028'))
+        }
+      />
     </div>
   );
 };

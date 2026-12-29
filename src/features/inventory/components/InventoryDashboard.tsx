@@ -8,6 +8,7 @@ import { DashboardProvider, DashboardContextType } from '../../../context/Dashbo
 import type { DashboardDataContextType } from '../../../context/DashboardDataProvider';
 import type { DashboardFilterContextType } from '../../../context/DashboardFilterProvider';
 import type { DashboardUIContextType } from '../../../context/DashboardUIProvider';
+import { DashboardFormProvider, DashboardFormContextType } from '../../../context/DashboardFormContext';
 
 // Utilities & Hooks
 import { getEventCategory, getItemStatus, createColumnsContext } from '../../../utils/dateCalculations';
@@ -128,6 +129,7 @@ export const InventoryDashboard: React.FC = () => {
   // callback de sincronización lo lee al vaciar la cola, no durante el render,
   // así que un ref rompe el ciclo sin provocar cierres obsoletos.
   const fetchDataRef = useRef<FetchDataFn | null>(null);
+  const deferAutoRefetchRef = useRef(false);
 
   const {
     offlineQueue,
@@ -155,7 +157,8 @@ export const InventoryDashboard: React.FC = () => {
     clearQueue,
     clearAuditLog,
     handleSyncOfflineQueue,
-  } = useOfflineSyncFeedback({ fetchDataRef, sheetConfig, activeView });
+    flushDeferredRefetch,
+  } = useOfflineSyncFeedback({ fetchDataRef, sheetConfig, activeView, deferAutoRefetchRef });
 
   const {
     hasCloudConfigSheet,
@@ -686,12 +689,21 @@ export const InventoryDashboard: React.FC = () => {
     setProducts,
     setPolicies,
     enqueueMutation,
+    removeMutation,
     syncQueue,
     fetchData,
     showToast,
     confirm,
     selectedEventCategory
   });
+
+  // Evitar recargas completas de toda la hoja mientras el modal de captura está abierto
+  deferAutoRefetchRef.current = isModalOpen;
+  useEffect(() => {
+    if (!isModalOpen) {
+      flushDeferredRefetch();
+    }
+  }, [isModalOpen, flushDeferredRefetch]);
 
   useEffect(() => {
     fetchDataRef.current?.(sheetConfig, activeView, false);
@@ -990,6 +1002,42 @@ export const InventoryDashboard: React.FC = () => {
     clearAllFilters,
   ]);
 
+  // Callback estable para consumidores fuera del árbol del formulario (ej. CrossTableRelationalMenu)
+  // sin invalidar `uiContextValue` ni `dashboardContextValue` en cada tecla/escaneo.
+  const handleBatchFormUpdateRef = useRef(handleBatchFormUpdate);
+  handleBatchFormUpdateRef.current = handleBatchFormUpdate;
+  const stableBatchFormUpdate = useCallback((updates: Record<string, string>) => {
+    handleBatchFormUpdateRef.current(updates);
+  }, []);
+
+  const formContextValue: DashboardFormContextType = useMemo(() => ({
+    editingItem,
+    setEditingItem,
+    formData,
+    setFormData,
+    formErrors,
+    setFormErrors,
+    selectedEventCategory,
+    setSelectedEventCategory,
+    handleSelectEventCategory,
+    handleFormChange,
+    handleBatchFormUpdate,
+    handleSave,
+  }), [
+    editingItem,
+    setEditingItem,
+    formData,
+    setFormData,
+    formErrors,
+    setFormErrors,
+    selectedEventCategory,
+    setSelectedEventCategory,
+    handleSelectEventCategory,
+    handleFormChange,
+    handleBatchFormUpdate,
+    handleSave,
+  ]);
+
   const uiContextValue: DashboardUIContextType = useMemo(() => ({
     activeView,
     currentPage,
@@ -1076,19 +1124,8 @@ export const InventoryDashboard: React.FC = () => {
     collapseAllGroups,
     collapsedGroups,
     groupedItems,
-    editingItem,
-    setEditingItem,
-    formData,
-    setFormData,
-    formErrors,
-    setFormErrors,
-    selectedEventCategory,
-    setSelectedEventCategory,
     handleCloseModal,
-    handleSelectEventCategory,
-    handleFormChange,
-    handleBatchFormUpdate,
-    handleSave,
+    handleBatchFormUpdate: stableBatchFormUpdate,
     isWhatsAppEnabled: isActionEnabledForTable('whatsapp', bulkActionCtx, sheetConfig),
     isEmailEnabled: isActionEnabledForTable('gmail', bulkActionCtx, sheetConfig),
     isCopyEnabled: isActionEnabledForTable('copy_edit', bulkActionCtx, sheetConfig),
@@ -1182,19 +1219,8 @@ export const InventoryDashboard: React.FC = () => {
     collapseAllGroups,
     collapsedGroups,
     groupedItems,
-    editingItem,
-    setEditingItem,
-    formData,
-    setFormData,
-    formErrors,
-    setFormErrors,
-    selectedEventCategory,
-    setSelectedEventCategory,
     handleCloseModal,
-    handleSelectEventCategory,
-    handleFormChange,
-    handleBatchFormUpdate,
-    handleSave,
+    stableBatchFormUpdate,
     bulkActionCtx,
     sheetConfig,
     handleOpenQuickTraspaso,
@@ -1280,8 +1306,10 @@ export const InventoryDashboard: React.FC = () => {
       {/* WORKSPACE SIDE DRAWER */}
       <ViewConfigControlDrawer />
 
-      {/* CENTRALIZED DASHBOARD MODALS AND DRAWERS (Consumes state from DashboardContext) */}
-      <DashboardModalsManager />
+      {/* CENTRALIZED DASHBOARD MODALS AND DRAWERS (Consumes state from DashboardContext & isolated DashboardFormContext) */}
+      <DashboardFormProvider value={formContextValue}>
+        <DashboardModalsManager />
+      </DashboardFormProvider>
     </div>
 
     {/* HIDDEN UNLESS PRINTING: TICKET PRINT VIEW */}

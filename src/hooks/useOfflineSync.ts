@@ -68,6 +68,10 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
   const isSyncingRef = useRef<boolean>(false);
   isSyncingRef.current = isSyncing;
   const pendingResyncRef = useRef<boolean>(false);
+  const mirrorPlanCacheRef = useRef<{
+    raw: string | null;
+    plan: { config: NonNullable<SheetConfig['backendMirror']>; plan: ReturnType<typeof planMirrorDispatch> } | null;
+  }>({ raw: null, plan: null });
 
   const onSyncSuccessRef = useRef(onSyncSuccess);
   useEffect(() => {
@@ -172,10 +176,15 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
   /** Config y plan de despacho vigentes, o `null` si el espejo está apagado. */
   const readMirrorPlan = useCallback(() => {
     try {
-      const parsed = readStorage<SheetConfig>(STORAGE_KEYS.SHEET_CONFIG, sheetConfigShapeSchema, {});
+      const raw = localStorage.getItem(STORAGE_KEYS.SHEET_CONFIG);
+      if (raw === mirrorPlanCacheRef.current.raw) {
+        return mirrorPlanCacheRef.current.plan;
+      }
+      const parsed = raw ? readStorage<SheetConfig>(STORAGE_KEYS.SHEET_CONFIG, sheetConfigShapeSchema, {}) : null;
       const config = parsed?.backendMirror;
-      if (!config?.enabled) return null;
-      return { config, plan: planMirrorDispatch(config.syncMode) };
+      const result = config?.enabled ? { config, plan: planMirrorDispatch(config.syncMode) } : null;
+      mirrorPlanCacheRef.current = { raw, plan: result };
+      return result;
     } catch {
       return null;
     }
@@ -207,9 +216,10 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
     await backendMirrorService.drainRetries(vigente.config);
   }, [readMirrorPlan]);
 
-  // Enqueue a mutation to IndexedDB, state, and Audit Log
+  // Enqueue a mutation to IndexedDB, state, and Audit Log (non-blocking audit write & state update)
   const enqueueMutation = useCallback(
     async (mutation: {
+      id?: string;
       type: 'append' | 'update' | 'delete';
       sheetTitle: string;
       sheetId?: number;
@@ -222,30 +232,37 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
       values?: MutationValues;
     }) => {
       const created = await indexedDbService.enqueueMutation(mutation);
-      
-      // Auto-log to Audit Log with descriptive summary
+
+      // Actualizar estado React inmediatamente sin re-leer todo IndexedDB
+      setOfflineQueue(prev =>
+        sortQueueFifo([...prev.filter(m => m.id !== created.id), created])
+      );
+
+      // Auditoría en segundo plano para no bloquear el hilo de captura móvil
       const desc = getMutationDescription(mutation);
-      await indexedDbService.addAuditLogEntry({
-        action: mutation.type,
-        sheetTitle: mutation.sheetTitle,
-        entityKey: mutation.keyValue || mutation.entityKey,
-        description: desc,
-        status: 'pending',
-        mutationId: created.id,
-        details: {
-          type: mutation.type,
-          rowIndex: mutation.rowIndex,
-          keyValue: mutation.keyValue,
-          values: mutation.values
-        }
-      });
+      void indexedDbService
+        .addAuditLogEntry({
+          action: mutation.type,
+          sheetTitle: mutation.sheetTitle,
+          entityKey: mutation.keyValue || mutation.entityKey,
+          description: desc,
+          status: 'pending',
+          mutationId: created.id,
+          details: {
+            type: mutation.type,
+            rowIndex: mutation.rowIndex,
+            keyValue: mutation.keyValue,
+            values: mutation.values
+          }
+        })
+        .then(() => refreshAuditLog())
+        .catch(() => {});
 
       // Despacho al espejo según el modo configurado.
       const vigente = readMirrorPlan();
       if (vigente?.plan.mirror) {
         if (vigente.plan.awaitBeforeSheets) {
-          // mirror_first: se espera el espejo. Es lo que compra la latencia
-          // sub-150 ms; adelantar la escritura a Sheets lo volvería un dual_write.
+          // mirror_first: se espera el espejo.
           await mirrorWithRetry(vigente.config, created);
         } else {
           // dual_write: en paralelo, sin bloquear la operación del operario.
@@ -253,11 +270,9 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
         }
       }
 
-      await refreshQueue();
-      await refreshAuditLog();
       return created;
     },
-    [refreshQueue, refreshAuditLog, readMirrorPlan, mirrorWithRetry]
+    [refreshAuditLog, readMirrorPlan, mirrorWithRetry]
   );
 
   // Synchronize the queue of mutations with Google Sheets in FIFO order
@@ -525,12 +540,12 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
     }
   }, [refreshQueue, refreshAuditLog]);
 
-  // Remove an individual mutation from the queue
+  // Remove an individual mutation from the queue (optimistic React state update)
   const removeMutation = useCallback(async (id: string) => {
     await indexedDbService.removeMutation(id);
-    await refreshQueue();
-    await refreshAuditLog();
-  }, [refreshQueue, refreshAuditLog]);
+    setOfflineQueue(prev => prev.filter(m => m.id !== id));
+    void refreshAuditLog();
+  }, [refreshAuditLog]);
 
   // Discard an individual mutation with audit log tracking (AppSheet-like but with full audit and data copy)
   const discardMutation = useCallback(async (id: string, reason?: string) => {

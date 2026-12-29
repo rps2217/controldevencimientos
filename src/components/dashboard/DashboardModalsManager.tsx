@@ -4,6 +4,7 @@ import { LazyFallback } from '../common/LazyFallback';
 import { ScopedErrorBoundary } from '../common/ScopedErrorBoundary';
 import { ConnectionHealthStatus } from '../../hooks/useOfflineSync';
 import { useDashboard } from '../../context/DashboardContext';
+import { useDashboardForm } from '../../context/DashboardFormContext';
 import { useModalsActions, useModalsState } from '../../context/ModalsContext';
 import { getStoredFormatRules } from '../../utils/formatRulesEngine';
 import { formatGs1Summary } from '../../utils/gs1Parser';
@@ -43,20 +44,11 @@ export const DashboardModalsManager: React.FC = () => {
     drainageReportItems = [],
     isModalOpen = false,
     handleCloseModal = () => {},
-    editingItem = null,
-    setEditingItem = () => {},
     activeSheet = null,
     activeView = 'main',
     headers = [],
     tableCapabilities,
-    formData = {},
-    formErrors = {},
-    selectedEventCategory = 'TRANSPORTE' as EventCategory,
-    handleSelectEventCategory = () => {},
-    handleFormChange = () => {},
-    handleSave = async () => {},
     isSaving = false,
-    handleBatchFormUpdate = () => {},
     metadata = null,
     fetchData = async () => {},
     setSearchTerm = () => {},
@@ -110,6 +102,18 @@ export const DashboardModalsManager: React.FC = () => {
     clearQueue,
     clearAuditLog,
   } = context;
+
+  const {
+    editingItem = null,
+    setEditingItem = () => {},
+    formData = {},
+    formErrors = {},
+    selectedEventCategory = 'TRANSPORTE' as EventCategory,
+    handleSelectEventCategory = () => {},
+    handleFormChange = () => {},
+    handleSave = async () => null,
+    handleBatchFormUpdate = () => {},
+  } = useDashboardForm();
 
   // Estado y acciones de modales vienen del contexto dedicado (Fase 1.3), no del
   // value del dashboard: abrir un modal ya no re-renderiza el cuerpo del dashboard.

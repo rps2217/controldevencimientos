@@ -152,20 +152,87 @@ export function findExistingItemByCuVc(
   const cantHeader = findColumnBySemantic(headers, 'cantidad', customAliases) || 
                      headers.find(h => /^(cant|cantidad|stock|unidades)$/i.test(h.trim())) || null;
 
-  for (const item of existingItems) {
-    const existingExtract = extractCuVcFromRow(item, headers, customAliases);
+  // Resolve semantic headers ONCE outside the loop (avoids ~5N regex scans on large sheets)
+  const lotCol = findColumnBySemantic(headers, 'lote', customAliases) ||
+    headers.find(h => /^lote(\b|_)/i.test(h.trim()));
+  const cuCol = headers.find(h => /^cu(_|\s)?(vc|calculado)?$/i.test(h.trim()) || /^codigo(_|\s)?unico$/i.test(h.trim()));
+  const skuCol = findColumnBySemantic(headers, 'sku', customAliases) || headers.find(h => /^sku/i.test(h.trim()));
+  const yCol = findColumnBySemantic(headers, 'anio', customAliases) || headers.find(h => /^(a[nñ]o|yyyy|year)$/i.test(h.trim()));
+  const mCol = findColumnBySemantic(headers, 'mes', customAliases) || headers.find(h => /^(mes|mm|month)$/i.test(h.trim()));
+  const fechaCol = findColumnBySemantic(headers, 'fecha_vc', customAliases) ||
+    headers.find(h => /venc|f_vc|fecha/i.test(h.trim()));
+
+  const candCuUpper = candidate.cuVc.toUpperCase();
+  const candSkuUpper = candidate.sku ? candidate.sku.toUpperCase() : '';
+
+  for (let i = 0; i < existingItems.length; i++) {
+    const item = existingItems[i];
+    if (!item) continue;
+
+    const existingLot = lotCol && item[lotCol] !== undefined
+      ? String(item[lotCol]).trim().toUpperCase()
+      : String(item.LOTE || item.lote || '').trim().toUpperCase();
 
     // Never merge two distinct non-empty pharmaceutical lots expiring in the same month
-    if (candidate.lot && existingExtract.lot && candidate.lot !== existingExtract.lot) {
+    if (candidate.lot && existingLot && candidate.lot !== existingLot) {
       continue;
     }
 
+    const directCu = cuCol && item[cuCol] ? String(item[cuCol]).trim() : (item.CU_VC ? String(item.CU_VC).trim() : '');
+    let skuVal = skuCol && item[skuCol] !== undefined
+      ? String(item[skuCol]).trim()
+      : String(item.SKU || item.sku || '');
+    if (skuVal.indexOf(' ') !== -1) skuVal = skuVal.replace(/\s+/g, '');
+
+    let yyyyVal = '';
+    let mmVal = '';
+    if (yCol && mCol && item[yCol] !== undefined && item[mCol] !== undefined) {
+      const rawY = String(item[yCol]).trim();
+      const rawM = String(item[mCol]).trim();
+      if (/^\d{4}$/.test(rawY)) yyyyVal = rawY;
+      if (/^\d{1,2}$/.test(rawM)) mmVal = rawM.padStart(2, '0');
+    }
+
+    if (!yyyyVal || !mmVal) {
+      const rawFecha = fechaCol && item[fechaCol] ? item[fechaCol] : (item.FECHA_VC || item.fecha_vc || item.FECHA || '');
+      if (rawFecha) {
+        const parsedDate = parseAnyDate(rawFecha);
+        if (parsedDate) {
+          yyyyVal = String(parsedDate.getFullYear());
+          mmVal = String(parsedDate.getMonth() + 1).padStart(2, '0');
+        }
+      }
+    }
+
+    let existingCu = '';
+    let existingSku = skuVal;
+    let existingY = yyyyVal;
+    let existingM = mmVal;
+
+    if (skuVal && yyyyVal && mmVal && /^\d{4}$/.test(yyyyVal) && /^(0[1-9]|1[0-2])$/.test(mmVal)) {
+      existingCu = `${skuVal}${yyyyVal}${mmVal}`;
+    } else if (directCu && directCu.length >= 7) {
+      const matchYm = directCu.match(/(\d{4})(0[1-9]|1[0-2])$/);
+      if (matchYm) {
+        existingCu = directCu;
+        if (!existingSku) existingSku = directCu.slice(0, matchYm.index).replace(/\s+/g, '');
+        if (!existingY) existingY = matchYm[1];
+        if (!existingM) existingM = matchYm[2];
+      } else {
+        existingCu = directCu;
+      }
+    } else {
+      existingCu = directCu || skuVal;
+    }
+
     // Direct CU_VC match or matching SKU + YYYY + MM
-    const isDirectMatch = existingExtract.cuVc && existingExtract.cuVc.toUpperCase() === candidate.cuVc.toUpperCase();
-    const isCompositeMatch = candidate.sku && existingExtract.sku &&
-                             candidate.sku.toUpperCase() === existingExtract.sku.toUpperCase() &&
-                             candidate.yyyy === existingExtract.yyyy &&
-                             candidate.mm === existingExtract.mm;
+    const isDirectMatch = Boolean(existingCu && existingCu.toUpperCase() === candCuUpper);
+    const isCompositeMatch = Boolean(
+      candSkuUpper && existingSku &&
+      candSkuUpper === existingSku.toUpperCase() &&
+      candidate.yyyy === existingY &&
+      candidate.mm === existingM
+    );
 
     if (isDirectMatch || isCompositeMatch) {
       const currentQty = cantHeader && item[cantHeader] !== undefined

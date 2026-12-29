@@ -60,7 +60,7 @@ interface ItemFormModalProps {
   onSelectEventCategory: (cat: EventCategory) => void;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
   onSave: (e: React.FormEvent, options?: SaveItemOptions) => Promise<InventoryItem | null | void>;
-  onDeleteItem?: (item: InventoryItem) => Promise<boolean | void>;
+  onDeleteItem?: (item: InventoryItem, options?: { nonBlocking?: boolean }) => Promise<boolean | void>;
   isSaving: boolean;
   sheetConfig: SheetConfig;
   onSaveConfig?: (newConfig: SheetConfig) => void;
