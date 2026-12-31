@@ -7,7 +7,13 @@ import { findColumnBySemantic } from '../utils/columnAliases';
 import { backendMirrorService } from '../services/backendMirrorService';
 import { planMirrorDispatch, clampMirrorIntervalSec } from '../utils/mirrorSyncPolicy';
 import { getErrorMessage } from '../utils/pureCalculations';
-import { isFailedMutation, sortQueueFifo } from '../utils/offlineQueueUtils';
+import {
+  isFailedMutation,
+  sortQueueFifo,
+  getAppendCuVcDedupKey,
+  buildSheetCuVcKeySet,
+  headersHaveQuantityColumn,
+} from '../utils/offlineQueueUtils';
 import type { SheetConfig } from '../types';
 
 import { STORAGE_KEYS, getRawStorageItem, readStorage, sheetConfigShapeSchema } from '../utils/appStorage';
@@ -305,6 +311,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
     const errors: string[] = [];
     const freshSheetsCache = new Map<string, SheetMatrix>();
     const freshIndexesCache = new Map<string, Map<string, number>>();
+    const freshCuVcSetsCache = new Map<string, Set<string>>();
     const processedIds = new Set<string>();
 
     try {
@@ -326,18 +333,68 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
             await indexedDbService.updateAuditLogStatus(mutation.id, 'syncing');
 
             if (mutation.type === 'append') {
-              await appendRow(
-                mutation.sheetTitle,
-                Array.isArray(mutation.values) ? mutation.values : [],
-                {
-                  entityKey: mutation.entityKey || mutation.keyValue,
-                  entityKeyCol: mutation.entityKeyCol || mutation.keyColumn,
-                  clientMutationId: mutation.id,
+              // Red de seguridad: evitar duplicar CU_VC en hojas sin columna de cantidad (ej. VENCIMIENTOS)
+              let dedupKey: string | null = null;
+              let dedupSet: Set<string> | undefined;
+              const mutationHeaders = mutation.headers && mutation.headers.length > 0 ? mutation.headers : [];
+              const mayHaveCuVcDedup =
+                mutationHeaders.length === 0 || !headersHaveQuantityColumn(mutationHeaders);
+
+              if (mayHaveCuVcDedup) {
+                try {
+                  let currentRows = freshSheetsCache.get(mutation.sheetTitle);
+                  if (!currentRows) {
+                    currentRows = await getSheetData(mutation.sheetTitle, true);
+                    if (currentRows && currentRows.length > 0) {
+                      freshSheetsCache.set(mutation.sheetTitle, currentRows);
+                      const sheetHeaders = (currentRows[0] || []).map(String);
+                      freshIndexesCache.set(
+                        mutation.sheetTitle,
+                        buildRowIdentityIndex(currentRows, sheetHeaders)
+                      );
+                    }
+                  }
+
+                  if (currentRows && currentRows.length > 0) {
+                    const effectiveHeaders =
+                      mutationHeaders.length > 0 ? mutationHeaders : (currentRows[0] || []).map(String);
+                    dedupKey = getAppendCuVcDedupKey(mutation, effectiveHeaders);
+                    if (dedupKey) {
+                      dedupSet = freshCuVcSetsCache.get(mutation.sheetTitle);
+                      if (!dedupSet) {
+                        dedupSet = buildSheetCuVcKeySet(currentRows, effectiveHeaders);
+                        freshCuVcSetsCache.set(mutation.sheetTitle, dedupSet);
+                      }
+                    }
+                  }
+                } catch (e) {
+                  // Fail-open: si no se pudo verificar la hoja, proceder con el append (protegido por clientMutationId)
+                  console.warn('[OfflineSync] No se pudo verificar duplicado CU_VC antes de subir:', e);
                 }
-              );
-              // Invalidate cached sheet so subsequent FIFO updates/deletes locate the newly appended row
-              freshSheetsCache.delete(mutation.sheetTitle);
-              freshIndexesCache.delete(mutation.sheetTitle);
+              }
+
+              if (dedupKey && dedupSet?.has(dedupKey)) {
+                console.info(
+                  `[OfflineSync] Append omitido: CU_VC "${dedupKey}" ya existe en "${mutation.sheetTitle}".`
+                );
+              } else {
+                await appendRow(
+                  mutation.sheetTitle,
+                  Array.isArray(mutation.values) ? mutation.values : [],
+                  {
+                    entityKey: mutation.entityKey || mutation.keyValue,
+                    entityKeyCol: mutation.entityKeyCol || mutation.keyColumn,
+                    clientMutationId: mutation.id,
+                  }
+                );
+                // Registrar inmediatamente la clave para frenar duplicados seguidos en la misma tanda
+                if (dedupKey && dedupSet) {
+                  dedupSet.add(dedupKey);
+                }
+                // Invalidate cached sheet so subsequent FIFO updates/deletes locate the newly appended row
+                freshSheetsCache.delete(mutation.sheetTitle);
+                freshIndexesCache.delete(mutation.sheetTitle);
+              }
             } else if (mutation.type === 'update') {
             let targetRowIndex: number | null = (typeof mutation.rowIndex === 'number' && !isNaN(mutation.rowIndex) && mutation.rowIndex > 1) 
               ? Math.floor(mutation.rowIndex) 
@@ -418,6 +475,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
               // Invalidate cached sheet so next mutation fetches updated state
               freshSheetsCache.delete(mutation.sheetTitle);
               freshIndexesCache.delete(mutation.sheetTitle);
+              freshCuVcSetsCache.delete(mutation.sheetTitle);
             } else {
               // Fallback: If row could not be found to update, append it so data is never lost
               console.warn(`[OfflineSync] Row index could not be located for update in "${mutation.sheetTitle}". Appending instead to preserve data.`);
@@ -432,6 +490,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
               );
               freshSheetsCache.delete(mutation.sheetTitle);
               freshIndexesCache.delete(mutation.sheetTitle);
+              freshCuVcSetsCache.delete(mutation.sheetTitle);
             }
           } else if (mutation.type === 'delete') {
             let targetRowIndex: number | null = (typeof mutation.rowIndex === 'number' && !isNaN(mutation.rowIndex) && mutation.rowIndex > 1) 
@@ -491,6 +550,7 @@ export function useOfflineSync(onSyncSuccess?: (successCount?: number) => Promis
               // Invalidate cached sheet
               freshSheetsCache.delete(mutation.sheetTitle);
               freshIndexesCache.delete(mutation.sheetTitle);
+              freshCuVcSetsCache.delete(mutation.sheetTitle);
             } else {
               console.warn(`[OfflineSync] Row for deletion not found in "${mutation.sheetTitle}", skipping.`);
             }

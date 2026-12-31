@@ -22,7 +22,12 @@ Object.defineProperty(globalThis, 'document', { value: dom.window.document, conf
 Object.defineProperty(globalThis, 'localStorage', { value: dom.window.localStorage, configurable: true });
 
 import { indexedDbService, type OfflineMutation } from '../src/db/indexedDbService';
-import { isFailedMutation, sortQueueFifo } from '../src/utils/offlineQueueUtils';
+import {
+  isFailedMutation,
+  sortQueueFifo,
+  getAppendCuVcDedupKey,
+  buildSheetCuVcKeySet,
+} from '../src/utils/offlineQueueUtils';
 import { STORAGE_KEYS } from '../src/utils/appStorage';
 
 let passed = 0;
@@ -255,6 +260,51 @@ async function run(): Promise<void> {
 
   await indexedDbService.clearOfflineQueue();
   await indexedDbService.clearAuditLog();
+
+  // --- 3. Deduplicación CU_VC en cola para hojas sin cantidad ---
+  console.log('\n--- 3. Deduplicación CU_VC antes de subir ---');
+  const vcHeaders = ['ID_VC', 'SKU_VC', 'MM', 'YYYY', 'CU_VC'];
+  assert(
+    getAppendCuVcDedupKey(
+      { values: ['VC-1', '7804635390788', '10', '2027', '7804635390788202710'] },
+      vcHeaders
+    ) === '7804635390788202710',
+    'getAppendCuVcDedupKey extrae CU_VC compuesto válido en VENCIMIENTOS'
+  );
+  assert(
+    getAppendCuVcDedupKey(
+      { values: ['VC-1', '7804635390788', '10', '2027', '7804635390788202710', '5'] },
+      [...vcHeaders, 'CANTIDAD']
+    ) === null,
+    'getAppendCuVcDedupKey NO deduplica si la hoja tiene columna CANTIDAD'
+  );
+  const vcWithLotHeaders = [...vcHeaders, 'LOTE'];
+  assert(
+    getAppendCuVcDedupKey(
+      { values: ['VC-1', '7804635390788', '10', '2027', '7804635390788202710', 'l-01'] },
+      vcWithLotHeaders
+    ) === '7804635390788202710::L-01',
+    'getAppendCuVcDedupKey separa distintos lotes bajo el mismo CU_VC'
+  );
+  assert(
+    getAppendCuVcDedupKey(
+      { values: ['VC-1', '7804635390788', '10', '2027', 'VC-AB12CD'] },
+      vcHeaders
+    ) === null,
+    'getAppendCuVcDedupKey ignora claves sintéticas que no son CU_VC compuesto'
+  );
+  const sheetSet = buildSheetCuVcKeySet(
+    [
+      vcHeaders,
+      ['VC-1', '7804635390788', '10', '2027', '7804635390788202710'],
+      ['VC-2', '2000210218569', '12', '2027', '2000210218569202712'],
+    ],
+    vcHeaders
+  );
+  assert(
+    sheetSet.has('7804635390788202710') && !sheetSet.has('7804635390788202810'),
+    'buildSheetCuVcKeySet distingue exactamente SKU+YYYY+MM por año'
+  );
 
   console.log('\n========================================');
   console.log(`RESULTADOS OFFLINE/COLA: ${passed} PASADAS, ${failed} FALLADAS`);

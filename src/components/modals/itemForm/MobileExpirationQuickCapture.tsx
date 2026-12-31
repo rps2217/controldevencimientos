@@ -18,6 +18,7 @@ import { extractCuVcFromRow } from '../../../utils/cuVcConsolidator';
 import { getMasterCatalogIndex, getMasterProductSummary } from '../../../utils/referenceResolver';
 import {
   QUICK_MONTH_OPTIONS,
+  QUICK_YEAR_OPTIONS,
   buildBlankQuickCaptureReset,
   buildExistingCuVcIndex,
   buildExpiryMonthYearUpdates,
@@ -196,17 +197,14 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
     [selectedMm]
   );
 
-  // Duplicado anticipado en Paso 2 (año) aunque aún no haya sido seleccionado previamente
-  const getDuplicateForYm = useCallback(
-    (mm: string, yyyy: string) => {
-      if (editingItemRef.current || !mm || !yyyy) return false;
-      const cleanSku = String(formDataRef.current[cols.skuCol] || '').trim();
-      if (!cleanSku) return false;
-      const candidateCu = `${cleanSku}${yyyy}${mm}`;
-      return hasCuVcInIndex(cuVcIndex, candidateCu, cuVcInfo.lot);
-    },
-    [cols.skuCol, cuVcIndex, cuVcInfo.lot]
-  );
+  const duplicateYearsForSelectedMonth = useMemo(() => {
+    if (editingItem || !expirySheetOpen || expirySheetStep !== 'year' || !selectedMm) return [];
+    const cleanSku = skuValue.trim();
+    if (!cleanSku) return [];
+    return QUICK_YEAR_OPTIONS.filter((year) =>
+      hasCuVcInIndex(cuVcIndex, `${cleanSku}${year}${selectedMm}`, cuVcInfo.lot)
+    );
+  }, [editingItem, expirySheetOpen, expirySheetStep, selectedMm, skuValue, cuVcIndex, cuVcInfo.lot]);
 
   const skuValueRef = useRef(skuValue);
   skuValueRef.current = skuValue;
@@ -1072,7 +1070,11 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
           {existingDuplicateMatch && (
             <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Este producto y vencimiento ya existen · se sumará al guardar</span>
+              <span>
+                {cols.cantCol
+                  ? 'Este producto y vencimiento ya existen · se sumará al guardar'
+                  : 'Este producto y vencimiento ya existen · se actualizará al guardar'}
+              </span>
             </p>
           )}
 
@@ -1137,10 +1139,8 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
         confirmingYear={confirmingYear}
         isEditing={Boolean(editingSessionId || editingItem)}
         isSaving={isSaving}
-        isDuplicateCandidate={
-          expirySheetStep === 'year' && Boolean(selectedMm) &&
-          (getDuplicateForYm(selectedMm, '2027') || getDuplicateForYm(selectedMm, '2028'))
-        }
+        duplicateYears={duplicateYearsForSelectedMonth}
+        hasQuantityColumn={Boolean(cols.cantCol)}
       />
     </div>
   );
