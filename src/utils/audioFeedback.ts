@@ -24,6 +24,11 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+function needsResume(ctx: AudioContext): boolean {
+  const state = ctx.state as string;
+  return state === 'suspended' || state === 'interrupted';
+}
+
 /**
  * Desbloquea el AudioContext dentro de un gesto de usuario (ej. abrir cámara o tocar botón)
  * para que iOS Safari / Chrome móvil permitan el pitido en el primer escaneo automático.
@@ -31,39 +36,66 @@ function getAudioContext(): AudioContext | null {
 export function unlockAudioFeedback(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {});
+  try {
+    if (needsResume(ctx)) {
+      void ctx.resume().catch(() => {});
+    }
+    // Reproducir 1 frame silencioso desbloquea la salida de audio en iOS Safari
+    const silentBuffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = silentBuffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Web Audio bloqueado o no soportado
   }
 }
 
-/**
- * Emite un pitido corto y claro estilo escáner de código de barras (cámara o PDA).
- */
-export function playScanBeep(): void {
+function triggerScanOscillator(ctx: AudioContext): void {
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
-    }
-
     const now = ctx.currentTime;
     const oscillator = ctx.createOscillator();
     const gainNode = ctx.createGain();
 
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(1480, now);
+    // Onda triangular ~1760 Hz: pitido nítido de escáner que se escucha bien en altavoces móviles
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(1760, now);
 
-    // Rampa suave para evitar chasquidos en el altavoz del móvil
     gainNode.gain.setValueAtTime(0.001, now);
-    gainNode.gain.exponentialRampToValueAtTime(0.18, now + 0.008);
-    gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    gainNode.gain.exponentialRampToValueAtTime(0.38, now + 0.008);
+    gainNode.gain.setValueAtTime(0.38, now + 0.085);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.125);
 
     oscillator.connect(gainNode);
     gainNode.connect(ctx.destination);
 
     oscillator.start(now);
-    oscillator.stop(now + 0.095);
+    oscillator.stop(now + 0.13);
+  } catch {
+    // Web Audio no disponible
+  }
+}
+
+/**
+ * Emite un pitido corto y claro estilo escáner de código de barras (cámara o PDA).
+ * Si el contexto está suspendido/interrumpido, espera a reanudarlo antes de programar el tono.
+ */
+export function playScanBeep(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (needsResume(ctx)) {
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === 'running') {
+            triggerScanOscillator(ctx);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+    triggerScanOscillator(ctx);
   } catch {
     // Web Audio no disponible o bloqueado por políticas del dispositivo
   }

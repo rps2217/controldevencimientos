@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   X,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
 import { parseGs1Barcode, formatGs1Summary, type Gs1ParseResult } from '../../utils/gs1Parser';
+import { playScanBeep, unlockAudioFeedback } from '../../utils/audioFeedback';
 
 interface BarcodeScannerModalProps {
   isOpen: boolean;
@@ -30,7 +31,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const manualGs1 = useMemo(() => parseGs1Barcode(manualCode), [manualCode]);
 
+  useEffect(() => {
+    if (isOpen) {
+      unlockAudioFeedback();
+    }
+  }, [isOpen]);
+
   const emitScan = (rawText: string) => {
+    playScanBeep();
     const parsed = parseGs1Barcode(rawText);
     if (onGs1Scan) {
       onGs1Scan(parsed);

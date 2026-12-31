@@ -224,7 +224,14 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
   }, []);
 
   useEffect(() => {
+    const handleUnlock = () => {
+      unlockAudioFeedback();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true, passive: true });
+    window.addEventListener('keydown', handleUnlock, { once: true, passive: true });
     return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
       if (confirmYearTimerRef.current !== null) {
         window.clearTimeout(confirmYearTimerRef.current);
         confirmYearTimerRef.current = null;
@@ -352,8 +359,9 @@ export const MobileExpirationQuickCapture: React.FC<MobileExpirationQuickCapture
       e.preventDefault();
       const raw = skuValue.trim();
       if (raw) {
+        unlockAudioFeedback();
         skuInputRef.current?.blur();
-        applyScannedCode(raw, 'manual');
+        applyScannedCode(raw, 'pda');
       }
     }
   };
