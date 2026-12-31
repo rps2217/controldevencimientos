@@ -2,24 +2,53 @@ import { formatDisplayDate } from './pureCalculations';
 import { loadXLSX } from './xlsxLoader';
 import { SheetRecord, VirtualColumnDataContext } from '../types';
 
+function sanitizeSheetName(name: string): string {
+  const cleaned = String(name || 'Inventario')
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .trim();
+  return (cleaned || 'Inventario').slice(0, 31);
+}
+
+function sanitizeFilename(name: string): string {
+  const base = String(name || 'exportacion')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim();
+  const safeBase = base || 'exportacion';
+  return safeBase.toLowerCase().endsWith('.xlsx') ? safeBase : `${safeBase}.xlsx`;
+}
+
+function normalizeCellValue(val: unknown): string | number | boolean {
+  if (val === null || val === undefined) return '';
+  if (val instanceof Date) return formatDisplayDate(val);
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return val;
+  }
+  try {
+    return JSON.stringify(val);
+  } catch {
+    return String(val);
+  }
+}
+
 /**
  * Universal, clean Excel exporter with automatic column width calculation
  * and sanitized formatting for dates and numbers.
  */
 export async function exportToExcel(
-  filename: string, 
-  headers: string[], 
-  items: SheetRecord[], 
+  filename: string,
+  headers: string[],
+  items: SheetRecord[],
   sheetName = 'Inventario',
   _virtualColumns?: unknown[],
   _allData?: VirtualColumnDataContext,
   columnLabelsMap?: Record<string, string>
-) {
-  if (!items || !items.length) return;
+): Promise<boolean> {
+  if (!items || !items.length) return false;
 
   const XLSX = await loadXLSX();
 
-  const exportHeaders = [...headers];
+  const exportHeaders = headers.filter((h) => Boolean(h));
+  if (!exportHeaders.length) return false;
 
   // Display labels for Excel header row (Row 1)
   const displayHeaderNames = exportHeaders.map(colId => {
@@ -37,9 +66,7 @@ export async function exportToExcel(
       if ((val === undefined || val === null) && columnLabelsMap && columnLabelsMap[colId]) {
         val = item[columnLabelsMap[colId]];
       }
-      if (val === null || val === undefined) return '';
-      if (val instanceof Date) return formatDisplayDate(val);
-      return val as string | number;
+      return normalizeCellValue(val);
     }))
   ];
 
@@ -49,7 +76,7 @@ export async function exportToExcel(
   const colWidths = displayHeaderNames.map((headerLabel, colIndex) => {
     let maxLen = String(headerLabel || '').length;
     for (let rowIndex = 1; rowIndex < worksheetData.length; rowIndex++) {
-      const cellVal = String(worksheetData[rowIndex][colIndex] || '');
+      const cellVal = String(worksheetData[rowIndex][colIndex] ?? '');
       if (cellVal.length > maxLen) {
         maxLen = cellVal.length;
       }
@@ -60,10 +87,36 @@ export async function exportToExcel(
   worksheet['!cols'] = colWidths;
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetName(sheetName));
 
-  const cleanFilename = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
+  const cleanFilename = sanitizeFilename(filename);
+
+  if (
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    typeof Blob !== 'undefined' &&
+    typeof URL !== 'undefined' &&
+    typeof URL.createObjectURL === 'function'
+  ) {
+    const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = cleanFilename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return true;
+  }
+
   XLSX.writeFile(workbook, cleanFilename);
+  return true;
 }
 /**
  * Universal safe clipboard copy with fallback

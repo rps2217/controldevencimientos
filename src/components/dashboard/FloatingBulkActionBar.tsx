@@ -30,11 +30,13 @@ export const FloatingBulkActionBar: React.FC = () => {
     selectedRowIds = [],
     setSelectedRowIds = () => {},
     activeView,
+    showToast,
   } = useDashboardUI();
   const modalsActions = useModalsActions();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
 
   const setIsTicketConfigOpen = modalsActions.setIsTicketConfigOpen;
@@ -71,10 +73,42 @@ export const FloatingBulkActionBar: React.FC = () => {
     return st.actionType === 'CANJE_PROVEEDOR' && (st.code === 'EXPIRED' || st.code === 'RETIRE_NOW' || st.code === 'DRAINAGE_PM' || st.code === 'UPCOMING');
   });
 
-  const handleExportSelectedExcel = () => {
-    const allData = { products, policies, events: [] };
+  const handleExportSelectedExcel = async () => {
+    if (isExporting) return;
+    if (selectedItems.length === 0) {
+      showToast?.('Las filas seleccionadas no están visibles en la vista actual.', 'warning', 'Sin filas para exportar');
+      return;
+    }
+
     const exportHeaders = (visibleHeaders && visibleHeaders.length > 0) ? visibleHeaders : headers;
-    exportToExcel(`Seleccion_${new Date().toISOString().split('T')[0]}`, exportHeaders, selectedItems, 'Selección', undefined, allData, columnLabelsMap);
+    if (exportHeaders.length === 0) {
+      showToast?.('No hay columnas visibles para exportar.', 'warning', 'Sin columnas');
+      return;
+    }
+
+    setIsExporting(true);
+    try {
+      const allData = { products, policies, events: [] };
+      const exported = await exportToExcel(
+        `Seleccion_${new Date().toISOString().split('T')[0]}`,
+        exportHeaders,
+        selectedItems,
+        'Selección',
+        undefined,
+        allData,
+        columnLabelsMap
+      );
+      if (exported) {
+        showToast?.(`${selectedItems.length} fila(s) exportada(s) a Excel.`, 'success', 'Exportación lista');
+      } else {
+        showToast?.('No se encontraron datos válidos para exportar.', 'warning', 'Exportación vacía');
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Error inesperado al generar el archivo.';
+      showToast?.(detail, 'error', 'Error al exportar Excel');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const hasAnyPrint = isActionEnabledForTable('ticket', bulkActionCtx, sheetConfig) || 
@@ -108,11 +142,12 @@ export const FloatingBulkActionBar: React.FC = () => {
         {isActionEnabledForTable('excel', bulkActionCtx, sheetConfig) && (
           <button 
             onClick={handleExportSelectedExcel}
-            className="text-xs hover:bg-slate-800 px-2.5 py-1.5 rounded-xl font-medium transition-colors flex items-center gap-1.5 text-slate-200 hover:text-white cursor-pointer shrink-0"
+            disabled={isExporting}
+            className="text-xs hover:bg-slate-800 px-2.5 py-1.5 rounded-xl font-medium transition-colors flex items-center gap-1.5 text-slate-200 hover:text-white cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait"
             title="Exportar filas seleccionadas a hoja Excel"
           >
-            <Download className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden sm:inline">Exportar</span>
+            <Download className={`w-3.5 h-3.5 text-blue-400 ${isExporting ? 'animate-pulse' : ''}`} />
+            <span className="hidden sm:inline">{isExporting ? 'Exportando...' : 'Exportar'}</span>
           </button>
         )}
 

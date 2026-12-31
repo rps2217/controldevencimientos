@@ -122,7 +122,6 @@ export default defineConfig(({ mode }) => {
     build: {
       chunkSizeWarningLimit: 500,
       rollupOptions: {
-        external: ['xlsx'],
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {

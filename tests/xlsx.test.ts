@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
 
 import { parseExcelBuffer, parseDelimitedText, parseSpreadsheetFile } from '../src/utils/universalImporter';
+import { exportToExcel } from '../src/utils/exportUtils';
 import { parseAnyDate } from '../src/utils/pureCalculations';
 
 let passed = 0;
@@ -147,6 +148,88 @@ async function main() {
 
   assert(bannerParsed.headers[1] === 'Código SKU' && bannerParsed.rows.length === 1,
     `detección inteligente: salta banner de título en fila 0 y 1, encontrando cabecera real en fila 2`);
+
+  // 12) Prueba directa de exportToExcel (camino de navegador con Blob + sanitización + round-trip)
+  const emptyResult = await exportToExcel('Vacio', ['SKU'], [], 'Selección');
+  assert(emptyResult === false, 'exportToExcel: devuelve false si no hay filas para exportar');
+
+  const noHeadersResult = await exportToExcel('SinCols', [], [{ SKU: '123' }], 'Selección');
+  assert(noHeadersResult === false, 'exportToExcel: devuelve false si no hay columnas visibles');
+
+  let capturedBlob: Blob | null = null;
+  let capturedFilename = '';
+  const downloadState = { clicked: false };
+  const origWindow = (globalThis as Record<string, unknown>).window;
+  const origDocument = (globalThis as Record<string, unknown>).document;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+
+  try {
+    const fakeLink = {
+      href: '',
+      download: '',
+      rel: '',
+      style: { display: '' },
+      click() {
+        downloadState.clicked = true;
+        capturedFilename = this.download;
+      },
+    };
+    (globalThis as Record<string, unknown>).window = globalThis;
+    (globalThis as Record<string, unknown>).document = {
+      body: { appendChild: () => {}, removeChild: () => {} },
+      createElement: () => fakeLink,
+    };
+    URL.createObjectURL = (obj: Blob | MediaSource) => {
+      capturedBlob = obj as Blob;
+      return 'blob:test-xlsx';
+    };
+    URL.revokeObjectURL = () => {};
+
+    const sampleRow = {
+      SKU: '7804671180800',
+      DESC: 'Paracetamol',
+      FECHA: new Date(2027, 0, 15),
+      META: { a: 1 },
+      _rowIndex: 2,
+    } as unknown as Record<string, string | number | undefined>;
+
+    const exported = await exportToExcel(
+      'Seleccion:2026/12/31',
+      ['SKU', 'DESC', 'FECHA', 'META'],
+      [sampleRow],
+      'Selección/Inv:MuyLargoQueExcedeLosTreintaYUnCaracteres',
+      undefined,
+      undefined,
+      { SKU: 'Código SKU', DESC: 'Descripción' }
+    );
+    assert(exported === true && downloadState.clicked, 'exportToExcel: genera y dispara la descarga en el navegador');
+    assert(
+      capturedFilename === 'Seleccion_2026_12_31.xlsx',
+      `exportToExcel: sanitiza el nombre de archivo y asegura extensión .xlsx (obtenido: "${capturedFilename}")`
+    );
+    const blob = capturedBlob as Blob | null;
+    assert(
+      blob !== null && blob.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'exportToExcel: usa MIME type oficial de Excel (.xlsx)'
+    );
+    if (blob) {
+      const roundTripWb = XLSX.read(await blob.arrayBuffer(), { type: 'array' });
+      const sheetName = roundTripWb.SheetNames[0];
+      assert(sheetName.length <= 31 && !/[\\/?*[\]:]/.test(sheetName),
+        `exportToExcel: sanitiza y recorta el nombre de la hoja a <= 31 caracteres (obtenido: "${sheetName}")`);
+      const rows = XLSX.utils.sheet_to_json(roundTripWb.Sheets[sheetName], { header: 1, defval: '' }) as unknown[][];
+      assert(rows[0][0] === 'Código SKU' && rows[0][1] === 'Descripción',
+        'exportToExcel: aplica columnLabelsMap a la fila de encabezados');
+      assert(rows[1][0] === '7804671180800' && rows[1][3] === '{"a":1}',
+        'exportToExcel: conserva SKU y serializa objetos sin lanzar errores');
+    }
+  } finally {
+    (globalThis as Record<string, unknown>).window = origWindow;
+    (globalThis as Record<string, unknown>).document = origDocument;
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  }
 
   console.log(`\n========================================`);
   console.log(`RESULTADOS DE HOJA DE CÁLCULO: ${passed} PASADAS, ${failed} FALLADAS`);
